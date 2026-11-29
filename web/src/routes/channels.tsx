@@ -1,10 +1,27 @@
-import { Badge, Box, Grid, Heading, HStack, Link, Menu, Portal, Stack, Switch, Text } from '@chakra-ui/react';
+import {
+  Badge,
+  Box,
+  Button,
+  Collapsible,
+  Grid,
+  Heading,
+  HStack,
+  Input,
+  Link,
+  Menu,
+  Portal,
+  Progress,
+  Stack,
+  Switch,
+  Text,
+} from '@chakra-ui/react';
 import type { RouterOutputs } from '@ohmyapi/daemon/trpc';
 import { useMutation, useQueries, useQuery } from '@tanstack/react-query';
 import {
   ArrowLeftRight,
   ChevronRight,
   CircleAlert,
+  CornerDownRight,
   Ellipsis,
   Lock,
   Pencil,
@@ -12,85 +29,110 @@ import {
   Trash2,
   UserRoundKey,
 } from 'lucide-react';
-import { useState } from 'react';
+import { Fragment, type MouseEvent, type ReactNode, useMemo, useState } from 'react';
 import { Link as RouterLink } from 'react-router';
 
 import { ModelIcon } from '../components/brand-icon';
 import { ChannelForm } from '../components/channel-form';
 import { ChannelUsersDialog } from '../components/channel-grants';
-import { ChannelIcon, StatusDot } from '../components/channel-icon';
+import { ChannelIcon } from '../components/channel-icon';
 import { IconButton, Tooltip } from '../components/icon-button';
 import { PlanBadge } from '../components/plan-badge';
 import { SubscriptionQuota, subscriptionQuotaQuery } from '../components/subscription-quota';
-import {
-  Attribute,
-  ConfirmAction,
-  ErrorText,
-  Loading,
-  Metric,
-  NameAction,
-  PrimaryButton,
-  Title,
-} from '../components/ui';
+import { Attribute, ConfirmAction, ErrorText, Loading, NameAction, PrimaryButton, Title } from '../components/ui';
+import { ViewSwitch } from '../components/view-switch';
 import { refreshCatalog } from '../lib/cache';
 import {
-  type ChannelType,
-  channelStatus,
-  channelTypeLabels,
-  coolingDown,
-  subscriptionErrorLabel,
+  aggregateStatus,
+  type CatalogChannel,
+  type ChannelNotice,
+  channelNotices,
+  memberTiers,
+  organizeChannels,
+  type ResolvedMember,
+  sumDecimalStrings,
 } from '../lib/channels';
-import { displayAmount, displayMultiplier, formError, localDateTime } from '../lib/format';
+import { displayAmount, displayMultiplier, formError } from '../lib/format';
 import { ppmToPercent } from '../lib/moderation';
 import { brandColor, textColor } from '../lib/theme';
 import { trpc, trpcClient } from '../lib/trpc';
 
 type Catalog = RouterOutputs['admin']['catalog']['list'];
-type Channel = Catalog['channels'][number];
 type Spending = RouterOutputs['admin']['channelSpending']['channels'][number];
+type SpendingInfo = { currency: string; byChannel: Map<string, Spending> } | undefined;
+type StatusFilter = 'all' | 'enabled' | 'issues';
 
-// 分节顺序与后端的渠道排序一致；节内保持后端顺序（需要重新授权的在前，其次启用的）。
-const sectionOrder = ['aggregate', 'api', 'subscription'] as const satisfies readonly ChannelType[];
+const outerColumns = {
+  base: 'minmax(0, 1fr) auto',
+  lg: 'minmax(0, 210px) minmax(0, 1fr) 72px',
+  xl: 'minmax(0, 310px) minmax(0, 1fr) 76px',
+};
+const outerAreas = {
+  base: `"identity actions" "metrics metrics"`,
+  lg: `"identity metrics actions"`,
+};
+const apiMetricColumns = {
+  base: 'repeat(2, minmax(0, 1fr))',
+  lg: 'minmax(92px, 1fr) minmax(92px, 1fr) 72px 92px',
+  xl: 'minmax(115px, 1fr) minmax(115px, 1fr) 88px 112px',
+};
+const subscriptionMetricColumns = {
+  base: 'repeat(2, minmax(0, 1fr))',
+  lg: 'minmax(96px, 1fr) minmax(136px, 1.35fr) 64px 82px',
+  xl: 'minmax(120px, 1fr) minmax(168px, 1.35fr) 84px 104px',
+};
 
-type Member = { channel: Channel; priority: number; weight: number };
+type TableKind = 'api' | 'subscription';
 
-/** 需要处理的异常，以通栏提示显示在卡片底部。 */
-function channelNotices(c: Channel) {
-  const notices: { key: string; tone: 'red' | 'orange'; text: string }[] = [];
-  const sub = c.subscription;
-  if (!sub) return notices;
-  if (sub.errorCode)
-    notices.push({
-      key: 'error',
-      tone: 'red',
-      text: subscriptionErrorLabel(sub.errorCode),
-    });
-  if (sub.cooldownUntil && coolingDown(sub.cooldownUntil))
-    notices.push({ key: 'cooldown', tone: 'orange', text: `限流冷却中，${localDateTime(sub.cooldownUntil)} 恢复` });
-  for (const [model, until] of Object.entries(sub.modelCooldowns))
-    if (coolingDown(until))
-      notices.push({ key: `model:${model}`, tone: 'orange', text: `${model} 冷却中，${localDateTime(until)} 恢复` });
-  return notices;
+function channelTableKind(c: CatalogChannel, resolveMembers: (c: CatalogChannel) => ResolvedMember[]): TableKind {
+  if (c.type === 'subscription') return 'subscription';
+  if (c.type === 'api') return 'api';
+  return resolveMembers(c).some((m) => Boolean(m.channel.subscription)) ? 'subscription' : 'api';
 }
 
-function ChannelAttributes({ channel: c, modelNames }: { channel: Channel; modelNames: Map<string, string> }) {
-  const mappedModels = c.availableModels.filter((model) => model.upstreamModel !== null);
-  const { samplePpm, dailyFloor, includeOutput } = c.moderation;
-  const moderation = [
+function moderationSummary(moderation: CatalogChannel['moderation']) {
+  const { samplePpm, dailyFloor, includeOutput } = moderation;
+  if (samplePpm <= 0 && dailyFloor <= 0) return null;
+  return [
     samplePpm > 0 && `抽样 ${ppmToPercent(samplePpm)}%`,
     dailyFloor > 0 && `每用户每天保底 ${dailyFloor} 个 session`,
     includeOutput && '含模型输出',
-  ].filter(Boolean);
+  ]
+    .filter(Boolean)
+    .join('，');
+}
+
+function ChannelAttributes({
+  channel: c,
+  upstream,
+  modelNames,
+}: {
+  channel: CatalogChannel;
+  upstream?: CatalogChannel;
+  modelNames: Map<string, string>;
+}) {
+  const mappingSource = upstream ?? c;
+  const mappedModels = mappingSource.availableModels.filter((model) => model.upstreamModel !== null);
+  const selfMod = moderationSummary(c.moderation);
+  const upstreamMod = upstream ? moderationSummary(upstream.moderation) : null;
+  const moderationLabel =
+    selfMod && upstreamMod
+      ? `内容审计：${selfMod}；上游 ${upstreamMod}`
+      : selfMod
+        ? `内容审计：${selfMod}`
+        : upstreamMod
+          ? `上游内容审计：${upstreamMod}`
+          : null;
   return (
     <>
       {!c.isPublic && (
         <Attribute label="非公开，仅授权用户可用">
-          <Lock size={14} aria-hidden="true" />
+          <Lock size={13} aria-hidden="true" />
         </Attribute>
       )}
-      {(samplePpm > 0 || dailyFloor > 0) && (
-        <Attribute label={`内容审计：${moderation.join('，')}`}>
-          <ShieldCheck size={14} aria-hidden="true" />
+      {moderationLabel && (
+        <Attribute label={moderationLabel}>
+          <ShieldCheck size={13} aria-hidden="true" />
         </Attribute>
       )}
       {mappedModels.length > 0 && (
@@ -99,51 +141,130 @@ function ChannelAttributes({ channel: c, modelNames }: { channel: Channel; model
             .map((model) => `${modelNames.get(model.modelId) ?? model.modelId} → ${model.upstreamModel}`)
             .join('、')}`}
         >
-          <ArrowLeftRight size={14} aria-hidden="true" />
+          <ArrowLeftRight size={13} aria-hidden="true" />
         </Attribute>
       )}
     </>
   );
 }
 
-/** 进行中的请求数；有上限时附占用条，按占用比例着色。 */
-function ConcurrencyMetric({ active, maximum }: { active: number; maximum: number | null }) {
-  const ratio = maximum === null ? 0 : active / maximum;
-  return (
-    <Metric
-      label="并发"
-      meter={
-        maximum === null
-          ? undefined
-          : {
-              value: ratio * 100,
-              color: ratio >= 0.8 ? 'red.500' : ratio >= 0.5 ? 'yellow.500' : 'green.500',
-              label: '并发占用',
-            }
-      }
+/** 金额单元格，宽屏共享表头，窄屏（或混排子行）附行内标签。 */
+function AmountCell({
+  mobileLabel,
+  value,
+  currency,
+  tooltip,
+  alwaysShowLabel = false,
+}: {
+  mobileLabel: string;
+  value: string | undefined;
+  currency: string | undefined;
+  tooltip?: string;
+  alwaysShowLabel?: boolean;
+}) {
+  const display = currency !== undefined ? displayAmount(value ?? '0', currency) : '—';
+  const node = (
+    <Text
+      as="span"
+      tabIndex={tooltip ? 0 : undefined}
+      fontSize="sm"
+      fontWeight="500"
+      color={currency !== undefined ? textColor : 'gray.400'}
+      fontVariantNumeric="tabular-nums"
+      whiteSpace="nowrap"
+      borderRadius="sm"
     >
-      {active}
+      {display}
+    </Text>
+  );
+  return (
+    <HStack gap="1.5" minW="0" minH="5">
+      <Text
+        as="span"
+        display={alwaysShowLabel ? 'inline' : { base: 'inline', lg: 'none' }}
+        fontSize="xs"
+        color="gray.500"
+        flexShrink="0"
+      >
+        {mobileLabel}
+      </Text>
+      {tooltip ? <Tooltip content={tooltip}>{node}</Tooltip> : node}
+    </HStack>
+  );
+}
+
+/** 进行中的请求数；有上限时附细占用条，按占用比例着色。 */
+function ConcurrencyCell({ active, maximum, tooltip }: { active: number; maximum: number | null; tooltip?: string }) {
+  const ratio = maximum === null || maximum <= 0 ? 0 : active / maximum;
+  const color = ratio >= 0.8 ? 'red.500' : ratio >= 0.5 ? 'yellow.500' : 'green.500';
+  const text = (
+    <HStack
+      gap="1"
+      minH="5"
+      fontSize="sm"
+      fontWeight="500"
+      color={textColor}
+      fontVariantNumeric="tabular-nums"
+      whiteSpace="nowrap"
+      tabIndex={tooltip ? 0 : undefined}
+      borderRadius="sm"
+    >
+      <Text as="span" display={{ base: 'inline', lg: 'none' }} fontSize="xs" fontWeight="400" color="gray.500">
+        并发
+      </Text>
+      <Text as="span">{active}</Text>
       {maximum !== null && (
         <Text as="span" fontSize="xs" fontWeight="400" color="gray.500">
           / {maximum}
         </Text>
       )}
-    </Metric>
+    </HStack>
+  );
+  return (
+    <Stack gap="1.5" minW="0">
+      {tooltip ? <Tooltip content={tooltip}>{text}</Tooltip> : text}
+      {maximum !== null && (
+        <Progress.Root value={Math.min(ratio * 100, 100)} aria-label="并发占用">
+          <Progress.Track h="1" bg="gray.100" borderRadius="full">
+            <Progress.Range bg={color} borderRadius="full" />
+          </Progress.Track>
+        </Progress.Root>
+      )}
+    </Stack>
   );
 }
 
-/** 扣费倍率；模型专属倍率折叠为数量，悬停查看。 */
-function MultiplierMetric({ channel: c, modelNames }: { channel: Channel; modelNames: Map<string, string> }) {
-  if (c.pricingMode === 'passthrough')
+/** 扣费倍率；透传模式与模型专属倍率紧凑置于次行或悬停提示中。 */
+function MultiplierCell({ channel: c, modelNames }: { channel: CatalogChannel; modelNames: Map<string, string> }) {
+  if (c.pricingMode === 'passthrough') {
+    const text = c.multiplierRange ? displayMultiplier(c.multiplierRange.minimum, c.multiplierRange.maximum) : '—';
     return (
-      <Metric label="透传倍率">
-        {c.multiplierRange ? displayMultiplier(c.multiplierRange.minimum, c.multiplierRange.maximum) : '—'}
-      </Metric>
+      <Stack gap="0.5" minW="0">
+        <HStack gap="1.5" minH="5" whiteSpace="nowrap">
+          <Text as="span" display={{ base: 'inline', lg: 'none' }} fontSize="xs" color="gray.500">
+            倍率
+          </Text>
+          <Text as="span" fontSize="sm" fontWeight="500" color={textColor} fontVariantNumeric="tabular-nums">
+            {text}
+          </Text>
+        </HStack>
+        <Text fontSize="xs" color="gray.400" lineHeight="1.2">
+          透传
+        </Text>
+      </Stack>
     );
+  }
   const specialModels = c.availableModels.filter((model) => model.multiplier !== null);
   return (
-    <Metric label="倍率">
-      {displayMultiplier(c.multiplier)}
+    <Stack gap="0.5" minW="0">
+      <HStack gap="1.5" minH="5" whiteSpace="nowrap">
+        <Text as="span" display={{ base: 'inline', lg: 'none' }} fontSize="xs" color="gray.500">
+          倍率
+        </Text>
+        <Text as="span" fontSize="sm" fontWeight="500" color={textColor} fontVariantNumeric="tabular-nums">
+          {displayMultiplier(c.multiplier)}
+        </Text>
+      </HStack>
       {specialModels.length > 0 && (
         <Tooltip
           content={`模型专属倍率：${specialModels
@@ -153,80 +274,72 @@ function MultiplierMetric({ channel: c, modelNames }: { channel: Channel; modelN
             )
             .join('、')}`}
         >
-          <Text as="span" tabIndex={0} fontSize="xs" fontWeight="400" color="gray.500" borderRadius="sm">
+          <Text
+            as="span"
+            tabIndex={0}
+            fontSize="xs"
+            color="gray.400"
+            lineHeight="1.2"
+            w="fit-content"
+            whiteSpace="nowrap"
+            borderRadius="sm"
+          >
             +{specialModels.length} 个模型
           </Text>
         </Tooltip>
       )}
-    </Metric>
+    </Stack>
   );
 }
 
-/** 子渠道按优先级从高到低排成故障转移链；同一优先级按权重分流。 */
-function MemberChain({ members, onEdit }: { members: Member[]; onEdit: (id: string) => void }) {
-  if (!members.length)
-    return (
-      <Metric label="子渠道" gridColumn={{ base: 'span 2', lg: 'span 3' }}>
-        <Text as="span" fontWeight="400" color="gray.500">
-          无
-        </Text>
-      </Metric>
-    );
-  const tiers = [...new Set(members.map((member) => member.priority))]
-    .sort((a, b) => b - a)
-    .map((priority) => members.filter((member) => member.priority === priority));
+function NoticeStrip({ notices, indented = false }: { notices: readonly ChannelNotice[]; indented?: boolean }) {
+  if (!notices.length) return null;
   return (
-    <Metric label="子渠道" gridColumn={{ base: 'span 2', lg: 'span 3' }}>
-      <HStack as="ol" gap="1.5" rowGap="1" flexWrap="wrap" minW="0" listStyleType="none" fontWeight="400">
-        {tiers.map((tier, index) => (
-          <HStack as="li" key={tier[0].priority} gap="1.5" aria-label={`优先级 ${tier[0].priority}`}>
-            {index > 0 && <ChevronRight size={14} color="var(--chakra-colors-gray-400)" aria-hidden="true" />}
-            <HStack gap="3" flexWrap="wrap" rowGap="1">
-              {tier.map(({ channel, weight }) => {
-                const status = channelStatus(channel);
-                return (
-                  <HStack
-                    key={channel.id}
-                    gap="1.5"
-                    minW="0"
-                    color={channel.enabled ? undefined : 'gray.400'}
-                    title={status.label}
-                  >
-                    <StatusDot color={status.color} ring="transparent" />
-                    <NameAction
-                      aria-label={`编辑子渠道「${channel.name}」`}
-                      aria-haspopup="dialog"
-                      fontWeight="400"
-                      onClick={() => onEdit(channel.id)}
-                    >
-                      <Text as="span" truncate>
-                        {channel.name}
-                      </Text>
-                    </NameAction>
-                    {tier.length > 1 && (
-                      <Text as="span" fontSize="xs" color="gray.500">
-                        权重 {weight}
-                      </Text>
-                    )}
-                  </HStack>
-                );
-              })}
-            </HStack>
-          </HStack>
-        ))}
-      </HStack>
-    </Metric>
+    <Stack gap="0" borderTopWidth="1px" borderColor="gray.100" role="status">
+      {notices.map((notice) => (
+        <HStack
+          key={notice.key}
+          gap="2"
+          ps={indented ? { base: '7', lg: '9' } : { base: '3.5', xl: '4' }}
+          pe={{ base: '3.5', xl: '4' }}
+          py="1.5"
+          bg={`${notice.tone}.50`}
+          color={`${notice.tone}.700`}
+          fontSize="xs"
+        >
+          <CircleAlert size={13} aria-hidden="true" style={{ flexShrink: 0 }} />
+          <Text>{notice.text}</Text>
+        </HStack>
+      ))}
+    </Stack>
+  );
+}
+
+function SharedBadge({ currentId, parents }: { currentId: string; parents: readonly CatalogChannel[] | undefined }) {
+  if (!parents || parents.length <= 1) return null;
+  const others = parents
+    .filter((parent) => parent.id !== currentId)
+    .map((parent) => parent.name)
+    .join('、');
+  return (
+    <Tooltip content={`同时被 ${others} 引用`}>
+      <Text as="span" tabIndex={0} fontSize="xs" color="gray.400" flexShrink="0" whiteSpace="nowrap" borderRadius="sm">
+        共用×{parents.length}
+      </Text>
+    </Tooltip>
   );
 }
 
 function ChannelActions({
   channel: c,
+  upstream,
   onEdit,
   onGrant,
 }: {
-  channel: Channel;
-  onEdit: () => void;
-  onGrant: () => void;
+  channel: CatalogChannel;
+  upstream?: CatalogChannel;
+  onEdit: (id: string) => void;
+  onGrant: (channel: CatalogChannel) => void;
 }) {
   const [deleting, setDeleting] = useState(false);
   return (
@@ -234,23 +347,30 @@ function ChannelActions({
       <Menu.Root
         positioning={{ placement: 'bottom-end' }}
         onSelect={({ value }) => {
-          if (value === 'edit') onEdit();
-          else if (value === 'grant') onGrant();
+          if (value === 'edit') onEdit(c.id);
+          else if (value === 'edit-upstream' && upstream) onEdit(upstream.id);
+          else if (value === 'grant') onGrant(c);
           else if (value === 'delete') setDeleting(true);
         }}
       >
         <Menu.Trigger asChild>
-          <IconButton aria-label={`「${c.name}」的操作`} title="操作" variant="ghost" size="sm" color="gray.600">
-            <Ellipsis size={16} aria-hidden="true" />
+          <IconButton aria-label={`「${c.name}」的操作`} title="操作" variant="ghost" size="xs" color="gray.500">
+            <Ellipsis size={15} aria-hidden="true" />
           </IconButton>
         </Menu.Trigger>
         <Portal>
           <Menu.Positioner>
-            <Menu.Content minW="160px" borderRadius="xl">
+            <Menu.Content minW="172px" borderRadius="xl">
               <Menu.Item value="edit" borderRadius="lg">
                 <Pencil size={14} aria-hidden="true" />
-                编辑
+                {upstream ? '编辑聚合渠道' : '编辑'}
               </Menu.Item>
+              {upstream && (
+                <Menu.Item value="edit-upstream" borderRadius="lg">
+                  <Pencil size={14} aria-hidden="true" />
+                  <Text truncate>编辑上游（{upstream.name}）</Text>
+                </Menu.Item>
+              )}
               {!c.isPublic && (
                 <Menu.Item value="grant" borderRadius="lg">
                   <UserRoundKey size={14} aria-hidden="true" />
@@ -278,23 +398,147 @@ function ChannelActions({
   );
 }
 
-function ChannelCard({
+const interactiveTargetSelector = 'button, a, input, label, [role="switch"], [role="menuitem"], [role="menu"]';
+
+function isInteractiveTarget(event: MouseEvent) {
+  return event.target instanceof Element && Boolean(event.target.closest(interactiveTargetSelector));
+}
+
+function ExpandChevron({ expanded, size = 14 }: { expanded: boolean; size?: number }) {
+  return (
+    <Box
+      as="span"
+      display="inline-flex"
+      transform={expanded ? 'rotate(90deg)' : 'rotate(0deg)'}
+      transition="transform 0.18s ease"
+      css={{ '@media (prefers-reduced-motion: reduce)': { transition: 'none' } }}
+    >
+      <ChevronRight size={size} aria-hidden="true" />
+    </Box>
+  );
+}
+
+/** 渠道列表行外壳：统一桌面六列对齐、窄屏两行折排与启停开关。 */
+function ChannelRowFrame({
   channel: c,
-  members,
-  spending,
-  modelNames,
+  upstream,
+  tableKind,
+  identity,
+  metrics,
+  notices,
+  indented = false,
+  onRowClick,
   onEdit,
   onGrant,
 }: {
-  channel: Channel;
-  members: Member[];
-  spending: { currency: string; channel: Spending | undefined } | undefined;
-  modelNames: Map<string, string>;
+  channel: CatalogChannel;
+  upstream?: CatalogChannel;
+  tableKind: TableKind;
+  identity: ReactNode;
+  metrics: ReactNode;
+  notices: readonly ChannelNotice[];
+  indented?: boolean;
+  onRowClick?: () => void;
   onEdit: (id: string) => void;
-  onGrant: () => void;
+  onGrant: (channel: CatalogChannel) => void;
 }) {
-  const notices = channelNotices(c);
   const setEnabled = useMutation(trpc.admin.catalog.setChannelEnabled.mutationOptions({ onSuccess: refreshCatalog }));
+  const rowBg = indented ? (c.enabled ? '#fafafa' : 'gray.100') : c.enabled ? 'white' : 'gray.50';
+  const cols = tableKind === 'subscription' ? subscriptionMetricColumns : apiMetricColumns;
+  return (
+    <Box
+      as="article"
+      aria-label={c.name}
+      bg={rowBg}
+      borderTopWidth="1px"
+      borderColor="gray.100"
+      _first={indented ? undefined : { borderTopWidth: '0' }}
+      transition="background-color 0.15s ease"
+      css={{ '@media (prefers-reduced-motion: reduce)': { transition: 'none' } }}
+      _hover={{ bg: c.enabled ? 'gray.50' : undefined }}
+    >
+      <Grid
+        templateColumns={outerColumns}
+        templateAreas={outerAreas}
+        columnGap={{ base: '3', lg: '3', xl: '5' }}
+        rowGap="2.5"
+        ps={indented ? { base: '6', lg: '8' } : { base: '3.5', xl: '4' }}
+        pe={{ base: '3.5', xl: '4' }}
+        py={indented ? '2' : '2.5'}
+        alignItems="center"
+        borderLeftWidth={indented ? '2px' : undefined}
+        borderLeftColor={indented ? 'gray.200' : undefined}
+        cursor={onRowClick ? 'pointer' : undefined}
+        onClick={
+          onRowClick
+            ? (event) => {
+                if (!isInteractiveTarget(event)) onRowClick();
+              }
+            : undefined
+        }
+      >
+        <Box gridArea="identity" minW="0">
+          {identity}
+        </Box>
+        <Grid
+          gridArea="metrics"
+          templateColumns={cols}
+          columnGap={{ base: '4', lg: '3', xl: '5' }}
+          rowGap="2.5"
+          alignItems="center"
+          minW="0"
+        >
+          {metrics}
+        </Grid>
+        <HStack gridArea="actions" justify="end" alignSelf={{ base: 'start', lg: 'center' }} gap="1">
+          <Switch.Root
+            size="sm"
+            colorPalette="green"
+            checked={setEnabled.isPending ? setEnabled.variables.enabled : c.enabled}
+            disabled={setEnabled.isPending}
+            onCheckedChange={({ checked }) => setEnabled.mutate({ channelId: c.id, enabled: checked })}
+            title={c.enabled ? '停用渠道' : '启用渠道'}
+          >
+            <Switch.HiddenInput aria-label={`启用渠道「${c.name}」`} />
+            <Switch.Control />
+          </Switch.Root>
+          <ChannelActions channel={c} upstream={upstream} onEdit={onEdit} onGrant={onGrant} />
+        </HStack>
+      </Grid>
+      {setEnabled.isError && (
+        <Box px={{ base: '3.5', xl: '4' }} pb="2">
+          <ErrorText>{formError(setEnabled.error)?.message}</ErrorText>
+        </Box>
+      )}
+      <NoticeStrip notices={notices} indented={indented} />
+    </Box>
+  );
+}
+
+/** 直接渲染单个底层渠道（独立公开渠道、未编组上游或聚合池展开后的子行）。 */
+function LeafChannelRow({
+  channel: c,
+  tableKind,
+  spending,
+  modelNames,
+  routingLabel,
+  sharedParents,
+  parentId,
+  indented = false,
+  onEdit,
+  onGrant,
+}: {
+  channel: CatalogChannel;
+  tableKind: TableKind;
+  spending: SpendingInfo;
+  modelNames: Map<string, string>;
+  routingLabel?: string;
+  sharedParents?: readonly CatalogChannel[];
+  parentId?: string;
+  indented?: boolean;
+  onEdit: (id: string) => void;
+  onGrant: (channel: CatalogChannel) => void;
+}) {
   const subscription = c.subscription;
   const quotaOptions: ReturnType<typeof subscriptionQuotaQuery>[] =
     subscription && c.enabled && !subscription.errorCode
@@ -308,131 +552,598 @@ function ChannelCard({
       : subscription
         ? (subscription.email ?? '（未获取邮箱）')
         : c.baseUrl;
+  const rowSpending = spending?.byChannel.get(c.id);
+  const ring = indented ? (c.enabled ? '#fafafa' : 'gray.100') : c.enabled ? 'white' : 'gray.50';
   return (
-    <Box
-      as="article"
-      aria-label={c.name}
-      borderWidth="1px"
-      borderColor="gray.200"
-      borderRadius="xl"
-      bg={c.enabled ? 'white' : 'gray.50'}
-      overflow="hidden"
-    >
-      <Grid
-        templateColumns={{ base: 'minmax(0, 1fr) auto', lg: 'minmax(0, 260px) minmax(0, 1fr) auto' }}
-        templateAreas={{ base: `"identity actions" "metrics metrics"`, lg: `"identity metrics actions"` }}
-        columnGap={{ base: '3', lg: '8' }}
-        rowGap="4"
-        px="5"
-        py="4"
-        alignItems="center"
-      >
-        <Stack gridArea="identity" gap="1" minW="0">
+    <ChannelRowFrame
+      channel={c}
+      tableKind={tableKind}
+      indented={indented}
+      notices={channelNotices(c)}
+      onEdit={onEdit}
+      onGrant={onGrant}
+      identity={
+        <Stack gap="0.5" minW="0">
           <HStack gap="2" minW="0">
-            <ChannelIcon channel={c} ring={c.enabled ? 'white' : 'gray.50'} />
+            <ChannelIcon channel={c} ring={ring} />
             <NameAction
               aria-haspopup="dialog"
-              fontSize="md"
-              fontWeight="600"
+              fontSize="sm"
+              fontWeight={indented ? '500' : '600'}
               color={c.enabled ? textColor : 'gray.500'}
               flexShrink="1"
               onClick={() => onEdit(c.id)}
             >
-              {c.name}
+              <Text as="span" truncate>
+                {c.name}
+              </Text>
             </NameAction>
             {subscription && quota?.plan && (
               <PlanBadge provider={subscription.provider} plan={quota.plan} tokenPlan={quota.tokenPlan} />
             )}
             <ChannelAttributes channel={c} modelNames={modelNames} />
           </HStack>
-          {subtitle && (
-            <Text fontSize="xs" color="gray.500" truncate title={subtitle}>
-              {subtitle}
-            </Text>
-          )}
-        </Stack>
-
-        <Grid
-          gridArea="metrics"
-          templateColumns={{ base: 'repeat(2, minmax(0, 1fr))', lg: 'repeat(4, minmax(0, 1fr))' }}
-          columnGap="6"
-          rowGap="4"
-          alignItems="start"
-        >
-          {c.type === 'api' && (
-            <>
-              {[
-                { label: '近 24 小时', value: spending?.channel?.last24Hours },
-                { label: '近 30 天', value: spending?.channel?.last30Days },
-              ].map(({ label, value }) => (
-                <Metric key={label} label={label}>
-                  {spending ? displayAmount(value ?? '0', spending.currency) : '—'}
-                </Metric>
-              ))}
-              <ConcurrencyMetric active={c.active} maximum={c.maxConcurrent} />
-              <MultiplierMetric channel={c} modelNames={modelNames} />
-            </>
-          )}
-          {c.subscription && (
-            <>
-              <SubscriptionQuota
-                provider={c.subscription.provider}
-                channelId={c.id}
-                enabled={c.enabled}
-                reauthorizationRequired={!!c.subscription.errorCode}
-              />
-              <ConcurrencyMetric active={c.subscription.active} maximum={c.subscription.maxConcurrent} />
-              <MultiplierMetric channel={c} modelNames={modelNames} />
-            </>
-          )}
-          {c.type === 'aggregate' && (
-            <>
-              <MemberChain members={members} onEdit={onEdit} />
-              <MultiplierMetric channel={c} modelNames={modelNames} />
-            </>
-          )}
-        </Grid>
-
-        <HStack gridArea="actions" alignSelf={{ base: 'start', lg: 'center' }} gap="1">
-          <Switch.Root
-            size="sm"
-            colorPalette="green"
-            checked={setEnabled.isPending ? setEnabled.variables.enabled : c.enabled}
-            disabled={setEnabled.isPending}
-            onCheckedChange={({ checked }) => setEnabled.mutate({ channelId: c.id, enabled: checked })}
-            title={c.enabled ? '停用渠道' : '启用渠道'}
-          >
-            <Switch.HiddenInput aria-label={`启用渠道「${c.name}」`} />
-            <Switch.Control />
-          </Switch.Root>
-          <ChannelActions channel={c} onEdit={() => onEdit(c.id)} onGrant={onGrant} />
-        </HStack>
-      </Grid>
-      {setEnabled.isError && (
-        <Box px="5" pb="3">
-          <ErrorText>{formError(setEnabled.error)?.message}</ErrorText>
-        </Box>
-      )}
-      {notices.length > 0 && (
-        <Stack gap="0" borderTopWidth="1px" borderColor="gray.100" role="status">
-          {notices.map((notice) => (
-            <HStack
-              key={notice.key}
-              gap="2"
-              px="5"
-              py="2"
-              bg={`${notice.tone}.50`}
-              color={`${notice.tone}.700`}
-              fontSize="xs"
-            >
-              <CircleAlert size={14} aria-hidden="true" style={{ flexShrink: 0 }} />
-              <Text>{notice.text}</Text>
+          {(routingLabel || subtitle || (sharedParents && sharedParents.length > 1)) && (
+            <HStack gap="2" minW="0" fontSize="xs" color="gray.500" ps="6">
+              {routingLabel && (
+                <Text as="span" color="gray.500" flexShrink="0" whiteSpace="nowrap">
+                  {routingLabel}
+                </Text>
+              )}
+              {parentId && <SharedBadge currentId={parentId} parents={sharedParents} />}
+              {subtitle && (
+                <Text as="span" flex="1" minW="0" color="gray.400" truncate title={subtitle}>
+                  {subtitle}
+                </Text>
+              )}
             </HStack>
-          ))}
+          )}
         </Stack>
+      }
+      metrics={
+        subscription ? (
+          <>
+            <SubscriptionQuota
+              provider={subscription.provider}
+              channelId={c.id}
+              enabled={c.enabled}
+              reauthorizationRequired={!!subscription.errorCode}
+            />
+            <ConcurrencyCell active={subscription.active} maximum={subscription.maxConcurrent} />
+            <MultiplierCell channel={c} modelNames={modelNames} />
+          </>
+        ) : (
+          <>
+            <AmountCell
+              mobileLabel="24h"
+              value={rowSpending?.last24Hours}
+              currency={spending?.currency}
+              alwaysShowLabel={tableKind === 'subscription'}
+            />
+            <AmountCell
+              mobileLabel="30d"
+              value={rowSpending?.last30Days}
+              currency={spending?.currency}
+              alwaysShowLabel={tableKind === 'subscription'}
+            />
+            <ConcurrencyCell active={c.active} maximum={c.maxConcurrent} />
+            <MultiplierCell channel={c} modelNames={modelNames} />
+          </>
+        )
+      }
+    />
+  );
+}
+
+/** 1:1 别名聚合行：直接融合唯一子渠道的运行指标，次行优先完整展示上游渠道名。 */
+function AliasAggregateRow({
+  aggregate,
+  member,
+  tableKind,
+  sharedParents,
+  spending,
+  modelNames,
+  onEdit,
+  onGrant,
+}: {
+  aggregate: CatalogChannel;
+  member: CatalogChannel;
+  tableKind: TableKind;
+  sharedParents: readonly CatalogChannel[] | undefined;
+  spending: SpendingInfo;
+  modelNames: Map<string, string>;
+  onEdit: (id: string) => void;
+  onGrant: (channel: CatalogChannel) => void;
+}) {
+  const subscription = member.subscription;
+  const quotaOptions: ReturnType<typeof subscriptionQuotaQuery>[] =
+    subscription && member.enabled && !subscription.errorCode
+      ? [subscriptionQuotaQuery(subscription.provider, member.id, true)]
+      : [];
+  const [quotaQuery] = useQueries({ queries: quotaOptions });
+  const quota = quotaQuery?.data;
+  const memberSubtitle =
+    subscription?.provider === 'zhipu' ? quota?.email : subscription ? subscription.email : member.baseUrl;
+  const status = aggregateStatus(aggregate, [{ channel: member, priority: 0, weight: 1 }]);
+  const rowSpending = spending?.byChannel.get(member.id);
+  const ring = aggregate.enabled ? 'white' : 'gray.50';
+  return (
+    <ChannelRowFrame
+      channel={aggregate}
+      upstream={member}
+      tableKind={tableKind}
+      notices={channelNotices(member)}
+      onEdit={onEdit}
+      onGrant={onGrant}
+      identity={
+        <Stack gap="0.5" minW="0">
+          <HStack gap="2" minW="0">
+            <ChannelIcon channel={member} status={status} ring={ring} />
+            <NameAction
+              aria-haspopup="dialog"
+              fontSize="sm"
+              fontWeight="600"
+              color={aggregate.enabled ? textColor : 'gray.500'}
+              flexShrink="1"
+              onClick={() => onEdit(aggregate.id)}
+            >
+              <Text as="span" truncate>
+                {aggregate.name}
+              </Text>
+            </NameAction>
+            {subscription && quota?.plan && (
+              <PlanBadge provider={subscription.provider} plan={quota.plan} tokenPlan={quota.tokenPlan} />
+            )}
+            <ChannelAttributes channel={aggregate} upstream={member} modelNames={modelNames} />
+          </HStack>
+          <HStack gap="2" minW="0" fontSize="xs" color="gray.500" ps="6">
+            <HStack gap="1.5" minW="0" flexShrink="0" maxW="full">
+              <CornerDownRight size={12} aria-hidden="true" style={{ flexShrink: 0, opacity: 0.6 }} />
+              <NameAction
+                aria-label={`编辑上游渠道「${member.name}」`}
+                aria-haspopup="dialog"
+                fontSize="xs"
+                fontWeight="400"
+                whiteSpace="nowrap"
+                color={member.enabled ? 'gray.600' : 'gray.400'}
+                title={memberSubtitle ? `${member.name} · ${memberSubtitle}` : member.name}
+                onClick={() => onEdit(member.id)}
+              >
+                <Text as="span" truncate>
+                  {member.name}
+                </Text>
+              </NameAction>
+            </HStack>
+            <SharedBadge currentId={aggregate.id} parents={sharedParents} />
+            {!member.enabled && (
+              <Text as="span" color="gray.400" flexShrink="0" whiteSpace="nowrap">
+                （已禁用）
+              </Text>
+            )}
+            {memberSubtitle && (
+              <Text
+                as="span"
+                flex="1"
+                minW="0"
+                display={{ base: 'none', xl: 'inline' }}
+                color="gray.400"
+                truncate
+                title={memberSubtitle}
+              >
+                {memberSubtitle}
+              </Text>
+            )}
+          </HStack>
+        </Stack>
+      }
+      metrics={
+        subscription ? (
+          <>
+            <SubscriptionQuota
+              provider={subscription.provider}
+              channelId={member.id}
+              enabled={member.enabled}
+              reauthorizationRequired={!!subscription.errorCode}
+            />
+            <ConcurrencyCell active={subscription.active} maximum={subscription.maxConcurrent} />
+            <MultiplierCell channel={aggregate} modelNames={modelNames} />
+          </>
+        ) : (
+          <>
+            <AmountCell mobileLabel="24h" value={rowSpending?.last24Hours} currency={spending?.currency} />
+            <AmountCell mobileLabel="30d" value={rowSpending?.last30Days} currency={spending?.currency} />
+            <ConcurrencyCell active={member.active} maximum={member.maxConcurrent} />
+            <MultiplierCell channel={aggregate} modelNames={modelNames} />
+          </>
+        )
+      }
+    />
+  );
+}
+
+/** 1:N 聚合池行（含 0 子渠道空聚合）：主行展示健康与指标汇总，可展开查看各子渠道明细。 */
+function PoolAggregateRow({
+  aggregate,
+  members,
+  tableKind,
+  referencedBy,
+  spending,
+  modelNames,
+  expanded,
+  onToggle,
+  onEdit,
+  onGrant,
+}: {
+  aggregate: CatalogChannel;
+  members: readonly ResolvedMember[];
+  tableKind: TableKind;
+  referencedBy: Map<string, CatalogChannel[]>;
+  spending: SpendingInfo;
+  modelNames: Map<string, string>;
+  expanded: boolean;
+  onToggle: () => void;
+  onEdit: (id: string) => void;
+  onGrant: (channel: CatalogChannel) => void;
+}) {
+  const tiers = memberTiers(members);
+  const memberChannels = members.map((m) => m.channel);
+  const hasSubscriptions = memberChannels.some((m) => Boolean(m.subscription));
+  const enabledCount = memberChannels.filter((m) => m.enabled).length;
+  const totalActive = memberChannels.reduce((sum, m) => sum + (m.subscription ? m.subscription.active : m.active), 0);
+  const allBounded =
+    memberChannels.length > 0 &&
+    memberChannels.every((m) => (m.subscription ? m.subscription.maxConcurrent : m.maxConcurrent) !== null);
+  const totalMax = allBounded
+    ? memberChannels.reduce(
+        (sum, m) => sum + ((m.subscription ? m.subscription.maxConcurrent : m.maxConcurrent) ?? 0),
+        0,
+      )
+    : null;
+  const concurrencyDetail = memberChannels.length
+    ? memberChannels
+        .map((m) => {
+          const active = m.subscription ? m.subscription.active : m.active;
+          const max = m.subscription ? m.subscription.maxConcurrent : m.maxConcurrent;
+          return `${m.name} ${active}${max !== null ? `/${max}` : ''}`;
+        })
+        .join('、')
+    : undefined;
+  const collapsedNotices: ChannelNotice[] = expanded
+    ? []
+    : memberChannels.flatMap((m) =>
+        channelNotices(m).map((notice) => ({
+          ...notice,
+          key: `${m.id}:${notice.key}`,
+          text: `${m.name}：${notice.text}`,
+        })),
+      );
+  const sum24h =
+    !hasSubscriptions && spending
+      ? sumDecimalStrings(memberChannels.map((m) => spending.byChannel.get(m.id)?.last24Hours ?? '0'))
+      : undefined;
+  const sum30d =
+    !hasSubscriptions && spending
+      ? sumDecimalStrings(memberChannels.map((m) => spending.byChannel.get(m.id)?.last30Days ?? '0'))
+      : undefined;
+  const spendingDetail24h =
+    !hasSubscriptions && spending && memberChannels.length
+      ? `子渠道合计：${memberChannels
+          .map((m) => `${m.name} ${displayAmount(spending.byChannel.get(m.id)?.last24Hours ?? '0', spending.currency)}`)
+          .join('、')}`
+      : undefined;
+  const spendingDetail30d =
+    !hasSubscriptions && spending && memberChannels.length
+      ? `子渠道合计：${memberChannels
+          .map((m) => `${m.name} ${displayAmount(spending.byChannel.get(m.id)?.last30Days ?? '0', spending.currency)}`)
+          .join('、')}`
+      : undefined;
+  const previewNames = memberChannels.map((m) => m.name).join('、');
+  const status = aggregateStatus(aggregate, members);
+  const ring = aggregate.enabled ? 'white' : 'gray.50';
+  return (
+    <>
+      <ChannelRowFrame
+        channel={aggregate}
+        tableKind={tableKind}
+        notices={collapsedNotices}
+        onRowClick={members.length > 0 ? onToggle : undefined}
+        onEdit={onEdit}
+        onGrant={onGrant}
+        identity={
+          <Stack gap="0.5" minW="0">
+            <HStack gap="1.5" minW="0">
+              {members.length > 0 && (
+                <IconButton
+                  aria-label={expanded ? `收起「${aggregate.name}」的子渠道` : `展开「${aggregate.name}」的子渠道`}
+                  aria-expanded={expanded}
+                  title={expanded ? '收起子渠道' : '展开子渠道'}
+                  variant="ghost"
+                  size="2xs"
+                  minW="5"
+                  h="5"
+                  ms="-1"
+                  color="gray.500"
+                  onClick={onToggle}
+                >
+                  <ExpandChevron expanded={expanded} />
+                </IconButton>
+              )}
+              <ChannelIcon channel={aggregate} status={status} ring={ring} />
+              <NameAction
+                aria-haspopup="dialog"
+                fontSize="sm"
+                fontWeight="600"
+                color={aggregate.enabled ? textColor : 'gray.500'}
+                flexShrink="1"
+                onClick={() => onEdit(aggregate.id)}
+              >
+                <Text as="span" truncate>
+                  {aggregate.name}
+                </Text>
+              </NameAction>
+              <ChannelAttributes channel={aggregate} modelNames={modelNames} />
+            </HStack>
+            {members.length > 0 ? (
+              <HStack gap="2" minW="0" fontSize="xs" color="gray.500" ps="6">
+                <Text as="span" color="gray.500" flexShrink="0" whiteSpace="nowrap">
+                  {enabledCount === members.length
+                    ? `${members.length} 个子渠道`
+                    : `${enabledCount}/${members.length} 个可用`}
+                </Text>
+                <Text as="span" flex="1" minW="0" color="gray.400" truncate title={previewNames}>
+                  {previewNames}
+                </Text>
+              </HStack>
+            ) : (
+              <Text fontSize="xs" color="gray.400" ps="6">
+                暂无子渠道
+              </Text>
+            )}
+          </Stack>
+        }
+        metrics={
+          !members.length || hasSubscriptions ? (
+            <>
+              <HStack gap="1.5" minW="0" minH="5">
+                <Text as="span" display={{ base: 'inline', lg: 'none' }} fontSize="xs" color="gray.500">
+                  {hasSubscriptions ? '5h' : '24h'}
+                </Text>
+                <Text as="span" fontSize="sm" color="gray.400">
+                  —
+                </Text>
+              </HStack>
+              <HStack gap="1.5" minW="0" minH="5">
+                <Text as="span" display={{ base: 'inline', lg: 'none' }} fontSize="xs" color="gray.500">
+                  {hasSubscriptions ? '7d' : '30d'}
+                </Text>
+                <Text as="span" fontSize="sm" color="gray.400">
+                  —
+                </Text>
+              </HStack>
+              <ConcurrencyCell
+                active={totalActive}
+                maximum={members.length ? totalMax : null}
+                tooltip={concurrencyDetail}
+              />
+              <MultiplierCell channel={aggregate} modelNames={modelNames} />
+            </>
+          ) : (
+            <>
+              <AmountCell mobileLabel="24h" value={sum24h} currency={spending?.currency} tooltip={spendingDetail24h} />
+              <AmountCell mobileLabel="30d" value={sum30d} currency={spending?.currency} tooltip={spendingDetail30d} />
+              <ConcurrencyCell active={totalActive} maximum={totalMax} tooltip={concurrencyDetail} />
+              <MultiplierCell channel={aggregate} modelNames={modelNames} />
+            </>
+          )
+        }
+      />
+      {members.length > 0 && (
+        <Collapsible.Root open={expanded} lazyMount>
+          <Collapsible.Content css={{ '@media (prefers-reduced-motion: reduce)': { animation: 'none' } }}>
+            {tiers.map((tier) =>
+              tier.map(({ channel: member, priority, weight }) => {
+                const parts: string[] = [];
+                if (tiers.length > 1) parts.push(`优先级 ${priority}`);
+                if (tier.length > 1) parts.push(`权重 ${weight}`);
+                return (
+                  <LeafChannelRow
+                    key={`${aggregate.id}:${member.id}`}
+                    channel={member}
+                    tableKind={tableKind}
+                    spending={spending}
+                    modelNames={modelNames}
+                    routingLabel={parts.join(' ') || undefined}
+                    sharedParents={referencedBy.get(member.id)}
+                    parentId={aggregate.id}
+                    indented
+                    onEdit={onEdit}
+                    onGrant={onGrant}
+                  />
+                );
+              }),
+            )}
+          </Collapsible.Content>
+        </Collapsible.Root>
       )}
+    </>
+  );
+}
+
+const tableHeaders: Record<TableKind, { name: string; first: string; second: string }> = {
+  api: { name: 'API 渠道', first: '近 24 小时', second: '近 30 天' },
+  subscription: { name: '订阅渠道', first: '5h 额度', second: '7d 额度' },
+};
+
+function TableHeader({ kind }: { kind: TableKind }) {
+  const header = tableHeaders[kind];
+  const cols = kind === 'subscription' ? subscriptionMetricColumns : apiMetricColumns;
+  return (
+    <Grid
+      display={{ base: 'none', lg: 'grid' }}
+      templateColumns={outerColumns}
+      columnGap={{ base: '3', lg: '3', xl: '5' }}
+      px={{ base: '3.5', xl: '4' }}
+      py="2"
+      bg="gray.50"
+      borderBottomWidth="1px"
+      borderColor="gray.200"
+      fontSize="xs"
+      fontWeight="500"
+      color="gray.500"
+      aria-hidden="true"
+    >
+      <Text>{header.name}</Text>
+      <Grid templateColumns={cols} columnGap={{ base: '4', lg: '3', xl: '5' }} minW="0">
+        <Text>{header.first}</Text>
+        <Text>{header.second}</Text>
+        <Text>并发</Text>
+        <Text>倍率</Text>
+      </Grid>
+      <Box />
+    </Grid>
+  );
+}
+
+function HomogeneousChannelTable({
+  kind,
+  channels,
+  resolveMembers,
+  referencedBy,
+  spending,
+  modelNames,
+  isPoolExpanded,
+  onTogglePool,
+  onEdit,
+  onGrant,
+}: {
+  kind: TableKind;
+  channels: readonly CatalogChannel[];
+  resolveMembers: (c: CatalogChannel) => ResolvedMember[];
+  referencedBy: Map<string, CatalogChannel[]>;
+  spending: SpendingInfo;
+  modelNames: Map<string, string>;
+  isPoolExpanded: (channel: CatalogChannel) => boolean;
+  onTogglePool: (channel: CatalogChannel) => void;
+  onEdit: (id: string) => void;
+  onGrant: (channel: CatalogChannel) => void;
+}) {
+  return (
+    <Box borderWidth="1px" borderColor="gray.200" borderRadius="xl" bg="white" overflow="hidden">
+      <TableHeader kind={kind} />
+      <Box>
+        {channels.map((channel) => {
+          if (channel.type !== 'aggregate') {
+            return (
+              <LeafChannelRow
+                key={channel.id}
+                channel={channel}
+                tableKind={kind}
+                spending={spending}
+                modelNames={modelNames}
+                onEdit={onEdit}
+                onGrant={onGrant}
+              />
+            );
+          }
+          const members = resolveMembers(channel);
+          if (members.length === 1) {
+            const member = members[0].channel;
+            return (
+              <AliasAggregateRow
+                key={channel.id}
+                aggregate={channel}
+                member={member}
+                tableKind={kind}
+                sharedParents={referencedBy.get(member.id)}
+                spending={spending}
+                modelNames={modelNames}
+                onEdit={onEdit}
+                onGrant={onGrant}
+              />
+            );
+          }
+          return (
+            <PoolAggregateRow
+              key={channel.id}
+              aggregate={channel}
+              members={members}
+              tableKind={kind}
+              referencedBy={referencedBy}
+              spending={spending}
+              modelNames={modelNames}
+              expanded={isPoolExpanded(channel)}
+              onToggle={() => onTogglePool(channel)}
+              onEdit={onEdit}
+              onGrant={onGrant}
+            />
+          );
+        })}
+      </Box>
     </Box>
   );
+}
+
+/** 按底层资源性质（API 消费 vs 订阅额度）自动拆分为同构表，避免异类指标混排。 */
+function ChannelTable({
+  channels,
+  resolveMembers,
+  referencedBy,
+  spending,
+  modelNames,
+  isPoolExpanded,
+  onTogglePool,
+  onEdit,
+  onGrant,
+}: {
+  channels: readonly CatalogChannel[];
+  resolveMembers: (c: CatalogChannel) => ResolvedMember[];
+  referencedBy: Map<string, CatalogChannel[]>;
+  spending: SpendingInfo;
+  modelNames: Map<string, string>;
+  isPoolExpanded: (channel: CatalogChannel) => boolean;
+  onTogglePool: (channel: CatalogChannel) => void;
+  onEdit: (id: string) => void;
+  onGrant: (channel: CatalogChannel) => void;
+}) {
+  const apiChannels = channels.filter((c) => channelTableKind(c, resolveMembers) === 'api');
+  const subscriptionChannels = channels.filter((c) => channelTableKind(c, resolveMembers) === 'subscription');
+  const groups: { kind: TableKind; items: CatalogChannel[] }[] = [
+    ...(apiChannels.length ? [{ kind: 'api' as const, items: apiChannels }] : []),
+    ...(subscriptionChannels.length ? [{ kind: 'subscription' as const, items: subscriptionChannels }] : []),
+  ];
+  return (
+    <Stack gap="3.5">
+      {groups.map(({ kind, items }) => (
+        <HomogeneousChannelTable
+          key={kind}
+          kind={kind}
+          channels={items}
+          resolveMembers={resolveMembers}
+          referencedBy={referencedBy}
+          spending={spending}
+          modelNames={modelNames}
+          isPoolExpanded={isPoolExpanded}
+          onTogglePool={onTogglePool}
+          onEdit={onEdit}
+          onGrant={onGrant}
+        />
+      ))}
+    </Stack>
+  );
+}
+
+function matchesQuery(channel: CatalogChannel, members: readonly ResolvedMember[], query: string) {
+  if (!query) return true;
+  const hit = (c: CatalogChannel) =>
+    c.name.toLowerCase().includes(query) ||
+    (c.baseUrl?.toLowerCase().includes(query) ?? false) ||
+    (c.subscription?.email?.toLowerCase().includes(query) ?? false);
+  return hit(channel) || members.some(({ channel: m }) => hit(m));
+}
+
+function hasIssue(channel: CatalogChannel, members: readonly ResolvedMember[]) {
+  if (channelNotices(channel).length > 0) return true;
+  return members.some(({ channel: m }) => channelNotices(m).length > 0);
 }
 
 function ChannelList({
@@ -442,43 +1153,167 @@ function ChannelList({
 }: {
   catalog: Catalog;
   onEdit: (id: string) => void;
-  onGrant: (channel: Channel) => void;
+  onGrant: (channel: CatalogChannel) => void;
 }) {
-  const byId = new Map(catalog.channels.map((c) => [c.id, c]));
-  const modelNames = new Map(catalog.models.map((m) => [m.id, m.name]));
-  const spending = useQuery(trpc.admin.channelSpending.queryOptions()).data;
-  const spendingByChannel = new Map(spending?.channels.map((row) => [row.channelId, row]));
-  const sections = sectionOrder
-    .map((type) => ({ type, channels: catalog.channels.filter((c) => c.type === type) }))
-    .filter((section) => section.channels.length > 0);
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+  const [poolOverrides, setPoolOverrides] = useState<Map<string, boolean>>(() => new Map());
+  const [ungroupedOpen, setUngroupedOpen] = useState(true);
+
+  const modelNames = useMemo(() => new Map(catalog.models.map((m) => [m.id, m.name])), [catalog.models]);
+  const spendingQuery = useQuery(trpc.admin.channelSpending.queryOptions());
+  const spending: SpendingInfo = useMemo(
+    () =>
+      spendingQuery.data && {
+        currency: spendingQuery.data.currency,
+        byChannel: new Map(spendingQuery.data.channels.map((row) => [row.channelId, row])),
+      },
+    [spendingQuery.data],
+  );
+  const { referencedBy, exposed, ungrouped, resolveMembers } = useMemo(
+    () => organizeChannels(catalog.channels),
+    [catalog.channels],
+  );
+
+  const query = search.trim().toLowerCase();
+  const issueCount = useMemo(
+    () => [...exposed, ...ungrouped].filter((c) => hasIssue(c, resolveMembers(c))).length,
+    [exposed, ungrouped, resolveMembers],
+  );
+  const effectiveFilter: StatusFilter = statusFilter === 'issues' && issueCount === 0 ? 'all' : statusFilter;
+
+  const filterList = (list: readonly CatalogChannel[]) =>
+    list.filter((c) => {
+      const members = resolveMembers(c);
+      if (effectiveFilter === 'enabled' && !c.enabled) return false;
+      if (effectiveFilter === 'issues' && !hasIssue(c, members)) return false;
+      return matchesQuery(c, members, query);
+    });
+
+  const visibleExposed = filterList(exposed);
+  const visibleUngrouped = filterList(ungrouped);
+
+  const defaultExpanded = (c: CatalogChannel) => channelTableKind(c, resolveMembers) === 'subscription';
+  const isPoolExpanded = (c: CatalogChannel) => Boolean(query) || (poolOverrides.get(c.id) ?? defaultExpanded(c));
+  const pools = visibleExposed.filter((c) => c.type === 'aggregate' && resolveMembers(c).length > 1);
+  const allPoolsExpanded = pools.length > 0 && pools.every((c) => poolOverrides.get(c.id) ?? defaultExpanded(c));
+  const togglePool = (c: CatalogChannel) =>
+    setPoolOverrides((previous) => {
+      const next = new Map(previous);
+      const current = previous.get(c.id) ?? defaultExpanded(c);
+      next.set(c.id, !current);
+      return next;
+    });
+  const toggleAllPools = () =>
+    setPoolOverrides((previous) => {
+      const next = new Map(previous);
+      const target = !allPoolsExpanded;
+      for (const pool of pools) next.set(pool.id, target);
+      return next;
+    });
+
+  const filterItems = [
+    { value: 'all' as const, label: '全部' },
+    { value: 'enabled' as const, label: '仅启用' },
+    ...(issueCount > 0 ? [{ value: 'issues' as const, label: `异常 (${issueCount})` }] : []),
+  ];
+
+  const hasVisible = visibleExposed.length > 0 || visibleUngrouped.length > 0;
+
   return (
-    <Stack gap="8">
-      {sections.map((section) => (
-        <Stack key={section.type} as="section" gap="3" aria-labelledby={`channels-${section.type}`}>
-          <Heading as="h2" id={`channels-${section.type}`} fontSize="md" fontWeight="600" color="#171717">
-            {channelTypeLabels[section.type]}{' '}
-            <Text as="span" color="gray.500" fontWeight="400">
-              ({section.channels.length})
-            </Text>
-          </Heading>
-          <Stack gap="3">
-            {section.channels.map((c) => (
-              <ChannelCard
-                key={c.id}
-                channel={c}
-                members={c.members.flatMap((member) => {
-                  const channel = byId.get(member.channelId);
-                  return channel ? [{ channel, priority: member.priority, weight: member.weight }] : [];
-                })}
-                spending={spending && { currency: spending.currency, channel: spendingByChannel.get(c.id) }}
+    <Stack gap="5">
+      <HStack justify="space-between" gap="3" flexWrap="wrap">
+        <Input
+          size="sm"
+          type="search"
+          aria-label="搜索渠道"
+          placeholder="搜索渠道、上游、邮箱或地址…"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          maxW={{ base: 'full', sm: '280px' }}
+          borderRadius="lg"
+        />
+        <HStack gap="2" flexWrap="wrap">
+          {pools.length > 0 && !query && (
+            <Button type="button" variant="ghost" size="xs" color="gray.600" onClick={toggleAllPools}>
+              {allPoolsExpanded ? '收起全部子渠道' : '展开全部子渠道'}
+            </Button>
+          )}
+          <ViewSwitch label="筛选渠道状态" items={filterItems} value={effectiveFilter} onChange={setStatusFilter} />
+        </HStack>
+      </HStack>
+
+      {!hasVisible ? (
+        <Text py="6" fontSize="sm" color="gray.500">
+          没有匹配的渠道
+        </Text>
+      ) : (
+        <Stack gap="6">
+          {visibleExposed.length > 0 && (
+            <Stack as="section" gap="2.5" aria-labelledby="channels-exposed">
+              <Heading as="h2" id="channels-exposed" fontSize="sm" fontWeight="600" color={textColor}>
+                对外渠道{' '}
+                <Text as="span" color="gray.500" fontWeight="400">
+                  ({visibleExposed.length})
+                </Text>
+              </Heading>
+              <ChannelTable
+                channels={visibleExposed}
+                resolveMembers={resolveMembers}
+                referencedBy={referencedBy}
+                spending={spending}
                 modelNames={modelNames}
+                isPoolExpanded={isPoolExpanded}
+                onTogglePool={togglePool}
                 onEdit={onEdit}
-                onGrant={() => onGrant(c)}
+                onGrant={onGrant}
               />
-            ))}
-          </Stack>
+            </Stack>
+          )}
+
+          {visibleUngrouped.length > 0 && (
+            <Stack as="section" gap="0" aria-labelledby="channels-ungrouped">
+              <HStack gap="1">
+                <Button
+                  type="button"
+                  variant="plain"
+                  h="auto"
+                  p="0"
+                  gap="1"
+                  color="gray.500"
+                  aria-expanded={ungroupedOpen || Boolean(query)}
+                  onClick={() => setUngroupedOpen((open) => !open)}
+                >
+                  <ExpandChevron expanded={ungroupedOpen || Boolean(query)} size={15} />
+                  <Heading as="h2" id="channels-ungrouped" fontSize="sm" fontWeight="600" color={textColor}>
+                    未编组上游{' '}
+                    <Text as="span" color="gray.500" fontWeight="400">
+                      ({visibleUngrouped.length})
+                    </Text>
+                  </Heading>
+                </Button>
+              </HStack>
+              <Collapsible.Root open={ungroupedOpen || Boolean(query)} lazyMount>
+                <Collapsible.Content css={{ '@media (prefers-reduced-motion: reduce)': { animation: 'none' } }}>
+                  <Box pt="2.5">
+                    <ChannelTable
+                      channels={visibleUngrouped}
+                      resolveMembers={resolveMembers}
+                      referencedBy={referencedBy}
+                      spending={spending}
+                      modelNames={modelNames}
+                      isPoolExpanded={isPoolExpanded}
+                      onTogglePool={togglePool}
+                      onEdit={onEdit}
+                      onGrant={onGrant}
+                    />
+                  </Box>
+                </Collapsible.Content>
+              </Collapsible.Root>
+            </Stack>
+          )}
         </Stack>
-      ))}
+      )}
     </Stack>
   );
 }
@@ -490,7 +1325,7 @@ export default function Channels() {
   const [saved, setSaved] = useState<RouterOutputs['admin']['catalog']['saveChannel']>();
   const close = () => setEdit(undefined);
   return (
-    <Stack gap="7">
+    <Stack gap="6">
       <Title
         action={
           <PrimaryButton
@@ -541,7 +1376,7 @@ export default function Channels() {
         <Loading />
       ) : (
         data.data && (
-          <>
+          <Fragment>
             {edit && (
               <ChannelForm
                 key={edit.id ?? 'new'}
@@ -551,17 +1386,18 @@ export default function Channels() {
                 onSaved={setSaved}
               />
             )}
-            <ChannelList
-              catalog={data.data}
-              onEdit={(id) => setEdit({ id })}
-              onGrant={(c) => setGrantChannel({ id: c.id, name: c.name })}
-            />
-            {!data.data.channels.length && (
+            {data.data.channels.length ? (
+              <ChannelList
+                catalog={data.data}
+                onEdit={(id) => setEdit({ id })}
+                onGrant={(c) => setGrantChannel({ id: c.id, name: c.name })}
+              />
+            ) : (
               <Text fontSize="sm" color="gray.500">
                 暂无渠道
               </Text>
             )}
-          </>
+          </Fragment>
         )
       )}
     </Stack>

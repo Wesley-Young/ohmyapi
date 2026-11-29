@@ -1,19 +1,24 @@
 import { Box } from '@chakra-ui/react';
-import type { RouterOutputs } from '@ohmyapi/daemon/trpc';
 import { Layers, Plug } from 'lucide-react';
 
-import { channelStatus } from '../lib/channels';
+import { type CatalogChannel, type ChannelStatus, channelStatus } from '../lib/channels';
 import { ProviderIcon } from './brand-icon';
-
-type Channel = RouterOutputs['admin']['catalog']['list']['channels'][number];
 
 export function StatusDot({ color, ring }: { color: string; ring: string }) {
   return <Box boxSize="2.5" flexShrink="0" borderRadius="full" bg={color} borderWidth="2px" borderColor={ring} />;
 }
 
 /** 渠道类型图标，右下角的状态点表示健康状态。 */
-export function ChannelIcon({ channel: c, ring = 'white' }: { channel: Channel; ring?: string }) {
-  const status = channelStatus(c);
+export function ChannelIcon({
+  channel: c,
+  ring = 'white',
+  status: statusOverride,
+}: {
+  channel: CatalogChannel;
+  ring?: string;
+  status?: ChannelStatus;
+}) {
+  const status = statusOverride ?? channelStatus(c);
   return (
     <Box
       position="relative"

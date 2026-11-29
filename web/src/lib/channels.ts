@@ -1,5 +1,7 @@
 import type { RouterOutputs } from '@ohmyapi/daemon/trpc';
 
+import { localDateTime } from './format';
+
 /** 渠道类型，与后端定义保持一致。 */
 export type ChannelType = RouterOutputs['admin']['catalog']['list']['channels'][number]['type'];
 
@@ -9,7 +11,10 @@ export const channelTypeLabels = {
   aggregate: '聚合渠道',
 } satisfies Record<ChannelType, string>;
 
-type Channel = RouterOutputs['admin']['catalog']['list']['channels'][number];
+export type CatalogChannel = RouterOutputs['admin']['catalog']['list']['channels'][number];
+export type ChannelStatus = { color: string; label: string };
+export type ChannelNotice = { key: string; tone: 'red' | 'orange'; text: string };
+export type ResolvedMember = { channel: CatalogChannel; priority: number; weight: number };
 
 export const coolingDown = (until: string | null) => !!until && Date.parse(until) > Date.now();
 
@@ -19,7 +24,7 @@ export function subscriptionErrorLabel(code: string) {
 }
 
 /** 渠道的健康状态，以类型图标上的状态点表示。 */
-export function channelStatus(c: Channel): { color: string; label: string } {
+export function channelStatus(c: CatalogChannel): ChannelStatus {
   if (!c.enabled) return { color: 'gray.300', label: '已禁用' };
   const sub = c.subscription;
   if (sub?.errorCode)
@@ -30,4 +35,106 @@ export function channelStatus(c: Channel): { color: string; label: string } {
   if (sub && (coolingDown(sub.cooldownUntil) || Object.values(sub.modelCooldowns).some(coolingDown)))
     return { color: 'orange.400', label: '冷却中' };
   return { color: 'green.500', label: '已启用' };
+}
+
+/** 聚合渠道的综合健康状态：结合自身启用状态与子渠道状态。 */
+export function aggregateStatus(c: CatalogChannel, members: readonly ResolvedMember[]): ChannelStatus {
+  if (!c.enabled) return { color: 'gray.300', label: '已禁用' };
+  if (!members.length) return { color: 'gray.300', label: '无子渠道' };
+  if (members.length === 1) {
+    const member = members[0].channel;
+    if (!member.enabled) return { color: 'gray.300', label: `上游「${member.name}」已禁用` };
+    return channelStatus(member);
+  }
+  const enabledMembers = members.filter(({ channel }) => channel.enabled);
+  if (!enabledMembers.length) return { color: 'gray.300', label: '全部子渠道已禁用' };
+  const statuses = enabledMembers.map(({ channel }) => channelStatus(channel));
+  const errors = statuses.filter((s) => s.color === 'red.500').length;
+  const warnings = statuses.filter((s) => s.color === 'orange.400').length;
+  if (errors === enabledMembers.length) return { color: 'red.500', label: '全部启用子渠道异常' };
+  if (errors > 0) return { color: 'orange.400', label: `${errors} 个子渠道异常` };
+  if (warnings === enabledMembers.length) return { color: 'orange.400', label: '全部启用子渠道冷却中' };
+  if (warnings > 0) return { color: 'orange.400', label: `${warnings} 个子渠道冷却中` };
+  return { color: 'green.500', label: `${enabledMembers.length}/${members.length} 个子渠道可用` };
+}
+
+/** 需要处理的异常，以通栏提示显示在行下方。 */
+export function channelNotices(c: CatalogChannel): ChannelNotice[] {
+  const notices: ChannelNotice[] = [];
+  const sub = c.subscription;
+  if (!sub) return notices;
+  if (sub.errorCode)
+    notices.push({
+      key: 'error',
+      tone: 'red',
+      text: subscriptionErrorLabel(sub.errorCode),
+    });
+  if (sub.cooldownUntil && coolingDown(sub.cooldownUntil))
+    notices.push({ key: 'cooldown', tone: 'orange', text: `限流冷却中，${localDateTime(sub.cooldownUntil)} 恢复` });
+  for (const [model, until] of Object.entries(sub.modelCooldowns))
+    if (coolingDown(until))
+      notices.push({ key: `model:${model}`, tone: 'orange', text: `${model} 冷却中，${localDateTime(until)} 恢复` });
+  return notices;
+}
+
+/** 子渠道按优先级从高到低分档。 */
+export function memberTiers(members: readonly ResolvedMember[]): ResolvedMember[][] {
+  return [...new Set(members.map((member) => member.priority))]
+    .sort((a, b) => b - a)
+    .map((priority) => members.filter((member) => member.priority === priority));
+}
+
+/** 按对外入口（聚合渠道与直接公开渠道）与未编组内部上游分组，并统计每个底层渠道被聚合引用的关系。 */
+export function organizeChannels(channels: readonly CatalogChannel[]) {
+  const byId = new Map(channels.map((c) => [c.id, c]));
+  const referencedBy = new Map<string, CatalogChannel[]>();
+  for (const channel of channels) {
+    if (channel.type !== 'aggregate') continue;
+    for (const member of channel.members) {
+      if (!byId.has(member.channelId)) continue;
+      const list = referencedBy.get(member.channelId);
+      if (list) list.push(channel);
+      else referencedBy.set(member.channelId, [channel]);
+    }
+  }
+  const exposed: CatalogChannel[] = [];
+  const ungrouped: CatalogChannel[] = [];
+  for (const channel of channels) {
+    if (channel.type === 'aggregate' || channel.isPublic) {
+      exposed.push(channel);
+    } else if (!referencedBy.has(channel.id)) {
+      ungrouped.push(channel);
+    }
+  }
+  const resolveMembers = (channel: CatalogChannel): ResolvedMember[] =>
+    channel.members.flatMap((member) => {
+      const target = byId.get(member.channelId);
+      return target ? [{ channel: target, priority: member.priority, weight: member.weight }] : [];
+    });
+  return { byId, referencedBy, exposed, ungrouped, resolveMembers };
+}
+
+/** 精确累加十进制金额字符串，避免浮点误差。 */
+export function sumDecimalStrings(values: readonly string[]): string {
+  if (!values.length) return '0';
+  let scale = 0;
+  const parts = values.map((raw) => {
+    const trimmed = raw.trim();
+    const negative = trimmed.startsWith('-');
+    const unsigned = negative ? trimmed.slice(1) : trimmed;
+    const [intPart = '0', fracPart = ''] = unsigned.split('.');
+    scale = Math.max(scale, fracPart.length);
+    return { negative, intPart: intPart || '0', fracPart };
+  });
+  let total = 0n;
+  for (const { negative, intPart, fracPart } of parts) {
+    const digits = `${intPart}${fracPart.padEnd(scale, '0')}`;
+    const amount = BigInt(digits || '0');
+    total += negative ? -amount : amount;
+  }
+  const sign = total < 0n ? '-' : '';
+  const abs = total < 0n ? -total : total;
+  if (scale === 0) return `${sign}${abs.toString()}`;
+  const padded = abs.toString().padStart(scale + 1, '0');
+  return `${sign}${padded.slice(0, -scale)}.${padded.slice(-scale)}`;
 }

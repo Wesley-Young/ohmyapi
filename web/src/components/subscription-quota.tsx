@@ -1,4 +1,4 @@
-import { Button, Text } from '@chakra-ui/react';
+import { Box, Button, HStack, Progress, Stack, Text } from '@chakra-ui/react';
 import type { RouterOutputs } from '@ohmyapi/daemon/trpc';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { RefreshCw } from 'lucide-react';
@@ -6,10 +6,10 @@ import { type ReactNode, useState } from 'react';
 
 import { formatUsd, localDateTime } from '../lib/format';
 import type { SubscriptionProvider } from '../lib/subscription';
+import { textColor } from '../lib/theme';
 import { queryClient, trpc } from '../lib/trpc';
 import { IconButton, Tooltip } from './icon-button';
 import { SubscriptionCycleDialog, subscriptionCycleQuery } from './subscription-cycle';
-import { Metric } from './ui';
 
 type Quota = RouterOutputs['admin']['catalog']['openAIQuota'];
 
@@ -32,6 +32,21 @@ export function subscriptionQuotaQuery(provider: SubscriptionProvider, channelId
 const usageColor = (used: number | null | undefined) =>
   used != null && used >= 90 ? '#ef4444' : used != null && used >= 75 ? '#f59e0b' : '#22c55e';
 
+const formatPercent = (used: number | null | undefined) =>
+  used == null ? '—' : used > 999 ? '>999%' : `${Math.round(used)}%`;
+
+function QuotaMeter({ value, color, label }: { value: number | null; color: string; label: string }) {
+  return value === null ? (
+    <Box h="1" bg="gray.100" borderRadius="full" />
+  ) : (
+    <Progress.Root value={Math.min(value, 100)} aria-label={label}>
+      <Progress.Track h="1" bg="gray.100" borderRadius="full">
+        <Progress.Range bg={color} borderRadius="full" />
+      </Progress.Track>
+    </Progress.Root>
+  );
+}
+
 function QuotaWindow({
   label,
   window,
@@ -47,7 +62,7 @@ function QuotaWindow({
 }) {
   const used = window?.usedPercent;
   const color = usageColor(used);
-  const percent = used == null ? '—' : used > 999 ? '>999%' : `${Math.round(used)}%`;
+  const percent = formatPercent(used);
   const resetAt = window?.resetsAt ? new Date(window.resetsAt).getTime() : Number.NaN;
   const minutesUntilReset = Math.max(0, Math.floor((resetAt - Date.now()) / 60_000));
   const hoursUntilReset = Math.floor(minutesUntilReset / 60);
@@ -60,36 +75,45 @@ function QuotaWindow({
     ? `${label} 已用 ${percent}，${window.resetsAt ? `${localDateTime(window.resetsAt)} 重置` : '重置时间未知'}`
     : `${label}：${unavailable}`;
   return (
-    <Metric
-      label={label}
-      extra={
-        <>
-          {resetCountdown && (
-            <Text color="gray.400" fontVariantNumeric="tabular-nums">
-              {resetCountdown}
+    <Stack gap="1.5" minW="0">
+      <HStack justify="space-between" gap="1.5" minH="5" whiteSpace="nowrap">
+        <HStack gap="1.5" minW="0">
+          <Text as="span" display={{ base: 'inline', lg: 'none' }} fontSize="xs" color="gray.500">
+            {label}
+          </Text>
+          <Tooltip content={description}>
+            <Text
+              as="span"
+              tabIndex={0}
+              aria-label={description}
+              fontSize="sm"
+              fontWeight="500"
+              fontVariantNumeric="tabular-nums"
+              color={used == null ? 'gray.400' : used >= 75 ? color : textColor}
+              borderRadius="sm"
+            >
+              {percent}
             </Text>
-          )}
-          {extra}
-        </>
-      }
-      meter={{ value: used ?? null, color, label: `${label} 已用额度` }}
-    >
-      <Tooltip content={description}>
-        <Text
-          tabIndex={0}
-          aria-label={description}
-          color={used == null ? 'gray.400' : used >= 75 ? color : undefined}
-          borderRadius="sm"
-        >
-          {percent}
-        </Text>
-      </Tooltip>
-      {children}
-    </Metric>
+          </Tooltip>
+          {children}
+        </HStack>
+        {(resetCountdown || extra) && (
+          <HStack gap="1" flexShrink="0">
+            {resetCountdown && (
+              <Text as="span" fontSize="xs" color="gray.400" fontVariantNumeric="tabular-nums">
+                {resetCountdown}
+              </Text>
+            )}
+            {extra}
+          </HStack>
+        )}
+      </HStack>
+      <QuotaMeter value={used ?? null} color={color} label={`${label} 已用额度`} />
+    </Stack>
   );
 }
 
-/** 5h 和 7d 两个额度指标格，放在渠道卡片的指标网格中。 */
+/** 5h 和 7d 两个紧凑额度单元，放在渠道列表行的指标网格中。 */
 export function SubscriptionQuota({
   provider,
   channelId,
@@ -153,8 +177,8 @@ export function SubscriptionQuota({
             size="2xs"
             minW="5"
             h="5"
-            ms="auto"
-            color={failed ? 'red.600' : 'gray.500'}
+            color={failed ? 'red.600' : 'gray.400'}
+            _hover={{ color: failed ? 'red.700' : 'gray.700' }}
             disabled={!canFetch || query.isFetching || refresh.isPending}
             loading={refresh.isPending}
             onClick={() => refresh.mutate({ channelId })}
@@ -172,7 +196,7 @@ export function SubscriptionQuota({
             px="1"
             fontSize="xs"
             fontWeight="500"
-            color="gray.600"
+            color="gray.500"
             fontVariantNumeric="tabular-nums"
             aria-label={`本周期等效 API 费用约 ${formatUsd(cycle.data.amount)}，查看明细`}
             title={
