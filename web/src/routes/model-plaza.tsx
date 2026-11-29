@@ -1,17 +1,23 @@
-import { Badge, Flex, Heading, HStack, Stack, Switch, Text } from '@chakra-ui/react';
+import { Box, Flex, Heading, HStack, Stack, Switch, Text } from '@chakra-ui/react';
 import { useQuery } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 
 import { ChannelVendorIcon } from '../components/brand-icon';
 import { emptyModelFilter, ModelFilter } from '../components/model-filter';
 import { PlazaChannels } from '../components/plaza-channels';
-import { PlazaPriceRow, PlazaPriceTables, PlazaRules } from '../components/plaza-pricing';
+import {
+  PlazaModelMeta,
+  PlazaPriceRow,
+  PlazaPriceTables,
+  PlazaProtocols,
+  PlazaRules,
+} from '../components/plaza-pricing';
 import { ErrorText, Loading, Title } from '../components/ui';
 import { ViewSwitch } from '../components/view-switch';
 import { useAuth } from '../lib/auth';
-import { endpointProtocolNames } from '../lib/endpoints';
-import { currencySymbol, displayMultiplier, formatCount, formError } from '../lib/format';
+import { currencySymbol, displayMultiplier, formError } from '../lib/format';
 import { channelVendors, filterModels, sortModelsByBrand } from '../lib/model-brands';
+import { textColor } from '../lib/theme';
 import { trpc } from '../lib/trpc';
 
 const views = [
@@ -92,37 +98,73 @@ export default function ModelPlaza() {
                 symbol={symbol}
                 dynamic={model.channels[0]?.rules.some((rule) => rule.kind !== 'default')}
               >
-                <Stack gap="6">
-                  {model.outputKind === 'text' && model.inputTokenLimit !== null && model.outputTokenLimit !== null && (
-                    <HStack flexWrap="wrap">
-                      <Badge colorPalette="gray">输入上限 {formatCount(model.inputTokenLimit)} Token</Badge>
-                      <Badge colorPalette="gray">输出上限 {formatCount(model.outputTokenLimit)} Token</Badge>
-                    </HStack>
+                <Stack gap="4">
+                  {model.outputKind === 'text' && (
+                    <PlazaModelMeta inputTokenLimit={model.inputTokenLimit} outputTokenLimit={model.outputTokenLimit} />
                   )}
-                  {model.channels.map((channel) => (
-                    <Stack key={channel.id} gap="3">
-                      <HStack flexWrap="wrap">
-                        <HStack gap="2" minW="0">
-                          <ChannelVendorIcon vendor={vendors.data?.get(channel.id)} />
-                          <Heading as="h3" fontSize="md" overflowWrap="anywhere">
-                            {channel.name}
-                          </Heading>
-                        </HStack>
-                        {channel.endpoints.includes('/v1/images') && (
-                          <Badge>{endpointProtocolNames['/v1/images']}</Badge>
+                  <Stack gap="3">
+                    {model.channels.map((channel) => (
+                      <Box
+                        key={channel.id}
+                        bg="white"
+                        borderWidth="1px"
+                        borderColor="gray.200"
+                        borderRadius="lg"
+                        overflow="hidden"
+                      >
+                        <Flex
+                          align="center"
+                          justify="space-between"
+                          gap="3"
+                          flexWrap="wrap"
+                          px="4"
+                          py="2.5"
+                          borderBottomWidth="1px"
+                          borderColor="gray.100"
+                        >
+                          <HStack gap="2" minW="0">
+                            <ChannelVendorIcon vendor={vendors.data?.get(channel.id)} />
+                            <Heading as="h3" fontSize="sm" fontWeight="600" color={textColor} overflowWrap="anywhere">
+                              {channel.name}
+                            </Heading>
+                          </HStack>
+                          <HStack gap="4" flexWrap="wrap" align="center">
+                            {channel.endpoints.includes('/v1/images') && (
+                              <PlazaProtocols endpoints={['/v1/images']} size="xs" />
+                            )}
+                            <HStack gap="1.5" fontSize="xs">
+                              <Text as="span" color="gray.500">
+                                倍率
+                              </Text>
+                              <Text
+                                as="span"
+                                fontFamily="mono"
+                                fontWeight="600"
+                                fontVariantNumeric="tabular-nums"
+                                color={textColor}
+                              >
+                                {displayMultiplier(channel.multiplier, channel.maxMultiplier)}
+                              </Text>
+                            </HStack>
+                          </HStack>
+                        </Flex>
+                        {channel.multiplier !== channel.maxMultiplier && (
+                          <Text
+                            px="4"
+                            py="2"
+                            bg="gray.50"
+                            borderBottomWidth="1px"
+                            borderColor="gray.100"
+                            fontSize="xs"
+                            color="gray.500"
+                          >
+                            价格区间已包含渠道倍率，实际价格取决于本次请求的适用倍率。
+                          </Text>
                         )}
-                        <Badge colorPalette="gray">
-                          {displayMultiplier(channel.multiplier, channel.maxMultiplier)}
-                        </Badge>
-                      </HStack>
-                      {channel.multiplier !== channel.maxMultiplier && (
-                        <Text fontSize="sm" color="gray.500">
-                          价格区间已包含渠道倍率，实际价格取决于本次请求的适用倍率。
-                        </Text>
-                      )}
-                      <PlazaRules outputKind={model.outputKind} rules={channel.rules} symbol={symbol} />
-                    </Stack>
-                  ))}
+                        <PlazaRules outputKind={model.outputKind} rules={channel.rules} symbol={symbol} embedded />
+                      </Box>
+                    ))}
+                  </Stack>
                 </Stack>
               </PlazaPriceRow>
             )}

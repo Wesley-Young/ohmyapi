@@ -32,8 +32,9 @@ import XAI from '@lobehub/icons/es/XAI/components/Mono.js';
 import XiaomiMiMo from '@lobehub/icons/es/XiaomiMiMo/components/Mono.js';
 import Yi from '@lobehub/icons/es/Yi/components/Color.js';
 import Zhipu from '@lobehub/icons/es/Zhipu/components/Color.js';
-import { Layers } from 'lucide-react';
+import { Layers, Terminal } from 'lucide-react';
 
+import type { EndpointVendor } from '../lib/endpoints';
 import { type ModelBrand, type ModelVendor, modelBrand } from '../lib/model-brands';
 import type { SubscriptionProvider } from '../lib/subscription';
 
@@ -117,6 +118,19 @@ const vendorIcons = {
 export function ChannelVendorIcon({ vendor }: { vendor?: ModelVendor }) {
   const Icon = vendor ? vendorIcons[vendor] : Layers;
   return <Icon size={16} aria-hidden="true" focusable="false" style={{ width: 16, height: 16, flexShrink: 0 }} />;
+}
+
+const protocolIcons = {
+  openai: OpenAI,
+  anthropic: Anthropic,
+  google: Google,
+  typesafe: Terminal,
+} satisfies Record<EndpointVendor, Icon | typeof Terminal>;
+
+/** 协议家族图标，用于紧凑分组显示模型支持的接口协议。 */
+export function ProtocolIcon({ vendor, size = 13 }: { vendor: EndpointVendor; size?: number }) {
+  const Icon = protocolIcons[vendor];
+  return <Icon size={size} aria-hidden="true" focusable="false" style={{ width: size, height: size, flexShrink: 0 }} />;
 }
 
 /** 订阅平台图标。 */

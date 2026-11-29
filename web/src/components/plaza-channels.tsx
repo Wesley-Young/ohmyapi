@@ -1,13 +1,12 @@
-import { Badge, Box, Button, Grid, Heading, HStack, Stack, Text } from '@chakra-ui/react';
+import { Box, Button, Grid, Heading, HStack, Stack, Text } from '@chakra-ui/react';
 import type { RouterOutputs } from '@ohmyapi/daemon/trpc';
 import { useState } from 'react';
 
-import { endpointProtocolNames } from '../lib/endpoints';
 import { displayMultiplier } from '../lib/format';
 import type { ModelVendor } from '../lib/model-brands';
 import { ChannelVendorIcon } from './brand-icon';
 import { ChannelSelect } from './channel-select';
-import { PlazaPriceRow, PlazaPriceTables, PlazaRules } from './plaza-pricing';
+import { PlazaModelMeta, PlazaPriceRow, PlazaPriceTables, PlazaRules } from './plaza-pricing';
 
 type Model = RouterOutputs['modelPlaza']['models'][number];
 type Offer = Model['channels'][number];
@@ -54,13 +53,18 @@ function ChannelPrices({ channel, symbol }: { channel: Channel; symbol: string }
             symbol={symbol}
             dynamic={offer.rules.some((item) => item.kind !== 'default')}
           >
-            <Stack gap="3">
-              <HStack flexWrap="wrap">
-                <Badge>倍率 {displayMultiplier(offer.multiplier, offer.maxMultiplier)}</Badge>
-                {offer.endpoints.map((endpoint) => (
-                  <Badge key={endpoint}>{endpointProtocolNames[endpoint]}</Badge>
-                ))}
-              </HStack>
+            <Stack gap="4">
+              <PlazaModelMeta
+                multiplier={{ min: offer.multiplier, max: offer.maxMultiplier }}
+                inputTokenLimit={model.outputKind === 'text' ? model.inputTokenLimit : undefined}
+                outputTokenLimit={model.outputKind === 'text' ? model.outputTokenLimit : undefined}
+                endpoints={offer.endpoints}
+              />
+              {offer.multiplier !== offer.maxMultiplier && (
+                <Text fontSize="xs" color="gray.500">
+                  价格区间已包含渠道倍率，实际价格取决于本次请求的适用倍率。
+                </Text>
+              )}
               <PlazaRules outputKind={model.outputKind} rules={offer.rules} symbol={symbol} />
             </Stack>
           </PlazaPriceRow>
