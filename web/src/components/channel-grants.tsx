@@ -1,13 +1,14 @@
-import { Badge, Button, Checkbox, HStack, Stack, Text } from '@chakra-ui/react';
+import { Badge, Button, Checkbox, Flex, Grid, HStack, Input, Stack, Text } from '@chakra-ui/react';
 import type { RouterOutputs } from '@ohmyapi/daemon/trpc';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 
 import { refreshGrants } from '../lib/cache';
 import { formError } from '../lib/format';
+import { brandColor, textColor } from '../lib/theme';
 import { trpc } from '../lib/trpc';
 import { ChannelGroupAccess } from './group-access';
-import { ErrorText, FormDialog, FormInput, Loading, PageControls, PrimaryButton, Section } from './ui';
+import { ErrorText, FormDialog, FormInput, Loading, PageControls, PrimaryButton } from './ui';
 
 export function ChannelUsersDialog({
   channelId,
@@ -129,12 +130,20 @@ export function ChannelUsersDialog({
 
 type CatalogChannel = RouterOutputs['admin']['catalog']['list']['channels'][number];
 
+function sameIds(a: string[], b: string[]) {
+  if (a.length !== b.length) return false;
+  const set = new Set(b);
+  return a.every((id) => set.has(id));
+}
+
 /** 用户详情中按渠道勾选的面板，由非公开渠道授权和公开渠道屏蔽共用。 */
 function UserChannelChecklist({
-  title,
+  hint,
+  countLabel,
   empty,
   saveLabel,
   savedText,
+  tone = 'default',
   channels,
   current,
   loading,
@@ -144,10 +153,12 @@ function UserChannelChecklist({
   onEdit,
   onSave,
 }: {
-  title: string;
+  hint: string;
+  countLabel: string;
   empty: string;
   saveLabel: string;
   savedText: string;
+  tone?: 'default' | 'danger';
   channels: CatalogChannel[];
   current: string[] | undefined;
   loading: boolean;
@@ -158,63 +169,141 @@ function UserChannelChecklist({
   onSave: (channelIds: string[], done: () => void) => void;
 }) {
   const [draft, setDraft] = useState<string[]>();
+  const [search, setSearch] = useState('');
   const selected = draft ?? current ?? [];
+  const hasChanges = draft !== undefined && current !== undefined && !sameIds(draft, current);
+  const query = search.trim().toLowerCase();
+  const visible = query ? channels.filter((channel) => channel.name.toLowerCase().includes(query)) : channels;
+
   return (
-    <Section title={title}>
-      <Stack gap="5">
-        <ErrorText>{formError(error)?.message}</ErrorText>
-        {loading ? (
-          <Loading />
-        ) : (
-          current && (
-            <>
-              {channels.map((channel) => (
-                <Checkbox.Root
-                  key={channel.id}
-                  checked={selected.includes(channel.id)}
-                  disabled={pending}
-                  onCheckedChange={(e) => {
-                    onEdit();
-                    setDraft(e.checked ? [...selected, channel.id] : selected.filter((id) => id !== channel.id));
-                  }}
-                >
-                  <Checkbox.HiddenInput />
-                  <Checkbox.Control />
-                  <Checkbox.Label>
-                    <HStack as="span" gap="2" flexWrap="wrap">
-                      <Text as="span" overflowWrap="anywhere">
-                        {channel.name}
-                      </Text>
-                      {!channel.enabled && <Badge colorPalette="gray">已禁用</Badge>}
-                    </HStack>
-                  </Checkbox.Label>
-                </Checkbox.Root>
-              ))}
-              {!channels.length && (
-                <Text color="gray.500" fontSize="sm">
-                  {empty}
+    <Stack gap="4">
+      <ErrorText>{formError(error)?.message}</ErrorText>
+      {loading ? (
+        <Loading />
+      ) : (
+        current && (
+          <>
+            <Flex justify="space-between" align="center" gap="3" flexWrap="wrap">
+              <Text fontSize="sm" color="gray.500">
+                {hint}
+              </Text>
+              {channels.length > 0 && (
+                <Text fontSize="xs" color="gray.500" fontVariantNumeric="tabular-nums">
+                  {countLabel} {selected.length} / {channels.length}
                 </Text>
               )}
-              <HStack gap="3" flexWrap="wrap">
+            </Flex>
+            {channels.length > 6 && (
+              <Input
+                size="sm"
+                type="search"
+                aria-label="筛选渠道"
+                placeholder="筛选渠道…"
+                value={search}
+                maxW="240px"
+                borderRadius="lg"
+                focusRingColor={brandColor}
+                onChange={(event) => setSearch(event.target.value)}
+              />
+            )}
+            {channels.length === 0 ? (
+              <Text color="gray.500" fontSize="sm">
+                {empty}
+              </Text>
+            ) : visible.length === 0 ? (
+              <Text color="gray.500" fontSize="sm">
+                没有匹配的渠道
+              </Text>
+            ) : (
+              <Grid templateColumns={{ base: '1fr', sm: 'repeat(2, minmax(0, 1fr))' }} gap="2">
+                {visible.map((channel) => {
+                  const checked = selected.includes(channel.id);
+                  return (
+                    <Checkbox.Root
+                      key={channel.id}
+                      size="sm"
+                      colorPalette={tone === 'danger' ? 'red' : 'purple'}
+                      checked={checked}
+                      disabled={pending}
+                      display="flex"
+                      w="full"
+                      minW="0"
+                      px="3"
+                      py="2"
+                      borderWidth="1px"
+                      borderRadius="lg"
+                      cursor={pending ? 'not-allowed' : 'pointer'}
+                      bg={checked ? 'gray.50' : 'white'}
+                      borderColor={checked ? 'gray.400' : 'gray.200'}
+                      transition="background-color 0.15s ease, border-color 0.15s ease"
+                      _hover={pending ? undefined : { bg: 'gray.50', borderColor: checked ? 'gray.400' : 'gray.300' }}
+                      css={{ '@media (prefers-reduced-motion: reduce)': { transition: 'none' } }}
+                      onCheckedChange={(e) => {
+                        onEdit();
+                        const next = e.checked ? [...selected, channel.id] : selected.filter((id) => id !== channel.id);
+                        setDraft(sameIds(next, current) ? undefined : next);
+                      }}
+                    >
+                      <Checkbox.HiddenInput />
+                      <Checkbox.Control />
+                      <Checkbox.Label flex="1" minW="0">
+                        <HStack as="span" gap="2" justify="space-between" minW="0" w="full">
+                          <Text
+                            as="span"
+                            fontSize="sm"
+                            fontWeight={checked ? '500' : '400'}
+                            color={textColor}
+                            truncate
+                            title={channel.name}
+                          >
+                            {channel.name}
+                          </Text>
+                          {!channel.enabled && (
+                            <Badge size="xs" colorPalette="gray" flexShrink="0">
+                              已禁用
+                            </Badge>
+                          )}
+                        </HStack>
+                      </Checkbox.Label>
+                    </Checkbox.Root>
+                  );
+                })}
+              </Grid>
+            )}
+            {channels.length > 0 && (
+              <HStack gap="3" flexWrap="wrap" pt="1">
                 <PrimaryButton
-                  alignSelf="start"
+                  size="sm"
                   loading={pending}
-                  disabled={draft === undefined}
+                  disabled={!hasChanges}
                   onClick={() => onSave(selected, () => setDraft(undefined))}
                 >
                   {saveLabel}
                 </PrimaryButton>
-                {saved && (
-                  <Text role="status" fontSize="sm">
+                {hasChanges && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={pending}
+                    onClick={() => {
+                      onEdit();
+                      setDraft(undefined);
+                    }}
+                  >
+                    还原
+                  </Button>
+                )}
+                {saved && !hasChanges && (
+                  <Text role="status" fontSize="sm" color="gray.600">
                     {savedText}
                   </Text>
                 )}
               </HStack>
-            </>
-          )
-        )}
-      </Stack>
-    </Section>
+            )}
+          </>
+        )
+      )}
+    </Stack>
   );
 }
 
@@ -224,7 +313,8 @@ export function ChannelGrants({ userId }: { userId: string }) {
   const task = useMutation(trpc.admin.catalog.setGrants.mutationOptions());
   return (
     <UserChannelChecklist
-      title="非公开渠道授权"
+      hint="勾选允许该用户访问的非公开渠道。"
+      countLabel="已授权"
       empty="暂无非公开渠道"
       saveLabel="保存授权"
       savedText="授权已保存"
@@ -256,10 +346,12 @@ export function ChannelBlocks({ userId }: { userId: string }) {
   const task = useMutation(trpc.admin.catalog.setBlocks.mutationOptions());
   return (
     <UserChannelChecklist
-      title="公开渠道屏蔽"
+      hint="勾选后该用户将看不到也无法调用对应的公开渠道。"
+      countLabel="已屏蔽"
       empty="暂无公开渠道"
       saveLabel="保存屏蔽"
       savedText="屏蔽已保存"
+      tone="danger"
       channels={catalog.data?.channels.filter((channel) => channel.isPublic) ?? []}
       current={catalog.data && blocks.data?.map((block) => block.channelId)}
       loading={catalog.isPending || blocks.isPending}

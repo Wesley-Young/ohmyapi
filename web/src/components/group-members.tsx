@@ -1,11 +1,12 @@
-import { Badge, Button, Checkbox, HStack, Stack, Text } from '@chakra-ui/react';
+import { Badge, Box, Button, Checkbox, Flex, Grid, HStack, Input, Stack, Text } from '@chakra-ui/react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
 
 import { refreshGrants } from '../lib/cache';
 import { formError } from '../lib/format';
+import { brandColor, textColor } from '../lib/theme';
 import { trpc } from '../lib/trpc';
-import { ErrorText, FormDialog, FormInput, Loading, PageControls, PrimaryButton, Section } from './ui';
+import { ErrorText, FormDialog, FormInput, Loading, PageControls, PrimaryButton } from './ui';
 
 function SyncCheckbox({
   checked,
@@ -173,11 +174,18 @@ export function GroupMembersDialog({
   );
 }
 
+function sameIds(a: string[], b: string[]) {
+  if (a.length !== b.length) return false;
+  const set = new Set(b);
+  return a.every((id) => set.has(id));
+}
+
 /** 用户详情中的所属用户组。 */
 export function UserGroups({ userId }: { userId: string }) {
   const groups = useQuery(trpc.admin.groups.list.queryOptions());
   const current = useQuery(trpc.admin.groups.userGroups.queryOptions({ userId }));
   const [draft, setDraft] = useState<string[]>();
+  const [search, setSearch] = useState('');
   const [sync, setSync] = useState(true);
   const task = useMutation(
     trpc.admin.groups.setUserGroups.mutationOptions({
@@ -187,64 +195,161 @@ export function UserGroups({ userId }: { userId: string }) {
       },
     }),
   );
-  const selected = draft ?? current.data?.map((group) => group.id) ?? [];
+  const currentIds = current.data?.map((group) => group.id) ?? [];
+  const selected = draft ?? currentIds;
+  const hasChanges = draft !== undefined && current.data !== undefined && !sameIds(draft, currentIds);
   const joining = selected.some((id) => !current.data?.some((group) => group.id === id));
+  const query = search.trim().toLowerCase();
+  const visible = groups.data
+    ? query
+      ? groups.data.filter((group) => group.name.toLowerCase().includes(query))
+      : groups.data
+    : [];
+
   return (
-    <Section title="用户组">
-      <Stack gap="5">
-        <ErrorText>{formError(groups.error ?? current.error ?? task.error)?.message}</ErrorText>
-        {groups.isPending || current.isPending ? (
-          <Loading />
-        ) : (
-          groups.data &&
-          current.data && (
-            <>
-              {groups.data.map((group) => (
-                <Checkbox.Root
-                  key={group.id}
-                  checked={selected.includes(group.id)}
-                  disabled={task.isPending}
-                  onCheckedChange={(event) => {
-                    task.reset();
-                    setDraft(event.checked ? [...selected, group.id] : selected.filter((id) => id !== group.id));
-                  }}
-                >
-                  <Checkbox.HiddenInput />
-                  <Checkbox.Control />
-                  <Checkbox.Label overflowWrap="anywhere">{group.name}</Checkbox.Label>
-                </Checkbox.Root>
-              ))}
-              {!groups.data.length && (
-                <Text color="gray.500" fontSize="sm">
-                  暂无用户组
+    <Stack gap="4">
+      <ErrorText>{formError(groups.error ?? current.error ?? task.error)?.message}</ErrorText>
+      {groups.isPending || current.isPending ? (
+        <Loading />
+      ) : (
+        groups.data &&
+        current.data && (
+          <>
+            <Flex justify="space-between" align="center" gap="3" flexWrap="wrap">
+              <Text fontSize="sm" color="gray.500">
+                勾选该用户所属的用户组。
+              </Text>
+              {groups.data.length > 0 && (
+                <Text fontSize="xs" color="gray.500" fontVariantNumeric="tabular-nums">
+                  已加入 {selected.length} / {groups.data.length}
                 </Text>
               )}
-              {draft !== undefined && joining && (
+            </Flex>
+            {groups.data.length > 6 && (
+              <Input
+                size="sm"
+                type="search"
+                aria-label="筛选用户组"
+                placeholder="筛选用户组…"
+                value={search}
+                maxW="240px"
+                borderRadius="lg"
+                focusRingColor={brandColor}
+                onChange={(event) => setSearch(event.target.value)}
+              />
+            )}
+            {groups.data.length === 0 ? (
+              <Text color="gray.500" fontSize="sm">
+                暂无用户组
+              </Text>
+            ) : visible.length === 0 ? (
+              <Text color="gray.500" fontSize="sm">
+                没有匹配的用户组
+              </Text>
+            ) : (
+              <Grid templateColumns={{ base: '1fr', sm: 'repeat(2, minmax(0, 1fr))' }} gap="2">
+                {visible.map((group) => {
+                  const checked = selected.includes(group.id);
+                  return (
+                    <Checkbox.Root
+                      key={group.id}
+                      size="sm"
+                      colorPalette="purple"
+                      checked={checked}
+                      disabled={task.isPending}
+                      display="flex"
+                      w="full"
+                      minW="0"
+                      px="3"
+                      py="2"
+                      borderWidth="1px"
+                      borderRadius="lg"
+                      cursor={task.isPending ? 'not-allowed' : 'pointer'}
+                      bg={checked ? 'gray.50' : 'white'}
+                      borderColor={checked ? 'gray.400' : 'gray.200'}
+                      transition="background-color 0.15s ease, border-color 0.15s ease"
+                      _hover={
+                        task.isPending ? undefined : { bg: 'gray.50', borderColor: checked ? 'gray.400' : 'gray.300' }
+                      }
+                      css={{ '@media (prefers-reduced-motion: reduce)': { transition: 'none' } }}
+                      onCheckedChange={(event) => {
+                        task.reset();
+                        const next = event.checked ? [...selected, group.id] : selected.filter((id) => id !== group.id);
+                        setDraft(sameIds(next, currentIds) ? undefined : next);
+                      }}
+                    >
+                      <Checkbox.HiddenInput />
+                      <Checkbox.Control />
+                      <Checkbox.Label flex="1" minW="0">
+                        <HStack as="span" gap="2" justify="space-between" minW="0" w="full">
+                          <Text
+                            as="span"
+                            fontSize="sm"
+                            fontWeight={checked ? '500' : '400'}
+                            color={textColor}
+                            truncate
+                            title={group.name}
+                          >
+                            {group.name}
+                          </Text>
+                          <Text
+                            as="span"
+                            fontSize="xs"
+                            color="gray.400"
+                            fontVariantNumeric="tabular-nums"
+                            flexShrink="0"
+                          >
+                            {group.memberCount} 人
+                          </Text>
+                        </HStack>
+                      </Checkbox.Label>
+                    </Checkbox.Root>
+                  );
+                })}
+              </Grid>
+            )}
+            {hasChanges && joining && (
+              <Box p="3" bg="gray.50" borderWidth="1px" borderColor="gray.200" borderRadius="lg">
                 <SyncCheckbox checked={sync} disabled={task.isPending} onChange={setSync}>
-                  <Text fontSize="sm" color="gray.500">
+                  <Text fontSize="xs" color="gray.500">
                     同步新加入的组中现有成员共有的渠道授权和屏蔽
                   </Text>
                 </SyncCheckbox>
-              )}
-              <HStack gap="3" flexWrap="wrap">
+              </Box>
+            )}
+            {groups.data.length > 0 && (
+              <HStack gap="3" flexWrap="wrap" pt="1">
                 <PrimaryButton
-                  alignSelf="start"
+                  size="sm"
                   loading={task.isPending}
-                  disabled={draft === undefined}
+                  disabled={!hasChanges}
                   onClick={() => task.mutate({ userId, groupIds: selected, sync: joining && sync })}
                 >
                   保存用户组
                 </PrimaryButton>
-                {task.isSuccess && (
-                  <Text role="status" fontSize="sm">
+                {hasChanges && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={task.isPending}
+                    onClick={() => {
+                      task.reset();
+                      setDraft(undefined);
+                    }}
+                  >
+                    还原
+                  </Button>
+                )}
+                {task.isSuccess && !hasChanges && (
+                  <Text role="status" fontSize="sm" color="gray.600">
                     {task.data.syncedChannels ? `已保存，同步了 ${task.data.syncedChannels} 个渠道` : '用户组已保存'}
                   </Text>
                 )}
               </HStack>
-            </>
-          )
-        )}
-      </Stack>
-    </Section>
+            )}
+          </>
+        )
+      )}
+    </Stack>
   );
 }

@@ -1,17 +1,19 @@
-import { Badge, Separator, Stack, Text } from '@chakra-ui/react';
+import { Badge, Dialog, HStack, Portal, Separator, Stack, Tabs, Text } from '@chakra-ui/react';
 import { useMutation, useQuery } from '@tanstack/react-query';
+import { X } from 'lucide-react';
 import { useState } from 'react';
 
 import { refreshUser } from '../lib/cache';
-import { formError, localDate } from '../lib/format';
+import { displayMoney, formError, localDate } from '../lib/format';
+import { brandColor } from '../lib/theme';
 import { trpc, trpcClient } from '../lib/trpc';
 import { ChannelBlocks, ChannelGrants } from './channel-grants';
 import { UserGroups } from './group-members';
+import { IconButton } from './icon-button';
 import {
   ConfirmAction,
   ErrorText,
   Facts,
-  FormDialog,
   FormInput,
   Loading,
   PageControls,
@@ -42,7 +44,7 @@ function ResetPassword({ userId }: { userId: string }) {
           if (!task.isPending) task.mutate({ userId, password });
         }}
       >
-        <Stack gap="5" maxW="400px">
+        <Stack gap="4" maxW="400px">
           <FormInput
             label="新密码"
             type="password"
@@ -64,7 +66,7 @@ function ResetPassword({ userId }: { userId: string }) {
               密码已重置
             </Text>
           )}
-          <PrimaryButton type="submit" alignSelf="start" loading={task.isPending}>
+          <PrimaryButton type="submit" size="sm" alignSelf="start" loading={task.isPending}>
             重置
           </PrimaryButton>
         </Stack>
@@ -89,7 +91,7 @@ function ConcurrencyLimit({ userId, value, fallback }: { userId: string; value: 
           if (!task.isPending) task.mutate({ userId, maxConcurrent: draft.trim() ? Number(draft) : null });
         }}
       >
-        <Stack gap="5" maxW="400px">
+        <Stack gap="4" maxW="400px">
           <FormInput
             label="同时进行的请求数"
             type="number"
@@ -110,7 +112,7 @@ function ConcurrencyLimit({ userId, value, fallback }: { userId: string; value: 
               已保存
             </Text>
           )}
-          <PrimaryButton type="submit" alignSelf="start" loading={task.isPending}>
+          <PrimaryButton type="submit" size="sm" alignSelf="start" loading={task.isPending}>
             保存
           </PrimaryButton>
         </Stack>
@@ -191,63 +193,195 @@ function Account({ user, onDeleted }: { user: AccountUser; onDeleted: () => void
   );
 }
 
+type UserTab = 'account' | 'groups' | 'grants' | 'blocks' | 'wallet';
+
 /** 管理单个用户：账号状态与角色、并发上限、钱包、密码、用户组、渠道授权与屏蔽、资金流水。 */
 export function UserDialog({ userId, onClose }: { userId: string; onClose: () => void }) {
   const [page, setPage] = useState(0);
+  const [tab, setTab] = useState<UserTab>('account');
   const user = useQuery(trpc.admin.users.get.queryOptions({ userId }));
   const wallet = useQuery(trpc.admin.wallet.get.queryOptions({ userId }));
   const ledger = useQuery(trpc.admin.wallet.ledger.queryOptions({ userId, page }));
   const managed = user.data?.role === 'user' && !user.data.deleted;
+  const userGroups = useQuery(trpc.admin.groups.userGroups.queryOptions({ userId }, { enabled: managed }));
+  const grants = useQuery(trpc.admin.catalog.grants.queryOptions({ userId }, { enabled: managed }));
+  const blocks = useQuery(trpc.admin.catalog.blocks.queryOptions({ userId }, { enabled: managed }));
+
+  const tabs: { value: UserTab; label: string; count?: number }[] = [
+    { value: 'account', label: '账号' },
+    ...(managed
+      ? [
+          { value: 'groups' as const, label: '用户组', count: userGroups.data?.length },
+          { value: 'grants' as const, label: '渠道授权', count: grants.data?.length },
+          { value: 'blocks' as const, label: '渠道屏蔽', count: blocks.data?.length },
+        ]
+      : []),
+    { value: 'wallet', label: '钱包流水' },
+  ];
+  const activeTab = tabs.some((item) => item.value === tab) ? tab : 'account';
+  const errorMessage = formError(user.error ?? wallet.error ?? ledger.error)?.message;
+  const ready = !user.isPending && !wallet.isPending && !ledger.isPending && user.data && wallet.data && ledger.data;
+
   return (
-    <FormDialog open size="xl" title={user.data?.username ?? '用户'} onClose={onClose}>
-      <Stack gap="6">
-        <ErrorText>{formError(user.error ?? wallet.error ?? ledger.error)?.message}</ErrorText>
-        {user.isPending || wallet.isPending || ledger.isPending ? (
-          <Loading />
-        ) : (
-          user.data &&
-          wallet.data &&
-          ledger.data && (
-            <>
-              <Facts
-                items={[
-                  { label: '角色', value: <Badge>{user.data.role === 'admin' ? '管理员' : '普通用户'}</Badge> },
-                  {
-                    label: '状态',
-                    value: (
-                      <Badge colorPalette={user.data.deleted || user.data.status === 'disabled' ? 'gray' : 'green'}>
-                        {user.data.deleted ? '已删除' : user.data.status === 'active' ? '启用' : '已禁用'}
-                      </Badge>
-                    ),
-                  },
-                  { label: '创建时间', value: localDate(user.data.createdAt) },
-                ]}
-              />
-              <WalletSummary wallet={wallet.data} />
-              {!user.data.deleted && <Account user={user.data} onDeleted={onClose} />}
-              {!user.data.deleted && (
-                <ConcurrencyLimit
-                  userId={userId}
-                  value={user.data.maxConcurrent}
-                  fallback={user.data.defaultMaxConcurrent}
-                />
-              )}
-              {managed && (
-                <>
-                  <ResetPassword userId={userId} />
-                  <UserGroups userId={userId} />
-                  <ChannelGrants userId={userId} />
-                  <ChannelBlocks userId={userId} />
-                </>
-              )}
-              <Section title="资金流水" action={<WalletReconciliation userId={userId} />}>
-                <Ledger items={ledger.data.items} />
-                <PageControls page={page} hasMore={ledger.data.hasMore} onPage={setPage} />
-              </Section>
-            </>
-          )
-        )}
-      </Stack>
-    </FormDialog>
+    <Dialog.Root
+      open
+      placement="center"
+      size="xl"
+      scrollBehavior="inside"
+      onOpenChange={({ open }) => {
+        if (!open) onClose();
+      }}
+      onFocusOutside={(event) => {
+        // Chakra 延后一帧处理失焦事件，此时焦点可能已经回到弹窗。
+        const dialog = event.currentTarget;
+        if (dialog instanceof HTMLElement && dialog.contains(dialog.ownerDocument.activeElement)) {
+          event.preventDefault();
+        }
+      }}
+    >
+      <Portal>
+        <Dialog.Backdrop />
+        <Dialog.Positioner>
+          <Dialog.Content
+            mx="3"
+            maxW="44rem"
+            h="40rem"
+            maxH="calc(100dvh - 24px)"
+            minW="0"
+            borderRadius="xl"
+            overflow="hidden"
+          >
+            <Dialog.Header gap="3" px={{ base: '4', sm: '6' }} alignItems="center" flex="none">
+              <HStack gap="2.5" flex="1" minW="0" flexWrap="wrap">
+                <Dialog.Title overflowWrap="anywhere">{user.data?.username ?? '用户'}</Dialog.Title>
+                {user.data && (
+                  <HStack gap="1.5" flexShrink="0">
+                    <Badge>{user.data.role === 'admin' ? '管理员' : '普通用户'}</Badge>
+                    <Badge colorPalette={user.data.deleted || user.data.status === 'disabled' ? 'gray' : 'green'}>
+                      {user.data.deleted ? '已删除' : user.data.status === 'active' ? '启用' : '已禁用'}
+                    </Badge>
+                  </HStack>
+                )}
+              </HStack>
+              <Dialog.CloseTrigger asChild position="static">
+                <IconButton aria-label="关闭" size="sm" variant="ghost">
+                  <X size={16} aria-hidden="true" />
+                </IconButton>
+              </Dialog.CloseTrigger>
+            </Dialog.Header>
+
+            {!ready ? (
+              <Dialog.Body px={{ base: '4', sm: '6' }} py="5" minH="0" css={{ scrollbarGutter: 'stable' }}>
+                <Stack gap="4">
+                  <ErrorText>{errorMessage}</ErrorText>
+                  {(user.isPending || wallet.isPending || ledger.isPending) && <Loading />}
+                </Stack>
+              </Dialog.Body>
+            ) : user.data.deleted ? (
+              <Dialog.Body px={{ base: '4', sm: '6' }} py="5" minH="0" css={{ scrollbarGutter: 'stable' }}>
+                <Stack gap="6">
+                  <ErrorText>{errorMessage}</ErrorText>
+                  <Facts items={[{ label: '创建时间', value: localDate(user.data.createdAt) }]} />
+                  <WalletSummary wallet={wallet.data} />
+                  <Section title="资金流水" action={<WalletReconciliation userId={userId} />}>
+                    <Ledger items={ledger.data.items} />
+                    <PageControls page={page} hasMore={ledger.data.hasMore} onPage={setPage} />
+                  </Section>
+                </Stack>
+              </Dialog.Body>
+            ) : (
+              <Tabs.Root
+                value={activeTab}
+                onValueChange={({ value }) => setTab(value as UserTab)}
+                _horizontal={{ display: 'flex' }}
+                flex="1"
+                flexDirection="column"
+                minH="0"
+                size="sm"
+              >
+                <Tabs.List
+                  px={{ base: '4', sm: '6' }}
+                  gap={{ base: '4', sm: '6' }}
+                  flexShrink="0"
+                  overflowX="auto"
+                  flexWrap="nowrap"
+                  aria-label="用户管理分区"
+                >
+                  {tabs.map(({ value, label, count }) => (
+                    <Tabs.Trigger
+                      key={value}
+                      value={value}
+                      px="0"
+                      fontSize={{ base: 'xs', sm: 'sm' }}
+                      whiteSpace="nowrap"
+                      flexShrink="0"
+                      _selected={{ color: 'gray.900', '--indicator-color': brandColor }}
+                    >
+                      {label}
+                      {count !== undefined && count > 0 && (
+                        <Text as="span" fontSize="xs" color="gray.500" fontVariantNumeric="tabular-nums">
+                          {count}
+                        </Text>
+                      )}
+                    </Tabs.Trigger>
+                  ))}
+                </Tabs.List>
+                <Dialog.Body px={{ base: '4', sm: '6' }} py="0" minH="0" css={{ scrollbarGutter: 'stable' }}>
+                  <Tabs.Content value="account" py="5">
+                    <Stack gap="6">
+                      <Facts
+                        items={[
+                          {
+                            label: '可用余额',
+                            value: `${displayMoney(wallet.data.available)} ${wallet.data.currency}`,
+                          },
+                          { label: '创建时间', value: localDate(user.data.createdAt) },
+                          {
+                            label: '并发上限',
+                            value:
+                              user.data.maxConcurrent === null
+                                ? `${user.data.defaultMaxConcurrent}（全局默认）`
+                                : `${user.data.maxConcurrent}（自定义）`,
+                          },
+                        ]}
+                      />
+                      <Account user={user.data} onDeleted={onClose} />
+                      <ConcurrencyLimit
+                        userId={userId}
+                        value={user.data.maxConcurrent}
+                        fallback={user.data.defaultMaxConcurrent}
+                      />
+                      {managed && <ResetPassword userId={userId} />}
+                    </Stack>
+                  </Tabs.Content>
+                  {managed && (
+                    <>
+                      <Tabs.Content value="groups" py="5">
+                        <UserGroups userId={userId} />
+                      </Tabs.Content>
+                      <Tabs.Content value="grants" py="5">
+                        <ChannelGrants userId={userId} />
+                      </Tabs.Content>
+                      <Tabs.Content value="blocks" py="5">
+                        <ChannelBlocks userId={userId} />
+                      </Tabs.Content>
+                    </>
+                  )}
+                  <Tabs.Content value="wallet" py="5">
+                    <Stack gap="6">
+                      <WalletSummary wallet={wallet.data} />
+                      <Section title="资金流水" action={<WalletReconciliation userId={userId} />}>
+                        <Ledger items={ledger.data.items} />
+                        <PageControls page={page} hasMore={ledger.data.hasMore} onPage={setPage} />
+                      </Section>
+                    </Stack>
+                  </Tabs.Content>
+                </Dialog.Body>
+              </Tabs.Root>
+            )}
+          </Dialog.Content>
+        </Dialog.Positioner>
+      </Portal>
+    </Dialog.Root>
   );
 }
