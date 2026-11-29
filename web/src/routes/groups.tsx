@@ -1,4 +1,4 @@
-import { Box, HStack, Stack, Table, Text } from '@chakra-ui/react';
+import { Box, Grid, HStack, Stack, Text } from '@chakra-ui/react';
 import { useQuery } from '@tanstack/react-query';
 import { Pencil, Settings2, Trash2 } from 'lucide-react';
 import { useState } from 'react';
@@ -6,10 +6,24 @@ import { useState } from 'react';
 import { GroupDialog } from '../components/group-dialog';
 import { GroupForm } from '../components/group-form';
 import { IconButton } from '../components/icon-button';
-import { ConfirmAction, ErrorText, Loading, NameAction, PrimaryButton, pinnedColumn, Title } from '../components/ui';
+import { ConfirmAction, ErrorText, Loading, NameAction, PrimaryButton, Title } from '../components/ui';
 import { refreshGrants } from '../lib/cache';
 import { formError, localDate } from '../lib/format';
+import { textColor } from '../lib/theme';
 import { trpc, trpcClient } from '../lib/trpc';
+
+const groupOuterColumns = {
+  base: 'minmax(0, 1fr) auto',
+  md: 'minmax(0, 1.6fr) minmax(0, 1.4fr) 108px',
+};
+const groupOuterAreas = {
+  base: `"identity actions" "metrics metrics"`,
+  md: `"identity metrics actions"`,
+};
+const groupMetricColumns = {
+  base: 'repeat(2, minmax(0, 1fr))',
+  md: '88px minmax(140px, 1fr)',
+};
 
 export default function Groups() {
   const data = useQuery(trpc.admin.groups.list.queryOptions());
@@ -43,56 +57,121 @@ export default function Groups() {
       ) : (
         data.data &&
         (data.data.length ? (
-          <Box overflowX="auto">
-            <Table.Root size="sm" whiteSpace="nowrap">
-              <Table.Header>
-                <Table.Row>
-                  {['名称', '成员数', '创建时间'].map((h) => (
-                    <Table.ColumnHeader key={h}>{h}</Table.ColumnHeader>
-                  ))}
-                  <Table.ColumnHeader {...pinnedColumn}>操作</Table.ColumnHeader>
-                </Table.Row>
-              </Table.Header>
-              <Table.Body>
-                {data.data.map((group) => (
-                  <Table.Row key={group.id}>
-                    <Table.Cell>
-                      <NameAction onClick={() => setManaging(group.id)}>{group.name}</NameAction>
-                    </Table.Cell>
-                    <Table.Cell>{group.memberCount}</Table.Cell>
-                    <Table.Cell>{localDate(group.createdAt)}</Table.Cell>
-                    <Table.Cell {...pinnedColumn}>
-                      <HStack gap="1">
-                        <IconButton
-                          size="sm"
-                          variant="ghost"
-                          aria-label={`管理「${group.name}」`}
-                          onClick={() => setManaging(group.id)}
-                        >
-                          <Settings2 size={16} aria-hidden="true" />
-                        </IconButton>
-                        <IconButton
-                          size="sm"
-                          variant="ghost"
-                          aria-label={`重命名「${group.name}」`}
-                          onClick={() => setEdit(group)}
-                        >
-                          <Pencil size={16} aria-hidden="true" />
-                        </IconButton>
-                        <ConfirmAction
-                          label="删除"
-                          icon={<Trash2 size={16} aria-hidden="true" />}
-                          danger
-                          description={`删除用户组「${group.name}」后，成员已有的渠道授权和屏蔽保持不变。`}
-                          action={() => trpcClient.admin.groups.delete.mutate({ groupId: group.id })}
-                          onSuccess={refreshGrants}
-                        />
+          <Box borderWidth="1px" borderColor="gray.200" borderRadius="xl" bg="white" overflow="hidden">
+            <Grid
+              display={{ base: 'none', md: 'grid' }}
+              templateColumns={groupOuterColumns}
+              columnGap={{ base: '3', xl: '5' }}
+              px={{ base: '3.5', xl: '4' }}
+              py="2"
+              bg="gray.50"
+              borderBottomWidth="1px"
+              borderColor="gray.200"
+              fontSize="xs"
+              fontWeight="500"
+              color="gray.500"
+              aria-hidden="true"
+            >
+              <Text>名称</Text>
+              <Grid templateColumns={groupMetricColumns} columnGap={{ base: '3', xl: '5' }} minW="0">
+                <Text textAlign="end">成员数</Text>
+                <Text>创建时间</Text>
+              </Grid>
+              <Box />
+            </Grid>
+            <Box>
+              {data.data.map((group) => (
+                <Box
+                  key={group.id}
+                  as="article"
+                  aria-label={group.name}
+                  bg="white"
+                  borderTopWidth="1px"
+                  borderColor="gray.100"
+                  _first={{ borderTopWidth: '0' }}
+                  transition="background-color 0.15s ease"
+                  css={{ '@media (prefers-reduced-motion: reduce)': { transition: 'none' } }}
+                  _hover={{ bg: 'gray.50' }}
+                >
+                  <Grid
+                    templateColumns={groupOuterColumns}
+                    templateAreas={groupOuterAreas}
+                    columnGap={{ base: '3', xl: '5' }}
+                    rowGap="2"
+                    px={{ base: '3.5', xl: '4' }}
+                    py="2.5"
+                    alignItems="center"
+                  >
+                    <Box gridArea="identity" minW="0">
+                      <NameAction
+                        fontSize="sm"
+                        fontWeight="600"
+                        color={textColor}
+                        onClick={() => setManaging(group.id)}
+                      >
+                        <Text as="span" truncate>
+                          {group.name}
+                        </Text>
+                      </NameAction>
+                    </Box>
+
+                    <Grid
+                      gridArea="metrics"
+                      templateColumns={groupMetricColumns}
+                      columnGap={{ base: '3', xl: '5' }}
+                      rowGap="2"
+                      alignItems="center"
+                      minW="0"
+                    >
+                      <HStack justify={{ base: 'start', md: 'end' }} gap="1.5" minW="0">
+                        <Text as="span" display={{ base: 'inline', md: 'none' }} fontSize="xs" color="gray.500">
+                          成员
+                        </Text>
+                        <Text fontSize="sm" fontWeight="500" color={textColor} fontVariantNumeric="tabular-nums">
+                          {group.memberCount}
+                        </Text>
                       </HStack>
-                    </Table.Cell>
-                  </Table.Row>
-                ))}
-              </Table.Body>
-            </Table.Root>
+
+                      <HStack gap="1.5" minW="0">
+                        <Text as="span" display={{ base: 'inline', md: 'none' }} fontSize="xs" color="gray.500">
+                          创建
+                        </Text>
+                        <Text fontSize="sm" color="gray.500" fontVariantNumeric="tabular-nums" truncate>
+                          {localDate(group.createdAt)}
+                        </Text>
+                      </HStack>
+                    </Grid>
+
+                    <HStack gridArea="actions" justify="end" alignSelf={{ base: 'start', md: 'center' }} gap="1">
+                      <IconButton
+                        size="sm"
+                        variant="ghost"
+                        aria-label={`管理「${group.name}」`}
+                        onClick={() => setManaging(group.id)}
+                      >
+                        <Settings2 size={16} aria-hidden="true" />
+                      </IconButton>
+                      <IconButton
+                        size="sm"
+                        variant="ghost"
+                        aria-label={`重命名「${group.name}」`}
+                        onClick={() => setEdit(group)}
+                      >
+                        <Pencil size={16} aria-hidden="true" />
+                      </IconButton>
+                      <ConfirmAction
+                        label="删除"
+                        icon={<Trash2 size={16} aria-hidden="true" />}
+                        danger
+                        description={`删除用户组「${group.name}」后，成员已有的渠道授权和屏蔽保持不变。`}
+                        action={() => trpcClient.admin.groups.delete.mutate({ groupId: group.id })}
+                        onSuccess={refreshGrants}
+                      />
+                    </HStack>
+                  </Grid>
+                </Box>
+              ))}
+            </Box>
           </Box>
         ) : (
           <Text py="8" color="gray.500" fontSize="sm">

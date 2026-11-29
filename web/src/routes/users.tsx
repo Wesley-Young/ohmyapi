@@ -1,8 +1,9 @@
-import { Badge, Box, Button, Checkbox, Code, HStack, Input, Stack, Table, Text } from '@chakra-ui/react';
+import { Badge, Box, Button, Checkbox, Code, Grid, HStack, Input, Stack, Text } from '@chakra-ui/react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Pencil, Settings2, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 
+import { StatusDot } from '../components/channel-icon';
 import { IconButton } from '../components/icon-button';
 import {
   ConfirmAction,
@@ -14,7 +15,6 @@ import {
   PageControls,
   Panel,
   PrimaryButton,
-  pinnedColumn,
   Title,
 } from '../components/ui';
 import { UserDialog } from '../components/user-dialog';
@@ -22,7 +22,21 @@ import { UserRoleAction } from '../components/user-role-action';
 import { WalletAdjustmentDialog } from '../components/wallet-adjustment';
 import { refreshGrants, refreshUser } from '../lib/cache';
 import { displayMoney, formError, localDate } from '../lib/format';
+import { textColor } from '../lib/theme';
 import { queryClient, trpc, trpcClient } from '../lib/trpc';
+
+const userOuterColumns = {
+  base: 'minmax(0, 1fr) auto',
+  lg: 'minmax(0, 1.3fr) minmax(0, 2.7fr) 108px',
+};
+const userOuterAreas = {
+  base: `"identity actions" "metrics metrics"`,
+  lg: `"identity metrics actions"`,
+};
+const userMetricColumns = {
+  base: 'repeat(2, minmax(0, 1fr))',
+  lg: '88px 80px minmax(110px, 1fr) minmax(136px, 1.1fr)',
+};
 
 export default function Users() {
   const [page, setPage] = useState(0);
@@ -301,48 +315,131 @@ export default function Users() {
         data.data && (
           <>
             {data.data.items.length ? (
-              <Box overflowX="auto">
-                <Table.Root size="sm" whiteSpace="nowrap">
-                  <Table.Header>
-                    <Table.Row>
-                      <Table.ColumnHeader>用户名</Table.ColumnHeader>
-                      <Table.ColumnHeader>角色</Table.ColumnHeader>
-                      <Table.ColumnHeader>状态</Table.ColumnHeader>
-                      <Table.ColumnHeader textAlign="end">余额（{data.data.currency}）</Table.ColumnHeader>
-                      <Table.ColumnHeader>创建时间</Table.ColumnHeader>
-                      <Table.ColumnHeader {...pinnedColumn}>操作</Table.ColumnHeader>
-                    </Table.Row>
-                  </Table.Header>
-                  <Table.Body>
-                    {data.data.items.map((user) => (
-                      <Table.Row key={user.id}>
-                        <Table.Cell>
-                          <NameAction onClick={() => setManaging(user.id)}>{user.username}</NameAction>
-                        </Table.Cell>
-                        <Table.Cell>
-                          <Badge>{user.role === 'admin' ? '管理员' : '普通用户'}</Badge>
-                        </Table.Cell>
-                        <Table.Cell color={user.status === 'disabled' ? 'gray.500' : undefined}>
-                          {user.status === 'active' ? '启用' : '已禁用'}
-                        </Table.Cell>
-                        <Table.Cell textAlign="end" fontVariantNumeric="tabular-nums">
-                          <HStack justify="end" gap="1">
-                            <Text as="span">{displayMoney(user.balance)}</Text>
-                            <IconButton
-                              type="button"
-                              variant="ghost"
-                              size="xs"
-                              aria-label={`调整「${user.username}」的余额`}
-                              title="调整余额"
-                              onClick={() => setAdjustingUser(user)}
+              <Box borderWidth="1px" borderColor="gray.200" borderRadius="xl" bg="white" overflow="hidden">
+                <Grid
+                  display={{ base: 'none', lg: 'grid' }}
+                  templateColumns={userOuterColumns}
+                  columnGap={{ base: '3', xl: '5' }}
+                  px={{ base: '3.5', xl: '4' }}
+                  py="2"
+                  bg="gray.50"
+                  borderBottomWidth="1px"
+                  borderColor="gray.200"
+                  fontSize="xs"
+                  fontWeight="500"
+                  color="gray.500"
+                  aria-hidden="true"
+                >
+                  <Text>用户名</Text>
+                  <Grid templateColumns={userMetricColumns} columnGap={{ base: '3', xl: '5' }} minW="0">
+                    <Text>角色</Text>
+                    <Text>状态</Text>
+                    <Text textAlign="end">余额（{data.data.currency}）</Text>
+                    <Text>创建时间</Text>
+                  </Grid>
+                  <Box />
+                </Grid>
+                <Box>
+                  {data.data.items.map((user) => {
+                    const disabled = user.status === 'disabled';
+                    return (
+                      <Box
+                        key={user.id}
+                        as="article"
+                        aria-label={user.username}
+                        bg={disabled ? 'gray.50' : 'white'}
+                        borderTopWidth="1px"
+                        borderColor="gray.100"
+                        _first={{ borderTopWidth: '0' }}
+                        transition="background-color 0.15s ease"
+                        css={{ '@media (prefers-reduced-motion: reduce)': { transition: 'none' } }}
+                        _hover={{ bg: disabled ? undefined : 'gray.50' }}
+                      >
+                        <Grid
+                          templateColumns={userOuterColumns}
+                          templateAreas={userOuterAreas}
+                          columnGap={{ base: '3', xl: '5' }}
+                          rowGap="2.5"
+                          px={{ base: '3.5', xl: '4' }}
+                          py="2.5"
+                          alignItems="center"
+                        >
+                          <Box gridArea="identity" minW="0">
+                            <NameAction
+                              fontSize="sm"
+                              fontWeight="600"
+                              color={disabled ? 'gray.500' : textColor}
+                              onClick={() => setManaging(user.id)}
                             >
-                              <Pencil size={14} strokeWidth={1.75} aria-hidden="true" focusable="false" />
-                            </IconButton>
-                          </HStack>
-                        </Table.Cell>
-                        <Table.Cell>{localDate(user.createdAt)}</Table.Cell>
-                        <Table.Cell {...pinnedColumn}>
-                          <HStack gap="1">
+                              <Text as="span" truncate>
+                                {user.username}
+                              </Text>
+                            </NameAction>
+                          </Box>
+
+                          <Grid
+                            gridArea="metrics"
+                            templateColumns={userMetricColumns}
+                            columnGap={{ base: '3', xl: '5' }}
+                            rowGap="2"
+                            alignItems="center"
+                            minW="0"
+                          >
+                            <HStack gap="1.5" minW="0">
+                              <Text as="span" display={{ base: 'inline', lg: 'none' }} fontSize="xs" color="gray.500">
+                                角色
+                              </Text>
+                              <Badge>{user.role === 'admin' ? '管理员' : '普通用户'}</Badge>
+                            </HStack>
+
+                            <HStack gap="1.5" minW="0">
+                              <Text as="span" display={{ base: 'inline', lg: 'none' }} fontSize="xs" color="gray.500">
+                                状态
+                              </Text>
+                              <StatusDot color={disabled ? 'gray.300' : 'green.500'} ring="transparent" />
+                              <Text fontSize="sm" color={disabled ? 'gray.500' : textColor}>
+                                {disabled ? '已禁用' : '启用'}
+                              </Text>
+                            </HStack>
+
+                            <HStack
+                              justify={{ base: 'start', lg: 'end' }}
+                              gap="1"
+                              minW="0"
+                              fontVariantNumeric="tabular-nums"
+                            >
+                              <Text as="span" display={{ base: 'inline', lg: 'none' }} fontSize="xs" color="gray.500">
+                                余额
+                              </Text>
+                              <Text as="span" fontSize="sm" fontWeight="500" color={disabled ? 'gray.500' : textColor}>
+                                {displayMoney(user.balance)}
+                              </Text>
+                              <IconButton
+                                type="button"
+                                variant="ghost"
+                                size="2xs"
+                                minW="5"
+                                h="5"
+                                color="gray.500"
+                                aria-label={`调整「${user.username}」的余额`}
+                                title="调整余额"
+                                onClick={() => setAdjustingUser(user)}
+                              >
+                                <Pencil size={13} strokeWidth={1.75} aria-hidden="true" focusable="false" />
+                              </IconButton>
+                            </HStack>
+
+                            <HStack gap="1.5" minW="0">
+                              <Text as="span" display={{ base: 'inline', lg: 'none' }} fontSize="xs" color="gray.500">
+                                创建
+                              </Text>
+                              <Text fontSize="sm" color="gray.500" fontVariantNumeric="tabular-nums" truncate>
+                                {localDate(user.createdAt)}
+                              </Text>
+                            </HStack>
+                          </Grid>
+
+                          <HStack gridArea="actions" justify="end" alignSelf={{ base: 'start', lg: 'center' }} gap="1">
                             <IconButton
                               size="sm"
                               variant="ghost"
@@ -367,11 +464,11 @@ export default function Users() {
                               />
                             )}
                           </HStack>
-                        </Table.Cell>
-                      </Table.Row>
-                    ))}
-                  </Table.Body>
-                </Table.Root>
+                        </Grid>
+                      </Box>
+                    );
+                  })}
+                </Box>
               </Box>
             ) : (
               <Text py="8" color="gray.500" fontSize="sm">

@@ -1,8 +1,8 @@
-import { Badge, Box, Button, Grid, HStack, Menu, Portal, Stack, Table, Text } from '@chakra-ui/react';
+import { Badge, Box, Button, Grid, HStack, Menu, Portal, Stack, Text } from '@chakra-ui/react';
 import type { RouterOutputs } from '@ohmyapi/daemon/trpc';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { BookOpen, Check, Copy, Download, Pencil, Trash2 } from 'lucide-react';
-import { Fragment, useState } from 'react';
+import { useState } from 'react';
 
 import { ChannelVendorIcon } from '../components/brand-icon';
 import { CCSwitchDialog } from '../components/cc-switch-dialog';
@@ -10,12 +10,26 @@ import { IconButton } from '../components/icon-button';
 import { KeyForm } from '../components/key-form';
 import { KeyUsageDialog } from '../components/key-usage-dialog';
 import { OhmyswitchDialog } from '../components/ohmyswitch-dialog';
-import { ErrorText, Loading, NameAction, PageControls, PrimaryButton, pinnedColumn, Title } from '../components/ui';
+import { ErrorText, Loading, NameAction, PageControls, PrimaryButton, Title } from '../components/ui';
 import { supportsCCSwitch } from '../lib/cc-switch';
 import { displayAmount, formError, localDate } from '../lib/format';
 import { channelVendors } from '../lib/model-brands';
 import { ohmyswitchEndpointsOf } from '../lib/ohmyswitch';
+import { textColor } from '../lib/theme';
 import { queryClient, trpc } from '../lib/trpc';
+
+const keyOuterColumns = {
+  base: 'minmax(0, 1fr) auto',
+  lg: 'minmax(0, 1.35fr) minmax(0, 2.65fr) 104px',
+};
+const keyOuterAreas = {
+  base: `"identity actions" "metrics metrics"`,
+  lg: `"identity metrics actions"`,
+};
+const keyMetricColumns = {
+  base: 'repeat(2, minmax(0, 1fr))',
+  lg: 'minmax(0, 1.25fr) minmax(96px, 0.95fr) 88px 88px',
+};
 
 type ApiKey = RouterOutputs['keys']['list']['items'][number];
 
@@ -152,111 +166,207 @@ export default function Keys() {
       ) : (
         data.data && (
           <>
-            <Box overflowX="auto">
-              <Table.Root size="sm" whiteSpace="nowrap">
-                <Table.Header>
-                  <Table.Row>
-                    {['名称', 'Key', '渠道', '有效期', '状态', '消费'].map((h) => (
-                      <Table.ColumnHeader key={h}>{h}</Table.ColumnHeader>
-                    ))}
-                    <Table.ColumnHeader {...pinnedColumn}>操作</Table.ColumnHeader>
-                  </Table.Row>
-                </Table.Header>
-                <Table.Body>
+            {data.data.items.length ? (
+              <Box borderWidth="1px" borderColor="gray.200" borderRadius="xl" bg="white" overflow="hidden">
+                <Grid
+                  display={{ base: 'none', lg: 'grid' }}
+                  templateColumns={keyOuterColumns}
+                  columnGap={{ base: '3', xl: '5' }}
+                  px={{ base: '3.5', xl: '4' }}
+                  py="2"
+                  bg="gray.50"
+                  borderBottomWidth="1px"
+                  borderColor="gray.200"
+                  fontSize="xs"
+                  fontWeight="500"
+                  color="gray.500"
+                  aria-hidden="true"
+                >
+                  <Text>名称</Text>
+                  <Grid templateColumns={keyMetricColumns} columnGap={{ base: '3', xl: '5' }} minW="0">
+                    <Text>渠道</Text>
+                    <Text>状态</Text>
+                    <Text textAlign="end">近 24 小时</Text>
+                    <Text textAlign="end">近 30 天</Text>
+                  </Grid>
+                  <Box />
+                </Grid>
+                <Box>
                   {data.data.items.map((key) => {
                     const expired = key.expiresAt !== null && new Date(key.expiresAt).getTime() <= Date.now();
+                    const inactive = Boolean(key.revokedAt) || expired || key.channelDeleted;
+                    const statusLabel = key.revokedAt
+                      ? '已撤销'
+                      : expired
+                        ? '已过期'
+                        : key.channelDeleted
+                          ? '渠道已删除'
+                          : !key.channelId
+                            ? '待绑定'
+                            : '有效';
+                    const expiryLabel = key.expiresAt ? localDate(key.expiresAt) : '长期';
                     return (
-                      <Table.Row key={key.id}>
-                        <Table.Cell>
-                          {key.revokedAt ? (
-                            <Text>{key.name}</Text>
-                          ) : (
-                            <NameAction
-                              aria-haspopup="dialog"
-                              disabled={deletion.isPending}
-                              onClick={() => {
-                                close();
-                                setEditing(key);
-                              }}
-                            >
-                              {key.name}
-                            </NameAction>
-                          )}
-                        </Table.Cell>
-                        <Table.Cell>
-                          <HStack gap="2">
-                            <Text as="span" fontFamily="mono">
-                              {key.token.slice(0, 12)}…
-                            </Text>
-                            <IconButton
-                              variant="ghost"
-                              size="xs"
-                              aria-label={
-                                copiedId === key.id ? `已复制「${key.name}」的 Key` : `复制「${key.name}」的 Key`
-                              }
-                              title={copiedId === key.id ? '已复制' : '复制 Key'}
-                              onClick={async () => {
-                                setCopyError(undefined);
-                                setCopiedId(undefined);
-                                try {
-                                  await navigator.clipboard.writeText(key.token);
-                                  setCopiedId(key.id);
-                                } catch {
-                                  setCopyError('复制失败，请检查浏览器剪贴板权限后重试');
-                                }
-                              }}
-                            >
-                              {copiedId === key.id ? (
-                                <Check size={16} strokeWidth={1.75} aria-hidden="true" focusable="false" />
-                              ) : (
-                                <Copy size={16} strokeWidth={1.75} aria-hidden="true" focusable="false" />
-                              )}
-                            </IconButton>
-                          </HStack>
-                        </Table.Cell>
-                        <Table.Cell>
-                          <HStack gap="2">
-                            {key.channelId && <ChannelVendorIcon vendor={vendors.data?.get(key.channelId)} />}
-                            <Text>{key.channelName ?? '未绑定'}</Text>
-                            {key.channelDeleted && <Badge colorPalette="gray">已删除</Badge>}
-                          </HStack>
-                        </Table.Cell>
-                        <Table.Cell>{key.expiresAt ? localDate(key.expiresAt) : '长期'}</Table.Cell>
-                        <Table.Cell>
-                          {key.revokedAt
-                            ? '已撤销'
-                            : expired
-                              ? '已过期'
-                              : key.channelDeleted
-                                ? '渠道已删除'
-                                : !key.channelId
-                                  ? '待绑定'
-                                  : '有效'}
-                        </Table.Cell>
-                        <Table.Cell>
-                          <Grid
-                            as="dl"
-                            templateColumns="auto auto"
-                            columnGap="3"
-                            rowGap="0.5"
-                            justifyContent="start"
-                            fontVariantNumeric="tabular-nums"
-                          >
-                            {[
-                              { label: '近 24 小时', value: key.chargedAmount24h },
-                              { label: '近 30 天', value: key.chargedAmount30d },
-                            ].map(({ label, value }) => (
-                              <Fragment key={label}>
-                                <Text as="dt" color="gray.500">
-                                  {label}
+                      <Box
+                        key={key.id}
+                        as="article"
+                        aria-label={key.name}
+                        bg={inactive ? 'gray.50' : 'white'}
+                        borderTopWidth="1px"
+                        borderColor="gray.100"
+                        _first={{ borderTopWidth: '0' }}
+                        transition="background-color 0.15s ease"
+                        css={{ '@media (prefers-reduced-motion: reduce)': { transition: 'none' } }}
+                        _hover={{ bg: inactive ? undefined : 'gray.50' }}
+                      >
+                        <Grid
+                          templateColumns={keyOuterColumns}
+                          templateAreas={keyOuterAreas}
+                          columnGap={{ base: '3', xl: '5' }}
+                          rowGap="2.5"
+                          px={{ base: '3.5', xl: '4' }}
+                          py="2.5"
+                          alignItems="center"
+                        >
+                          <Stack gridArea="identity" gap="0.5" minW="0">
+                            {key.revokedAt ? (
+                              <Text fontSize="sm" fontWeight="600" color="gray.500" truncate>
+                                {key.name}
+                              </Text>
+                            ) : (
+                              <NameAction
+                                aria-haspopup="dialog"
+                                alignSelf="start"
+                                fontSize="sm"
+                                fontWeight="600"
+                                color={inactive ? 'gray.500' : textColor}
+                                disabled={deletion.isPending}
+                                onClick={() => {
+                                  close();
+                                  setEditing(key);
+                                }}
+                              >
+                                <Text as="span" truncate>
+                                  {key.name}
                                 </Text>
-                                <Text as="dd">{displayAmount(value, currency)}</Text>
-                              </Fragment>
-                            ))}
+                              </NameAction>
+                            )}
+                            <HStack gap="1" minW="0">
+                              <Text as="span" fontFamily="mono" fontSize="xs" color="gray.500" truncate>
+                                {key.token.slice(0, 12)}…
+                              </Text>
+                              <IconButton
+                                variant="ghost"
+                                size="2xs"
+                                minW="5"
+                                h="5"
+                                color="gray.500"
+                                aria-label={
+                                  copiedId === key.id ? `已复制「${key.name}」的 Key` : `复制「${key.name}」的 Key`
+                                }
+                                title={copiedId === key.id ? '已复制' : '复制 Key'}
+                                onClick={async () => {
+                                  setCopyError(undefined);
+                                  setCopiedId(undefined);
+                                  try {
+                                    await navigator.clipboard.writeText(key.token);
+                                    setCopiedId(key.id);
+                                  } catch {
+                                    setCopyError('复制失败，请检查浏览器剪贴板权限后重试');
+                                  }
+                                }}
+                              >
+                                {copiedId === key.id ? (
+                                  <Check size={13} strokeWidth={1.75} aria-hidden="true" focusable="false" />
+                                ) : (
+                                  <Copy size={13} strokeWidth={1.75} aria-hidden="true" focusable="false" />
+                                )}
+                              </IconButton>
+                            </HStack>
+                          </Stack>
+
+                          <Grid
+                            gridArea="metrics"
+                            templateColumns={keyMetricColumns}
+                            columnGap={{ base: '3', xl: '5' }}
+                            rowGap="2"
+                            alignItems="center"
+                            minW="0"
+                          >
+                            <HStack gap="2" minW="0">
+                              <Text as="span" display={{ base: 'inline', lg: 'none' }} fontSize="xs" color="gray.500">
+                                渠道
+                              </Text>
+                              {key.channelId && <ChannelVendorIcon vendor={vendors.data?.get(key.channelId)} />}
+                              <Text
+                                fontSize="sm"
+                                color={key.channelName ? (inactive ? 'gray.500' : textColor) : 'gray.500'}
+                                truncate
+                                title={key.channelName ?? '未绑定'}
+                              >
+                                {key.channelName ?? '未绑定'}
+                              </Text>
+                              {key.channelDeleted && (
+                                <Badge flexShrink="0" colorPalette="gray">
+                                  已删除
+                                </Badge>
+                              )}
+                            </HStack>
+
+                            <Stack gap="0.5" minW="0">
+                              <HStack gap="1.5" minW="0">
+                                <Text as="span" display={{ base: 'inline', lg: 'none' }} fontSize="xs" color="gray.500">
+                                  状态
+                                </Text>
+                                <Text
+                                  fontSize="sm"
+                                  color={inactive ? 'gray.500' : !key.channelId ? 'orange.600' : textColor}
+                                >
+                                  {statusLabel}
+                                </Text>
+                              </HStack>
+                              <Text
+                                fontSize="xs"
+                                color="gray.400"
+                                fontVariantNumeric="tabular-nums"
+                                truncate
+                                title={`有效期：${expiryLabel}`}
+                              >
+                                {expiryLabel}
+                              </Text>
+                            </Stack>
+
+                            <HStack justify={{ base: 'start', lg: 'end' }} gap="1.5" minW="0">
+                              <Text as="span" display={{ base: 'inline', lg: 'none' }} fontSize="xs" color="gray.500">
+                                24h
+                              </Text>
+                              <Text
+                                fontSize="sm"
+                                fontWeight="500"
+                                color={inactive ? 'gray.500' : textColor}
+                                fontVariantNumeric="tabular-nums"
+                                whiteSpace="nowrap"
+                              >
+                                {displayAmount(key.chargedAmount24h, currency)}
+                              </Text>
+                            </HStack>
+
+                            <HStack justify={{ base: 'start', lg: 'end' }} gap="1.5" minW="0">
+                              <Text as="span" display={{ base: 'inline', lg: 'none' }} fontSize="xs" color="gray.500">
+                                30d
+                              </Text>
+                              <Text
+                                fontSize="sm"
+                                fontWeight="500"
+                                color={inactive ? 'gray.500' : textColor}
+                                fontVariantNumeric="tabular-nums"
+                                whiteSpace="nowrap"
+                              >
+                                {displayAmount(key.chargedAmount30d, currency)}
+                              </Text>
+                            </HStack>
                           </Grid>
-                        </Table.Cell>
-                        <Table.Cell {...pinnedColumn}>
-                          <HStack gap="2">
+
+                          <HStack gridArea="actions" justify="end" alignSelf={{ base: 'start', lg: 'center' }} gap="1">
                             <ExportMenu
                               apiKey={key}
                               disabled={expired}
@@ -287,14 +397,13 @@ export default function Keys() {
                               <Trash2 size={16} aria-hidden="true" />
                             </IconButton>
                           </HStack>
-                        </Table.Cell>
-                      </Table.Row>
+                        </Grid>
+                      </Box>
                     );
                   })}
-                </Table.Body>
-              </Table.Root>
-            </Box>
-            {!data.data.items.length && (
+                </Box>
+              </Box>
+            ) : (
               <Text color="gray.500" py="8" fontSize="sm">
                 暂无 Key
               </Text>

@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 
 import { localDay, localTime } from '../lib/format';
 import { type RequestItem, requestMetricColumns, requestMetrics, requestOwner } from '../lib/request-metrics';
+import { textColor } from '../lib/theme';
 import { ModelLabel } from './brand-icon';
 
 function RequestRow({
@@ -29,8 +30,12 @@ function RequestRow({
   return (
     <HStack
       gap="0"
-      borderBottomWidth="1px"
-      bg={hasIssue ? 'red.50' : undefined}
+      borderTopWidth="1px"
+      borderColor="gray.100"
+      _first={{ borderTopWidth: '0' }}
+      bg={hasIssue ? 'red.50' : 'white'}
+      transition="background-color 0.15s ease"
+      css={{ '@media (prefers-reduced-motion: reduce)': { transition: 'none' } }}
       _hover={{ bg: hasIssue ? 'red.100' : 'gray.50' }}
     >
       {selection && (
@@ -170,12 +175,12 @@ export function RequestTable({
         }}
       >
         {[...days].map(([day, requests], index) => (
-          <Stack key={day} as="section" aria-label={day} gap="2" minW="0">
-            <Heading as="h2" size="sm">
+          <Stack key={day} as="section" aria-label={day} gap="2.5" minW="0">
+            <Heading as="h2" fontSize="sm" fontWeight="600" color={textColor}>
               {day}
             </Heading>
-            <Box>
-              <HStack gap="0" borderBottomWidth="1px">
+            <Box borderWidth="1px" borderColor="gray.200" borderRadius="xl" bg="white" overflow="hidden">
+              <HStack gap="0" bg="gray.50" borderBottomWidth="1px" borderColor="gray.200">
                 {selectRow && (
                   <Box ps="2" w="8" flexShrink="0">
                     {index === 0 && selectPage}
@@ -186,7 +191,8 @@ export function RequestTable({
                   flex="1"
                   minW="0"
                   py="2"
-                  color="gray.600"
+                  fontWeight="500"
+                  color="gray.500"
                   css={{ '& > p': { fontSize: 'xs' } }}
                 >
                   <Text data-column="time">时间</Text>
@@ -201,9 +207,17 @@ export function RequestTable({
                   <Text textAlign="end">扣费（{currency}）</Text>
                 </Grid>
               </HStack>
-              {requests.map((r) => (
-                <RequestRow key={r.id} request={r} platform={platform} selection={selectRow?.(r)} onDetail={onDetail} />
-              ))}
+              <Box>
+                {requests.map((r) => (
+                  <RequestRow
+                    key={r.id}
+                    request={r}
+                    platform={platform}
+                    selection={selectRow?.(r)}
+                    onDetail={onDetail}
+                  />
+                ))}
+              </Box>
             </Box>
           </Stack>
         ))}

@@ -1,16 +1,18 @@
-import { Badge, Box, Button, HStack, Stack, Table, Text } from '@chakra-ui/react';
+import { Badge, Box, Button, Grid, HStack, Stack, Text } from '@chakra-ui/react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { CheckCheck, Eye, Settings2 } from 'lucide-react';
-import { useState } from 'react';
+import { type MouseEvent, useState } from 'react';
 
+import { ModelLabel } from '../components/brand-icon';
 import { IconButton } from '../components/icon-button';
 import { ModerationDetail, VerdictBadge } from '../components/moderation-detail';
 import { ModerationSettings } from '../components/moderation-settings';
-import { ErrorText, Loading, NameAction, PageControls, pinnedColumn, Title } from '../components/ui';
+import { ErrorText, Loading, NameAction, PageControls, Title } from '../components/ui';
 import { ViewSwitch } from '../components/view-switch';
 import { refreshModeration } from '../lib/cache';
 import { formError, localDateTime } from '../lib/format';
 import { categoryLabels } from '../lib/moderation';
+import { textColor } from '../lib/theme';
 import { trpc } from '../lib/trpc';
 
 type Filter = 'alerts' | 'all';
@@ -18,6 +20,25 @@ const filters = [
   { value: 'alerts', label: '待确认预警' },
   { value: 'all', label: '全部' },
 ] as const;
+
+const moderationOuterColumns = {
+  base: 'minmax(0, 1fr) auto',
+  lg: 'minmax(0, 1.15fr) minmax(0, 2.85fr) 72px',
+};
+const moderationOuterAreas = {
+  base: `"identity actions" "metrics metrics"`,
+  lg: `"identity metrics actions"`,
+};
+const moderationMetricColumns = {
+  base: 'minmax(0, 1fr)',
+  sm: 'repeat(2, minmax(0, 1fr))',
+  lg: 'minmax(0, 1.55fr) minmax(130px, 1.1fr) 68px',
+};
+
+const interactiveTargetSelector = 'button, a, input, label, [role="menuitem"], [role="menu"]';
+function isInteractiveTarget(event: MouseEvent) {
+  return event.target instanceof Element && Boolean(event.target.closest(interactiveTargetSelector));
+}
 
 export default function Moderation() {
   const [filter, setFilter] = useState<Filter>('alerts');
@@ -73,68 +94,144 @@ export default function Moderation() {
         <Loading />
       ) : items.length ? (
         <Stack gap="4">
-          <Box overflowX="auto">
-            <Table.Root size="sm" whiteSpace="nowrap">
-              <Table.Header>
-                <Table.Row>
-                  {['最后请求', '用户', '渠道', '模型', '判定', '请求数'].map((h) => (
-                    <Table.ColumnHeader key={h}>{h}</Table.ColumnHeader>
-                  ))}
-                  <Table.ColumnHeader {...pinnedColumn}>操作</Table.ColumnHeader>
-                </Table.Row>
-              </Table.Header>
-              <Table.Body>
-                {items.map((item) => {
-                  const alert = alertIds.includes(item.id);
-                  return (
-                    <Table.Row key={item.id}>
-                      <Table.Cell>
-                        <NameAction aria-haspopup="dialog" onClick={() => setSelected(item.id)}>
-                          {localDateTime(item.lastSeenAt)}
+          <Box borderWidth="1px" borderColor="gray.200" borderRadius="xl" bg="white" overflow="hidden">
+            <Grid
+              display={{ base: 'none', lg: 'grid' }}
+              templateColumns={moderationOuterColumns}
+              columnGap={{ base: '3', xl: '5' }}
+              px={{ base: '3.5', xl: '4' }}
+              py="2"
+              bg="gray.50"
+              borderBottomWidth="1px"
+              borderColor="gray.200"
+              fontSize="xs"
+              fontWeight="500"
+              color="gray.500"
+              aria-hidden="true"
+            >
+              <Text>用户</Text>
+              <Grid templateColumns={moderationMetricColumns} columnGap={{ base: '3', xl: '5' }} minW="0">
+                <Text>模型与渠道</Text>
+                <Text>判定</Text>
+                <Text textAlign="end">请求数</Text>
+              </Grid>
+              <Box />
+            </Grid>
+            <Box>
+              {items.map((item) => {
+                const alert = alertIds.includes(item.id);
+                const channelText = item.executionChannel
+                  ? `${item.entryChannel} → ${item.executionChannel}`
+                  : item.entryChannel;
+                return (
+                  <Box
+                    key={item.id}
+                    as="article"
+                    aria-label={`${item.user.username} ${item.requestedModel}`}
+                    bg="white"
+                    borderTopWidth="1px"
+                    borderColor="gray.100"
+                    _first={{ borderTopWidth: '0' }}
+                    transition="background-color 0.15s ease"
+                    css={{ '@media (prefers-reduced-motion: reduce)': { transition: 'none' } }}
+                    _hover={{ bg: 'gray.50' }}
+                  >
+                    <Grid
+                      templateColumns={moderationOuterColumns}
+                      templateAreas={moderationOuterAreas}
+                      columnGap={{ base: '3', xl: '5' }}
+                      rowGap="2.5"
+                      px={{ base: '3.5', xl: '4' }}
+                      py="2.5"
+                      alignItems="center"
+                      cursor="pointer"
+                      onClick={(event) => {
+                        if (!isInteractiveTarget(event)) setSelected(item.id);
+                      }}
+                    >
+                      <Stack gridArea="identity" gap="0.5" minW="0">
+                        <NameAction
+                          aria-haspopup="dialog"
+                          alignSelf="start"
+                          fontSize="sm"
+                          fontWeight="600"
+                          color={textColor}
+                          onClick={() => setSelected(item.id)}
+                        >
+                          <Text as="span" truncate>
+                            {item.user.username}
+                          </Text>
                         </NameAction>
-                      </Table.Cell>
-                      <Table.Cell>{item.user.username}</Table.Cell>
-                      <Table.Cell>
-                        {item.executionChannel ? `${item.entryChannel} → ${item.executionChannel}` : item.entryChannel}
-                      </Table.Cell>
-                      <Table.Cell>{item.requestedModel}</Table.Cell>
-                      <Table.Cell>
-                        <HStack gap="1.5" flexWrap="wrap">
+                        <Text fontSize="xs" color="gray.500" fontVariantNumeric="tabular-nums" truncate>
+                          {localDateTime(item.lastSeenAt)}
+                        </Text>
+                      </Stack>
+
+                      <Grid
+                        gridArea="metrics"
+                        templateColumns={moderationMetricColumns}
+                        columnGap={{ base: '3', xl: '5' }}
+                        rowGap="2"
+                        alignItems="center"
+                        minW="0"
+                      >
+                        <Stack gap="0.5" minW="0">
+                          <ModelLabel
+                            model={item.requestedModel}
+                            size={14}
+                            fontSize="sm"
+                            fontWeight="500"
+                            color={textColor}
+                            css={{ '& > span': { truncate: true } }}
+                          />
+                          <Text fontSize="xs" color="gray.500" truncate title={channelText}>
+                            {channelText}
+                          </Text>
+                        </Stack>
+
+                        <HStack gap="1.5" flexWrap="wrap" minW="0">
                           <VerdictBadge item={item} />
                           {item.category && item.category !== 'none' && <Badge>{categoryLabels[item.category]}</Badge>}
                           {item.acknowledgedAt && <Badge colorPalette="gray">已确认</Badge>}
                         </HStack>
-                      </Table.Cell>
-                      <Table.Cell>{item.requestCount}</Table.Cell>
-                      <Table.Cell {...pinnedColumn}>
-                        <HStack gap="1">
+
+                        <HStack justify={{ base: 'start', lg: 'end' }} gap="1.5" minW="0">
+                          <Text as="span" display={{ base: 'inline', lg: 'none' }} fontSize="xs" color="gray.500">
+                            请求数
+                          </Text>
+                          <Text fontSize="sm" fontWeight="500" color={textColor} fontVariantNumeric="tabular-nums">
+                            {item.requestCount}
+                          </Text>
+                        </HStack>
+                      </Grid>
+
+                      <HStack gridArea="actions" justify="end" alignSelf={{ base: 'start', lg: 'center' }} gap="1">
+                        <IconButton
+                          size="sm"
+                          variant="ghost"
+                          aria-label="查看详情"
+                          aria-haspopup="dialog"
+                          onClick={() => setSelected(item.id)}
+                        >
+                          <Eye size={16} aria-hidden="true" />
+                        </IconButton>
+                        {alert && (
                           <IconButton
                             size="sm"
                             variant="ghost"
-                            aria-label="查看详情"
-                            aria-haspopup="dialog"
-                            onClick={() => setSelected(item.id)}
+                            aria-label="确认预警"
+                            disabled={acknowledge.isPending}
+                            onClick={() => acknowledge.mutate({ ids: [item.id] })}
                           >
-                            <Eye size={16} aria-hidden="true" />
+                            <CheckCheck size={16} aria-hidden="true" />
                           </IconButton>
-                          {alert && (
-                            <IconButton
-                              size="sm"
-                              variant="ghost"
-                              aria-label="确认预警"
-                              disabled={acknowledge.isPending}
-                              onClick={() => acknowledge.mutate({ ids: [item.id] })}
-                            >
-                              <CheckCheck size={16} aria-hidden="true" />
-                            </IconButton>
-                          )}
-                        </HStack>
-                      </Table.Cell>
-                    </Table.Row>
-                  );
-                })}
-              </Table.Body>
-            </Table.Root>
+                        )}
+                      </HStack>
+                    </Grid>
+                  </Box>
+                );
+              })}
+            </Box>
           </Box>
           <PageControls page={page} hasMore={list.data?.hasMore ?? false} pending={list.isFetching} onPage={setPage} />
         </Stack>

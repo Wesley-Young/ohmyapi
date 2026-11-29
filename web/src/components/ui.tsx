@@ -49,6 +49,7 @@ export function NameAction(props: ButtonProps) {
       minW="0"
       maxW="full"
       p="0"
+      justifyContent="start"
       color="inherit"
       fontSize="sm"
       fontWeight="500"
