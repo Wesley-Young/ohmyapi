@@ -1,10 +1,11 @@
-import { Box, Button, Heading, HStack, Stack, Table, Text } from '@chakra-ui/react';
+import { Badge, Box, Button, Dialog, Flex, Heading, HStack, Portal, Stack, Table, Text } from '@chakra-ui/react';
 import type { RouterOutputs } from '@ohmyapi/daemon/trpc';
 import { useQuery } from '@tanstack/react-query';
-import { Check, CircleAlert, Copy, CreditCard, Plug } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, CircleAlert, Copy, CreditCard, Plug, X } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 
 import {
+  currencySymbol,
   displayMoney,
   displayMultiplier,
   formatCount,
@@ -14,12 +15,13 @@ import {
   localDate,
 } from '../lib/format';
 import { priceUnits } from '../lib/pricing';
-import { type RequestItem, requestMetricColumns, requestMetrics, requestOwner } from '../lib/request-metrics';
+import { type RequestItem, requestMetrics, requestOwner } from '../lib/request-metrics';
+import { brandColor, textColor } from '../lib/theme';
 import { trpc } from '../lib/trpc';
 import { ModelLabel } from './brand-icon';
 import { StatusDot } from './channel-icon';
-import { IconButton } from './icon-button';
-import { ErrorText, Facts, FormDialog, Loading, Metric } from './ui';
+import { IconButton, Tooltip } from './icon-button';
+import { ErrorText, Loading, PrimaryButton } from './ui';
 
 type Detail = RouterOutputs['requestDetail'];
 
@@ -34,6 +36,7 @@ const requestStatuses = {
   needs_review: { label: '待核对', color: 'orange.400' },
   completed: { label: '历史未计费', color: 'gray.300' },
 } satisfies Record<Detail['status'], { label: string; color: string }>;
+
 const attemptStatuses = {
   prepared: { label: '准备中', color: 'gray.300' },
   forwarding: { label: '转发中', color: 'blue.500' },
@@ -41,6 +44,7 @@ const attemptStatuses = {
   failed: { label: '失败', color: 'red.500' },
   unknown: { label: '执行结果待核对', color: 'orange.400' },
 } satisfies Record<Detail['attempts'][number]['status'], { label: string; color: string }>;
+
 const priceCategories: Record<string, string> = {
   images: '图像生成',
   input: '输入',
@@ -50,28 +54,20 @@ const priceCategories: Record<string, string> = {
   webSearch: 'Web Search',
   webSearchPreview: 'Web Search Preview',
 };
-const ledgerKinds = { reserve: '预占', settlement: '消费', release: '释放', correction: '修正', adjustment: '调账' };
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <Stack as="section" gap="3" borderTopWidth="1px" borderColor="gray.200" pt="4">
-      <Heading as="h3" fontSize="sm">
-        {title}
-      </Heading>
-      {children}
-    </Stack>
-  );
-}
+const ledgerKinds = { reserve: '预占', settlement: '消费', release: '释放', correction: '修正', adjustment: '调账' };
 
 function Notice({ tone, children }: { tone: 'red' | 'orange'; children: ReactNode }) {
   return (
     <HStack
       gap="2"
       align="start"
-      px="3"
+      px="3.5"
       py="2.5"
       borderRadius="lg"
       bg={`${tone}.50`}
+      borderWidth="1px"
+      borderColor={`${tone}.200`}
       color={`${tone}.700`}
       fontSize="sm"
     >
@@ -85,21 +81,34 @@ function Notice({ tone, children }: { tone: 'red' | 'orange'; children: ReactNod
   );
 }
 
-function CopyId({ id }: { id: string }) {
+/** 紧凑的可复制标识，默认展示简短片段，悬停查看完整值。 */
+function CopyValue({ label, value, display }: { label: string; value: string; display?: string }) {
   const [copied, setCopied] = useState(false);
   return (
-    <HStack gap="1" minW="0">
-      <Text fontFamily="mono" fontSize="xs" color="gray.500" truncate>
-        {id}
-      </Text>
+    <HStack gap="1" minW="0" maxW="full">
+      <Tooltip content={value}>
+        <Text
+          as="span"
+          tabIndex={0}
+          fontFamily="mono"
+          fontSize="xs"
+          color="gray.500"
+          truncate
+          borderRadius="sm"
+          _focusVisible={{ outline: `2px solid ${brandColor}`, outlineOffset: '2px' }}
+        >
+          {display ?? value}
+        </Text>
+      </Tooltip>
       <IconButton
         variant="ghost"
         size="2xs"
-        color="gray.500"
-        aria-label={copied ? '已复制请求 ID' : '复制请求 ID'}
-        title={copied ? '已复制' : '复制'}
+        color="gray.400"
+        _hover={{ color: textColor }}
+        aria-label={copied ? `已复制${label}` : `复制${label}`}
+        title={copied ? '已复制' : `复制${label}`}
         onClick={() =>
-          navigator.clipboard.writeText(id).then(
+          navigator.clipboard.writeText(value).then(
             () => setCopied(true),
             () => setCopied(false),
           )
@@ -108,6 +117,85 @@ function CopyId({ id }: { id: string }) {
         {copied ? <Check size={12} aria-hidden="true" /> : <Copy size={12} aria-hidden="true" />}
       </IconButton>
     </HStack>
+  );
+}
+
+/** 去重后的轻量指标条：仅展示不与下方明细重复、且有实际意义的性能与上下文指标。 */
+function MetricsStrip({ detail, summary }: { detail: Detail; summary?: RequestItem }) {
+  const items: { label: string; value: ReactNode }[] = [];
+  if (summary) {
+    const values = requestMetrics(summary);
+    if (values.total.value !== '—') {
+      items.push({
+        label: '耗时',
+        value: (
+          <Text as="span" color={values.total.color}>
+            {values.total.value}s
+          </Text>
+        ),
+      });
+    }
+    if ((summary.streaming || summary.ttftMs !== null) && values.first.value !== '—') {
+      items.push({
+        label: '首字',
+        value: (
+          <Text as="span" color={values.first.color}>
+            {values.first.value}s
+          </Text>
+        ),
+      });
+    }
+    if (values.rate.value !== '—') {
+      items.push({
+        label: '输出速率',
+        value: (
+          <>
+            {values.rate.value}
+            <Text as="span" ms="1" fontSize="xs" fontWeight="400" color="gray.500">
+              tok/s
+            </Text>
+          </>
+        ),
+      });
+    }
+    if (detail.attempts.length === 0) {
+      items.push({ label: '渠道', value: summary.channelName ?? summary.channelId ?? '—' });
+    }
+    if (summary.reasoningEffort) {
+      items.push({ label: '推理强度', value: summary.reasoningEffort });
+    }
+    if (!detail.preview && summary.status !== 'forwarding' && summary.usage) {
+      items.push(
+        { label: '输入', value: values.input.value },
+        { label: '输出', value: values.output.value },
+        { label: '缓存读', value: values.cache.value },
+      );
+    }
+  }
+  if (detail.endpoint === '/v1/images' && detail.reservation) {
+    items.push(
+      { label: '请求张数', value: String(detail.reservation.requestedImages ?? '—') },
+      { label: '实际张数', value: detail.usage?.generatedImages ?? '待确认' },
+      { label: '尺寸', value: String(detail.reservation.imageSize ?? '上游默认') },
+      { label: '质量', value: String(detail.reservation.imageQuality ?? '上游默认') },
+    );
+  }
+  if (!items.length) return null;
+  return (
+    <Box bg="gray.50" borderWidth="1px" borderColor="gray.200" borderRadius="lg" px="4" py="3">
+      <Flex flexWrap="wrap" columnGap="7" rowGap="3">
+        {items.map((item) => (
+          <Stack key={item.label} gap="0.5" minW="0">
+            <Text fontSize="xs" color="gray.500">
+              {item.label}
+            </Text>
+            <Text fontSize="sm" fontWeight="500" color={textColor} fontVariantNumeric="tabular-nums">
+              {item.value}
+            </Text>
+          </Stack>
+        ))}
+      </Flex>
+    </Box>
   );
 }
 
@@ -139,9 +227,11 @@ function Attempts({ attempts }: { attempts: Detail['attempts'] }) {
                 >
                   <Icon size={14} aria-hidden="true" />
                 </Box>
-                <Text truncate>{attempt.channelName}</Text>
+                <Text fontWeight="500" color={textColor} truncate>
+                  {attempt.channelName}
+                </Text>
                 {attempt.upstreamModel && (
-                  <Text fontSize="xs" color="gray.500" truncate>
+                  <Text fontSize="xs" fontFamily="mono" color="gray.500" truncate>
                     → {attempt.upstreamModel}
                   </Text>
                 )}
@@ -153,7 +243,9 @@ function Attempts({ attempts }: { attempts: Detail['attempts'] }) {
                   color="gray.500"
                   fontVariantNumeric="tabular-nums"
                 >
-                  {attempt.httpStatus !== null && <Text>HTTP {attempt.httpStatus}</Text>}
+                  {attempt.httpStatus !== null && (
+                    <Text color={attempt.httpStatus >= 400 ? 'red.600' : 'gray.600'}>HTTP {attempt.httpStatus}</Text>
+                  )}
                   {seconds !== null && <Text>{formatSeconds(Math.max(0, seconds))}</Text>}
                 </HStack>
               </HStack>
@@ -170,31 +262,212 @@ function Attempts({ attempts }: { attempts: Detail['attempts'] }) {
   );
 }
 
-function RequestSummary({ request, platform }: { request: RequestItem; platform: boolean }) {
-  const values = requestMetrics(request);
+/** 费用明细表：默认隐藏零用量项目以突出实际计费项，可按需展开全部类别。 */
+function PreviewItemsTable({
+  preview,
+  symbol,
+  currency,
+}: {
+  preview: NonNullable<Detail['preview']>;
+  symbol: string;
+  currency: string;
+}) {
+  const [showZero, setShowZero] = useState(false);
+  const activeItems = preview.items.filter((item) => Number(item.tokens) > 0 || !isZeroMoney(item.amount));
+  const zeroCount = preview.items.length - activeItems.length;
+  const canCollapseZero = zeroCount > 0 && activeItems.length > 0;
+  const visibleItems = showZero || !canCollapseZero ? preview.items : activeItems;
+
   return (
-    <Facts
-      items={[
-        { label: '请求时间', value: localDate(request.receivedAt) },
-        { label: '渠道', value: request.channelName ?? request.channelId ?? '—' },
-        { label: platform ? '用户' : 'API Key', value: requestOwner(request, platform) },
-        ...requestMetricColumns.map(({ key, label }) => {
-          const metric = values[key];
-          return {
-            label,
-            value:
-              'color' in metric ? (
-                <Text as="span" color={metric.color}>
-                  {metric.value}
-                </Text>
-              ) : (
-                metric.value
-              ),
-          };
-        }),
-        ...(request.reasoningEffort ? [{ label: '推理强度', value: request.reasoningEffort }] : []),
-      ]}
-    />
+    <Stack gap="2">
+      <Box bg="white" borderWidth="1px" borderColor="gray.200" borderRadius="lg" overflow="hidden">
+        <Box overflowX="auto">
+          <Table.Root size="sm" whiteSpace="nowrap" fontVariantNumeric="tabular-nums">
+            <Table.Header>
+              <Table.Row bg="gray.50">
+                <Table.ColumnHeader fontSize="xs" fontWeight="500" color="gray.500" py="2" px="3.5">
+                  类别
+                </Table.ColumnHeader>
+                <Table.ColumnHeader fontSize="xs" fontWeight="500" color="gray.500" py="2" px="3.5" textAlign="end">
+                  用量
+                </Table.ColumnHeader>
+                <Table.ColumnHeader fontSize="xs" fontWeight="500" color="gray.500" py="2" px="3.5" textAlign="end">
+                  单价
+                </Table.ColumnHeader>
+                <Table.ColumnHeader fontSize="xs" fontWeight="500" color="gray.500" py="2" px="3.5" textAlign="end">
+                  金额
+                </Table.ColumnHeader>
+              </Table.Row>
+            </Table.Header>
+            <Table.Body>
+              {visibleItems.map((item) => {
+                const zeroAmount = isZeroMoney(item.amount);
+                return (
+                  <Table.Row key={item.category} bg="white">
+                    <Table.Cell py="2.5" px="3.5" color={textColor}>
+                      {priceCategories[item.category] ?? item.category}
+                    </Table.Cell>
+                    <Table.Cell py="2.5" px="3.5" textAlign="end">
+                      {formatCount(item.tokens)} {priceUnits[item.unit].quantity}
+                    </Table.Cell>
+                    <Table.Cell py="2.5" px="3.5" textAlign="end" color="gray.600">
+                      {item.price === null ? (
+                        <Text as="span" color="gray.400">
+                          —
+                        </Text>
+                      ) : (
+                        `${symbol}${displayMoney(item.price)} / ${priceUnits[item.unit].price}`
+                      )}
+                    </Table.Cell>
+                    <Table.Cell py="2.5" px="3.5" textAlign="end" color={zeroAmount ? 'gray.400' : textColor}>
+                      {symbol}
+                      {displayMoney(item.amount)}
+                    </Table.Cell>
+                  </Table.Row>
+                );
+              })}
+              <Table.Row bg="gray.50" fontWeight="600" _last={{ '& td': { borderBottomWidth: '0' } }}>
+                <Table.Cell py="2.5" px="3.5" color={textColor}>
+                  合计
+                </Table.Cell>
+                <Table.Cell py="2.5" px="3.5" />
+                <Table.Cell py="2.5" px="3.5" />
+                <Table.Cell py="2.5" px="3.5" textAlign="end" color={textColor}>
+                  {symbol}
+                  {displayMoney(preview.total)}{' '}
+                  <Text as="span" fontSize="xs" fontWeight="400" color="gray.500">
+                    {currency}
+                  </Text>
+                </Table.Cell>
+              </Table.Row>
+            </Table.Body>
+          </Table.Root>
+        </Box>
+      </Box>
+      {canCollapseZero && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="xs"
+          alignSelf="start"
+          color="gray.500"
+          px="1"
+          h="auto"
+          py="1"
+          _hover={{ color: textColor, bg: 'transparent' }}
+          onClick={() => setShowZero((prev) => !prev)}
+        >
+          {showZero ? '隐藏零用量项目' : `显示 ${zeroCount} 项零用量项目`}
+        </Button>
+      )}
+    </Stack>
+  );
+}
+
+/** 关联流水：多笔记录或含冻结变动时默认展开，常规单笔扣费默认折叠为一行。 */
+function LedgerSection({
+  ledger,
+  ledgerHolds,
+  defaultOpen,
+}: {
+  ledger: Detail['ledger'];
+  ledgerHolds: boolean;
+  defaultOpen: boolean;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+  if (!ledger.length) {
+    return (
+      <Flex
+        justify="space-between"
+        align="center"
+        borderTopWidth="1px"
+        borderColor="gray.100"
+        pt="4"
+        fontSize="sm"
+        color="gray.500"
+      >
+        <Text fontWeight="500">关联流水</Text>
+        <Text fontSize="xs" color="gray.400">
+          无关联流水
+        </Text>
+      </Flex>
+    );
+  }
+  return (
+    <Stack as="section" gap="3" borderTopWidth="1px" borderColor="gray.100" pt="4">
+      <Button
+        type="button"
+        variant="plain"
+        h="auto"
+        p="0"
+        w="full"
+        justifyContent="space-between"
+        aria-expanded={open}
+        _focusVisible={{ outline: `2px solid ${brandColor}`, outlineOffset: '4px' }}
+        onClick={() => setOpen((prev) => !prev)}
+      >
+        <HStack as="span" gap="1.5" fontSize="sm" fontWeight="600" color={textColor}>
+          {open ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronRight size={14} aria-hidden="true" />}
+          <span>关联流水</span>
+        </HStack>
+        <Text as="span" fontSize="xs" fontWeight="400" color="gray.500" fontVariantNumeric="tabular-nums">
+          {ledger.length} 条记录
+        </Text>
+      </Button>
+      {open && (
+        <Box bg="white" borderWidth="1px" borderColor="gray.200" borderRadius="lg" overflow="hidden">
+          <Box overflowX="auto">
+            <Table.Root size="sm" whiteSpace="nowrap" fontVariantNumeric="tabular-nums">
+              <Table.Header>
+                <Table.Row bg="gray.50">
+                  <Table.ColumnHeader fontSize="xs" fontWeight="500" color="gray.500" py="2" px="3.5">
+                    类型
+                  </Table.ColumnHeader>
+                  <Table.ColumnHeader fontSize="xs" fontWeight="500" color="gray.500" py="2" px="3.5">
+                    时间
+                  </Table.ColumnHeader>
+                  <Table.ColumnHeader fontSize="xs" fontWeight="500" color="gray.500" py="2" px="3.5" textAlign="end">
+                    余额变化
+                  </Table.ColumnHeader>
+                  {ledgerHolds && (
+                    <Table.ColumnHeader fontSize="xs" fontWeight="500" color="gray.500" py="2" px="3.5" textAlign="end">
+                      冻结变化
+                    </Table.ColumnHeader>
+                  )}
+                </Table.Row>
+              </Table.Header>
+              <Table.Body>
+                {ledger.map((entry) => (
+                  <Table.Row key={entry.id} bg="white" _last={{ '& td': { borderBottomWidth: '0' } }}>
+                    <Table.Cell py="2.5" px="3.5" whiteSpace="normal" minW="120px">
+                      <Stack gap="0.5">
+                        <Text color={textColor}>{ledgerKinds[entry.kind]}</Text>
+                        {(entry.kind === 'correction' || entry.kind === 'adjustment') && entry.reason && (
+                          <Text fontSize="xs" color="gray.500" overflowWrap="anywhere">
+                            {entry.reason}
+                          </Text>
+                        )}
+                      </Stack>
+                    </Table.Cell>
+                    <Table.Cell py="2.5" px="3.5" color="gray.600">
+                      {localDate(entry.createdAt)}
+                    </Table.Cell>
+                    <Table.Cell py="2.5" px="3.5" textAlign="end" color={textColor}>
+                      {displayMoney(entry.amount)}
+                    </Table.Cell>
+                    {ledgerHolds && (
+                      <Table.Cell py="2.5" px="3.5" textAlign="end" color="gray.600">
+                        {displayMoney(entry.reservedAmount)}
+                      </Table.Cell>
+                    )}
+                  </Table.Row>
+                ))}
+              </Table.Body>
+            </Table.Root>
+          </Box>
+        </Box>
+      )}
+    </Stack>
   );
 }
 
@@ -223,219 +496,298 @@ export function RequestDetail({
     ),
   );
   const r = data.data;
-  // 只有早期请求的流水会改变冻结金额。
   const ledgerHolds = r?.ledger.some((e) => !isZeroMoney(e.reservedAmount)) ?? false;
   const status = r && requestStatuses[r.status];
+  const symbol = r ? currencySymbol(r.currency) : '';
+  const hasBillingSection = Boolean(
+    r &&
+      (r.preview ||
+        r.pricing?.source === 'administrator_amount' ||
+        r.pricing?.source === 'no_usage_reported' ||
+        r.previewError),
+  );
+
   return (
-    <FormDialog open title="请求详情" onClose={close}>
-      <Stack gap="5">
-        <ErrorText>{formError(data.error)?.message}</ErrorText>
-        {data.isPending ? (
-          <Loading />
-        ) : (
-          r &&
-          status && (
-            <>
-              <Stack gap="4">
-                <CopyId id={r.id} />
-                <HStack justify="space-between" align="start" gap="4" flexWrap="wrap">
-                  <Stack gap="1.5" minW="0">
-                    <Box fontSize="md" fontWeight="600" overflowWrap="anywhere">
-                      <ModelLabel model={r.model} />
-                    </Box>
-                    <HStack gap="2" fontSize="sm" color="gray.600">
-                      <StatusDot color={status.color} ring="transparent" />
-                      <Text>{status.label}</Text>
-                      <Text color="gray.500" fontFamily="mono" fontSize="xs" ms="1">
-                        {r.endpoint}
-                      </Text>
+    <Dialog.Root
+      open
+      placement="center"
+      size="xl"
+      scrollBehavior="inside"
+      onOpenChange={(event) => {
+        if (!event.open) close();
+      }}
+      onFocusOutside={(event) => {
+        const dialog = event.currentTarget;
+        if (dialog instanceof HTMLElement && dialog.contains(dialog.ownerDocument.activeElement)) {
+          event.preventDefault();
+        }
+      }}
+    >
+      <Portal>
+        <Dialog.Backdrop />
+        <Dialog.Positioner>
+          <Dialog.Content mx="3" maxW="42rem" maxH="calc(100dvh - 32px)" minW="0" borderRadius="xl" overflow="hidden">
+            <Dialog.Header
+              px={{ base: '4', sm: '6' }}
+              py="4"
+              borderBottomWidth="1px"
+              borderColor="gray.100"
+              alignItems="start"
+              gap="4"
+              flex="none"
+            >
+              {r && status ? (
+                <Flex flex="1" minW="0" justify="space-between" align="start" gap="4" flexWrap="wrap">
+                  <Stack gap="1.5" minW="0" flex="1">
+                    <Dialog.Title fontSize="lg" fontWeight="600" color={textColor} overflowWrap="anywhere">
+                      <ModelLabel model={r.model} size={18} />
+                    </Dialog.Title>
+                    <HStack flexWrap="wrap" columnGap="3" rowGap="1" fontSize="xs" color="gray.500">
+                      <HStack gap="1.5">
+                        <StatusDot color={status.color} ring="transparent" />
+                        <Text color="gray.700" fontWeight="500">
+                          {status.label}
+                        </Text>
+                      </HStack>
+                      <Text fontFamily="mono">{r.endpoint}</Text>
+                      {summary && <Text>{requestOwner(summary, platform)}</Text>}
+                      {summary && <Text>{localDate(summary.receivedAt)}</Text>}
+                      <CopyValue label="请求 ID" value={r.id} display={`#${r.id.slice(0, 8)}`} />
                     </HStack>
                   </Stack>
-                  <HStack gap="6" align="end">
-                    {!isZeroMoney(r.reserved) && (
-                      // 预占只见于早期请求。
-                      <Metric label={`原预占（${r.currency}）`}>{displayMoney(r.reserved)}</Metric>
-                    )}
-                    {!isZeroMoney(r.held) && (
-                      <Metric label={`冻结金额（${r.currency}）`}>{displayMoney(r.held)}</Metric>
-                    )}
-                    <Stack gap="1" align="end">
-                      <Text fontSize="xs" color="gray.500">
-                        累计已扣（{r.currency}）
-                      </Text>
-                      <Text fontSize="xl" fontWeight="600" lineHeight="1" fontVariantNumeric="tabular-nums">
-                        {r.charged === null ? '—' : displayMoney(r.charged)}
-                      </Text>
-                    </Stack>
-                  </HStack>
-                </HStack>
-                {summary && <RequestSummary request={summary} platform={platform} />}
-                {platform && r.billingEnabled && (r.status === 'needs_review' || r.status === 'settled') && (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    alignSelf="start"
-                    onClick={() => onBilling(r.status === 'needs_review' ? 'resolve' : 'correct')}
-                  >
-                    {r.status === 'needs_review' ? '核对费用' : '修正费用'}
-                  </Button>
-                )}
-                {r.endpoint === '/v1/images' && r.reservation && (
-                  <Facts
-                    items={[
-                      { label: '请求张数', value: String(r.reservation.requestedImages ?? '—') },
-                      { label: '实际张数', value: r.usage?.generatedImages ?? '待确认' },
-                      { label: '尺寸', value: String(r.reservation.imageSize ?? '上游默认') },
-                      { label: '质量', value: String(r.reservation.imageQuality ?? '上游默认') },
-                    ]}
-                  />
-                )}
-                {r.usageEstimate && (
-                  <Notice tone="orange">
-                    <Text>客户端断连，用量按上游报告和已收到的内容估算，可能与上游最终账单存在差异。</Text>
-                    {r.usage?.cacheReadTokens === null && <Text fontWeight="500">缓存用量未知。</Text>}
-                  </Notice>
-                )}
-                {(r.errorCode || r.errorMessage) && (
-                  <Notice tone="red">
-                    {r.errorMessage && (
-                      <Text whiteSpace="pre-wrap" overflowWrap="anywhere">
-                        {r.errorMessage}
+                  <Stack gap="0.5" align={{ base: 'start', sm: 'end' }} flexShrink="0">
+                    <Text fontSize="xs" color="gray.500">
+                      扣费金额
+                    </Text>
+                    <Text
+                      fontSize="2xl"
+                      fontFamily="mono"
+                      fontWeight="600"
+                      letterSpacing="-0.03em"
+                      lineHeight="1.1"
+                      color={textColor}
+                      fontVariantNumeric="tabular-nums"
+                    >
+                      {r.charged === null ? '—' : `${symbol}${displayMoney(r.charged)}`}
+                    </Text>
+                    {(!isZeroMoney(r.held) || !isZeroMoney(r.reserved)) && (
+                      <Text fontSize="xs" color="gray.500" fontVariantNumeric="tabular-nums">
+                        {!isZeroMoney(r.held) && `冻结 ${symbol}${displayMoney(r.held)}`}
+                        {!isZeroMoney(r.held) && !isZeroMoney(r.reserved) && ' · '}
+                        {!isZeroMoney(r.reserved) && `原预占 ${symbol}${displayMoney(r.reserved)}`}
                       </Text>
                     )}
-                    {(r.errorCode || r.httpStatus !== null) && (
-                      <Text fontSize="xs" color="red.600" fontFamily="mono" overflowWrap="anywhere">
-                        {r.errorCode} {r.httpStatus !== null && `(HTTP ${r.httpStatus})`}
-                      </Text>
-                    )}
-                  </Notice>
+                  </Stack>
+                </Flex>
+              ) : (
+                <Dialog.Title flex="1">请求详情</Dialog.Title>
+              )}
+              <Dialog.CloseTrigger asChild position="static">
+                <IconButton aria-label="关闭" variant="ghost" size="sm" mt="-1" me="-1">
+                  <X size={16} aria-hidden="true" />
+                </IconButton>
+              </Dialog.CloseTrigger>
+            </Dialog.Header>
+
+            <Dialog.Body px={{ base: '4', sm: '6' }} py="5" minH="0" css={{ scrollbarGutter: 'stable' }}>
+              <Stack gap="5">
+                <ErrorText>{formError(data.error)?.message}</ErrorText>
+                {data.isPending ? (
+                  <Loading />
+                ) : (
+                  r &&
+                  status && (
+                    <>
+                      {platform && r.billingEnabled && r.status === 'needs_review' && (
+                        <HStack
+                          justify="space-between"
+                          align="center"
+                          gap="3"
+                          flexWrap="wrap"
+                          px="3.5"
+                          py="2.5"
+                          borderRadius="lg"
+                          bg="orange.50"
+                          borderWidth="1px"
+                          borderColor="orange.200"
+                        >
+                          <HStack gap="2" color="orange.800" fontSize="sm">
+                            <CircleAlert size={15} aria-hidden="true" style={{ flexShrink: 0 }} />
+                            <Text fontWeight="500">该请求等待核对费用</Text>
+                          </HStack>
+                          <PrimaryButton size="xs" onClick={() => onBilling('resolve')}>
+                            核对费用
+                          </PrimaryButton>
+                        </HStack>
+                      )}
+
+                      {!hasBillingSection && platform && r.billingEnabled && r.status === 'settled' && (
+                        <Button size="xs" variant="outline" alignSelf="start" onClick={() => onBilling('correct')}>
+                          修正费用
+                        </Button>
+                      )}
+
+                      {r.usageEstimate && (
+                        <Notice tone="orange">
+                          <Text>客户端断连，用量按上游报告和已收到的内容估算，可能与上游最终账单存在差异。</Text>
+                          {r.usage?.cacheReadTokens === null && <Text fontWeight="500">缓存用量未知。</Text>}
+                        </Notice>
+                      )}
+
+                      {(r.errorCode || r.errorMessage) && (
+                        <Notice tone="red">
+                          {r.errorMessage && (
+                            <Text whiteSpace="pre-wrap" overflowWrap="anywhere">
+                              {r.errorMessage}
+                            </Text>
+                          )}
+                          {(r.errorCode || r.httpStatus !== null) && (
+                            <Text fontSize="xs" color="red.600" fontFamily="mono" overflowWrap="anywhere">
+                              {r.errorCode} {r.httpStatus !== null && `(HTTP ${r.httpStatus})`}
+                            </Text>
+                          )}
+                        </Notice>
+                      )}
+
+                      <MetricsStrip detail={r} summary={summary} />
+
+                      {(r.attempts.length > 0 || r.upstreamRequestId || r.subscriptionAccountId) && (
+                        <Stack as="section" gap="3">
+                          <Heading as="h3" fontSize="sm" fontWeight="600" color={textColor}>
+                            转发路径
+                          </Heading>
+                          <Box bg="white" borderWidth="1px" borderColor="gray.200" borderRadius="lg" px="4" py="3">
+                            <Stack gap="3">
+                              {r.attempts.length > 0 && <Attempts attempts={r.attempts} />}
+                              {(r.upstreamRequestId || r.subscriptionAccountId) && (
+                                <Flex
+                                  flexWrap="wrap"
+                                  columnGap="5"
+                                  rowGap="1.5"
+                                  pt={r.attempts.length > 0 ? '2.5' : '0'}
+                                  borderTopWidth={r.attempts.length > 0 ? '1px' : '0'}
+                                  borderColor="gray.100"
+                                  fontSize="xs"
+                                  color="gray.500"
+                                >
+                                  {r.upstreamRequestId && (
+                                    <HStack gap="1.5" minW="0">
+                                      <Text flexShrink="0">上游请求 ID</Text>
+                                      <CopyValue label="上游请求 ID" value={r.upstreamRequestId} />
+                                    </HStack>
+                                  )}
+                                  {r.subscriptionAccountId && (
+                                    <HStack gap="1.5" minW="0">
+                                      <Text flexShrink="0">订阅账号</Text>
+                                      <CopyValue label="订阅账号 ID" value={r.subscriptionAccountId} />
+                                    </HStack>
+                                  )}
+                                </Flex>
+                              )}
+                            </Stack>
+                          </Box>
+                        </Stack>
+                      )}
+
+                      {hasBillingSection && (
+                        <Stack as="section" gap="3">
+                          <Flex justify="space-between" align="center" gap="3" flexWrap="wrap">
+                            <HStack gap="2">
+                              <Heading as="h3" fontSize="sm" fontWeight="600" color={textColor}>
+                                费用明细
+                              </Heading>
+                              {r.usageEstimate ? (
+                                <Badge size="sm" colorPalette="orange">
+                                  估算
+                                </Badge>
+                              ) : (
+                                r.preview &&
+                                !r.usageFinal && (
+                                  <Badge size="sm" colorPalette="gray">
+                                    用量未最终确认
+                                  </Badge>
+                                )
+                              )}
+                            </HStack>
+                            {platform && r.billingEnabled && r.status === 'settled' && (
+                              <Button size="xs" variant="outline" onClick={() => onBilling('correct')}>
+                                修正费用
+                              </Button>
+                            )}
+                          </Flex>
+
+                          {r.preview && (
+                            <>
+                              <HStack flexWrap="wrap" columnGap="4" rowGap="1" fontSize="xs" color="gray.500">
+                                <Text>
+                                  规则{' '}
+                                  <Text as="span" color={textColor} fontWeight="500">
+                                    {r.preview.ruleLabel}
+                                  </Text>
+                                </Text>
+                                <Text>
+                                  倍率{' '}
+                                  <Text
+                                    as="span"
+                                    fontFamily="mono"
+                                    color={textColor}
+                                    fontWeight="500"
+                                    fontVariantNumeric="tabular-nums"
+                                  >
+                                    {displayMultiplier(r.preview.multiplier)}
+                                  </Text>{' '}
+                                  （{r.preview.pricingMode === 'passthrough' ? '透传' : '统一'} /{' '}
+                                  {r.preview.multiplierSource === 'model' ? '模型专属' : '整体'}）
+                                </Text>
+                                {(r.preview.fastRequested !== undefined || r.upstreamServiceTier) && (
+                                  <>
+                                    <Text>
+                                      档位{' '}
+                                      <Text as="span" color={textColor} fontWeight="500">
+                                        {r.preview.fastMultiplier ? `Fast (×${r.preview.fastMultiplier})` : '标准'}
+                                      </Text>
+                                    </Text>
+                                    <Text>
+                                      上游返回{' '}
+                                      <Text as="span" color={textColor} fontWeight="500">
+                                        {r.upstreamServiceTier ?? '未报告'}
+                                      </Text>
+                                    </Text>
+                                  </>
+                                )}
+                              </HStack>
+                              <PreviewItemsTable preview={r.preview} symbol={symbol} currency={r.currency} />
+                            </>
+                          )}
+
+                          {r.pricing?.source === 'administrator_amount' && (
+                            <Text fontSize="sm" color="gray.700">
+                              已按管理员核对费用结算，依据：{String(r.pricing.reason)}
+                            </Text>
+                          )}
+                          {r.pricing?.source === 'no_usage_reported' && (
+                            <Text fontSize="sm" color="gray.700">
+                              上游未报告用量，已按 0 结算。
+                            </Text>
+                          )}
+                          <ErrorText>{r.previewError}</ErrorText>
+                        </Stack>
+                      )}
+
+                      <LedgerSection
+                        key={r.id}
+                        ledger={r.ledger}
+                        ledgerHolds={ledgerHolds}
+                        defaultOpen={r.ledger.length > 1 || ledgerHolds}
+                      />
+                    </>
+                  )
                 )}
               </Stack>
-
-              {(r.attempts.length > 0 || r.upstreamRequestId || r.subscriptionAccountId) && (
-                <Section title="转发路径">
-                  {r.attempts.length > 0 && <Attempts attempts={r.attempts} />}
-                  {(r.upstreamRequestId || r.subscriptionAccountId) && (
-                    <Stack gap="0.5" fontSize="xs" color="gray.500" overflowWrap="anywhere">
-                      {r.upstreamRequestId && <Text>上游请求 ID：{r.upstreamRequestId}</Text>}
-                      {r.subscriptionAccountId && <Text>订阅账号 ID：{r.subscriptionAccountId}</Text>}
-                    </Stack>
-                  )}
-                </Section>
-              )}
-
-              {(r.preview ||
-                r.pricing?.source === 'administrator_amount' ||
-                r.pricing?.source === 'no_usage_reported' ||
-                r.previewError) && (
-                <Section
-                  title={`费用明细${r.usageEstimate ? '（估算）' : r.preview && !r.usageFinal ? '（用量未最终确认）' : ''}`}
-                >
-                  {r.preview && (
-                    <>
-                      <Facts
-                        items={[
-                          { label: '计价规则', value: r.preview.ruleLabel },
-                          ...(r.preview.fastRequested !== undefined || r.upstreamServiceTier
-                            ? [
-                                { label: '上游返回档位', value: r.upstreamServiceTier ?? '未报告' },
-                                {
-                                  label: '计费档位',
-                                  value: r.preview.fastMultiplier
-                                    ? `Fast（Token 单价 ×${r.preview.fastMultiplier}）`
-                                    : '标准',
-                                },
-                              ]
-                            : []),
-                          { label: '倍率', value: displayMultiplier(r.preview.multiplier) },
-                          {
-                            label: '倍率来源',
-                            value: `${r.preview.pricingMode === 'passthrough' ? '透传' : '统一'}，${
-                              r.preview.multiplierSource === 'model' ? '模型专属' : '整体'
-                            }`,
-                          },
-                        ]}
-                      />
-                      <Box overflowX="auto">
-                        <Table.Root size="sm" whiteSpace="nowrap" fontVariantNumeric="tabular-nums">
-                          <Table.Header>
-                            <Table.Row>
-                              <Table.ColumnHeader>类别</Table.ColumnHeader>
-                              <Table.ColumnHeader textAlign="end">用量</Table.ColumnHeader>
-                              <Table.ColumnHeader textAlign="end">单价</Table.ColumnHeader>
-                              <Table.ColumnHeader textAlign="end">金额</Table.ColumnHeader>
-                            </Table.Row>
-                          </Table.Header>
-                          <Table.Body>
-                            {r.preview.items.map((i) => (
-                              <Table.Row key={i.category}>
-                                <Table.Cell>{priceCategories[i.category] ?? i.category}</Table.Cell>
-                                <Table.Cell textAlign="end">
-                                  {formatCount(i.tokens)} {priceUnits[i.unit].quantity}
-                                </Table.Cell>
-                                <Table.Cell textAlign="end">
-                                  {i.price ?? '—'} / {priceUnits[i.unit].price}
-                                </Table.Cell>
-                                <Table.Cell textAlign="end">{displayMoney(i.amount)}</Table.Cell>
-                              </Table.Row>
-                            ))}
-                            <Table.Row fontWeight="600">
-                              <Table.Cell>合计</Table.Cell>
-                              <Table.Cell />
-                              <Table.Cell />
-                              <Table.Cell textAlign="end">
-                                {displayMoney(r.preview.total)} {r.currency}
-                              </Table.Cell>
-                            </Table.Row>
-                          </Table.Body>
-                        </Table.Root>
-                      </Box>
-                    </>
-                  )}
-                  {r.pricing?.source === 'administrator_amount' && (
-                    <Text fontSize="sm">已按管理员核对费用结算，依据：{String(r.pricing.reason)}</Text>
-                  )}
-                  {r.pricing?.source === 'no_usage_reported' && (
-                    <Text fontSize="sm">上游未报告用量，已按 0 结算。</Text>
-                  )}
-                  <ErrorText>{r.previewError}</ErrorText>
-                </Section>
-              )}
-
-              <Section title="关联流水">
-                {r.ledger.length ? (
-                  <Box overflowX="auto">
-                    <Table.Root size="sm" whiteSpace="nowrap" fontVariantNumeric="tabular-nums">
-                      <Table.Header>
-                        <Table.Row>
-                          <Table.ColumnHeader>类型</Table.ColumnHeader>
-                          <Table.ColumnHeader>时间</Table.ColumnHeader>
-                          <Table.ColumnHeader textAlign="end">余额变化</Table.ColumnHeader>
-                          {ledgerHolds && <Table.ColumnHeader textAlign="end">冻结变化</Table.ColumnHeader>}
-                        </Table.Row>
-                      </Table.Header>
-                      <Table.Body>
-                        {r.ledger.map((e) => (
-                          <Table.Row key={e.id}>
-                            <Table.Cell>{ledgerKinds[e.kind]}</Table.Cell>
-                            <Table.Cell>{localDate(e.createdAt)}</Table.Cell>
-                            <Table.Cell textAlign="end">{displayMoney(e.amount)}</Table.Cell>
-                            {ledgerHolds && <Table.Cell textAlign="end">{displayMoney(e.reservedAmount)}</Table.Cell>}
-                          </Table.Row>
-                        ))}
-                      </Table.Body>
-                    </Table.Root>
-                  </Box>
-                ) : (
-                  <Text fontSize="sm" color="gray.500">
-                    无关联资金流水
-                  </Text>
-                )}
-              </Section>
-            </>
-          )
-        )}
-      </Stack>
-    </FormDialog>
+            </Dialog.Body>
+          </Dialog.Content>
+        </Dialog.Positioner>
+      </Portal>
+    </Dialog.Root>
   );
 }
