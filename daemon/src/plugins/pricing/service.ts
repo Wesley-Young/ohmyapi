@@ -7,6 +7,7 @@ import { AppError } from '../../core/errors.ts';
 import { formatMoney, parseMoney } from '../../core/money.ts';
 import { recordAudit } from '../auth/audit.ts';
 import type { AuthService, Principal } from '../auth/service.ts';
+import { compareUserChannels } from '../catalog/order.ts';
 import type { Database } from '../database/client.ts';
 import {
   channelModelPrices,
@@ -140,7 +141,14 @@ export class PricingService {
                 ? -1
                 : a.multiplierMicros > b.multiplierMicros
                   ? 1
-                  : a.channelName.localeCompare(b.channelName),
+                  : a.maxMultiplierMicros < b.maxMultiplierMicros
+                    ? -1
+                    : a.maxMultiplierMicros > b.maxMultiplierMicros
+                      ? 1
+                      : compareUserChannels(
+                          { id: a.channelId, name: a.channelName, isPublic: a.channelIsPublic },
+                          { id: b.channelId, name: b.channelName, isPublic: b.channelIsPublic },
+                        ),
             )
             .map((row) => ({
               id: row.channelId,

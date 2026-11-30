@@ -2,6 +2,7 @@ import { Box, Button, Grid, Heading, HStack, Stack, Text } from '@chakra-ui/reac
 import type { RouterOutputs } from '@ohmyapi/daemon/trpc';
 import { useState } from 'react';
 
+import { compareUserChannels } from '../lib/channels';
 import { displayMultiplier } from '../lib/format';
 import type { ModelVendor } from '../lib/model-brands';
 import { ChannelVendorIcon } from './brand-icon';
@@ -10,7 +11,7 @@ import { PlazaModelMeta, PlazaPriceRow, PlazaPriceTables, PlazaRules } from './p
 
 type Model = RouterOutputs['modelPlaza']['models'][number];
 type Offer = Model['channels'][number];
-type Channel = Pick<Offer, 'id' | 'name' | 'multiplier' | 'maxMultiplier'> & {
+type Channel = Pick<Offer, 'id' | 'name' | 'isPublic' | 'multiplier' | 'maxMultiplier'> & {
   entries: { model: Model; offer: Offer }[];
 };
 
@@ -24,6 +25,7 @@ function groupByChannel(models: Model[]) {
         channel = {
           id: offer.id,
           name: offer.name,
+          isPublic: offer.isPublic,
           multiplier: passthrough ? offer.multiplier : offer.channelMultiplier,
           maxMultiplier: passthrough ? offer.maxMultiplier : offer.channelMultiplier,
           entries: [],
@@ -36,7 +38,7 @@ function groupByChannel(models: Model[]) {
       channel.entries.push({ model, offer });
     }
   }
-  return [...channels.values()].sort((a, b) => a.name.localeCompare(b.name, 'zh-CN', { numeric: true }));
+  return [...channels.values()].sort(compareUserChannels);
 }
 
 function ChannelPrices({ channel, symbol }: { channel: Channel; symbol: string }) {

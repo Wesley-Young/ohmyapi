@@ -16,6 +16,18 @@ export type ChannelStatus = { color: string; label: string };
 export type ChannelNotice = { key: string; tone: 'red' | 'orange'; text: string };
 export type ResolvedMember = { channel: CatalogChannel; priority: number; weight: number };
 
+const channelNameCollator = new Intl.Collator('zh-CN', { numeric: true, sensitivity: 'base' });
+
+/** 面向用户的渠道排序：公开渠道优先，组内按名称自然顺序排列。 */
+export function compareUserChannels(
+  a: { id: string; name: string; isPublic: boolean },
+  b: { id: string; name: string; isPublic: boolean },
+) {
+  return (
+    Number(b.isPublic) - Number(a.isPublic) || channelNameCollator.compare(a.name, b.name) || a.id.localeCompare(b.id)
+  );
+}
+
 export const coolingDown = (until: string | null) => !!until && Date.parse(until) > Date.now();
 
 export function subscriptionErrorLabel(code: string) {

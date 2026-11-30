@@ -10,7 +10,7 @@ import { recordAudit } from '../auth/audit.ts';
 import type { AuthService, Principal } from '../auth/service.ts';
 import { channelAccessible } from '../catalog/access.ts';
 import { channelOfferings } from '../catalog/offerings.ts';
-import { compareChannels } from '../catalog/order.ts';
+import { compareUserChannels } from '../catalog/order.ts';
 import type { Database, Transaction } from '../database/client.ts';
 import { activeApiKey, activeChannel, activeModel, availableSubscription, paginate } from '../database/query.ts';
 import {
@@ -120,6 +120,7 @@ export class KeyService {
           id,
           name: first.channelName,
           type: first.channelType,
+          isPublic: first.channelIsPublic,
           pricingMode: first.pricingMode,
           multiplier: formatMoney(first.channelMultiplierMicros),
           multiplierRange:
@@ -130,7 +131,8 @@ export class KeyService {
           models: [...new Map(filteredRows.map((r) => [r.modelId, { id: r.modelId, name: r.modelName }])).values()],
         };
       })
-      .sort((a, b) => compareChannels({ ...a, enabled: true }, { ...b, enabled: true }));
+      .sort(compareUserChannels)
+      .map(({ isPublic: _, ...channel }) => channel);
   }
 
   async exportOptions(principal: Principal) {
