@@ -118,7 +118,7 @@ export async function readProtocolBody(
   const [req] = args;
   const contentType = req.headers.get('content-type') ?? '';
   if (contentType.split(';', 1)[0].trim().toLowerCase() !== 'multipart/form-data') return readJsonBody(...args);
-  if (!protocol.multipart || new URL(req.url).pathname !== protocol.multipart.path)
+  if (!protocol.multipart || !new URL(req.url).pathname.endsWith(protocol.multipart.path))
     throw new GatewayError(415, 'unsupported_media_type', 'This route does not accept multipart/form-data');
   const bytes = await readBodyBytes(...args);
   let form: FormData;

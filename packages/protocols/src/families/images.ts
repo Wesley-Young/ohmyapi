@@ -81,7 +81,7 @@ export const imagesProtocol: ApiProtocol = {
   multipart: { path: editsPath, parse: editFormBody },
   apiKeyHeaders: [],
   target(request, body) {
-    const operation = new URL(request.url).pathname === editsPath ? 'edits' : 'generations';
+    const operation = new URL(request.url).pathname.endsWith(editsPath) ? 'edits' : 'generations';
     const target = bodyTarget(body);
     if (target.streaming) throw new GatewayError(400, 'invalid_request', 'Image streaming is not supported');
     if (!target.model.trim() || typeof body.prompt !== 'string' || !body.prompt.trim())
