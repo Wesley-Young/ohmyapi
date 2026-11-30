@@ -1,12 +1,16 @@
 import { Badge, Box, Button, Checkbox, Flex, Grid, HStack, Input, Stack, Text } from '@chakra-ui/react';
 import { useMutation, useQuery } from '@tanstack/react-query';
+import { Settings2 } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 
 import { refreshGrants } from '../lib/cache';
 import { formError } from '../lib/format';
 import { brandColor, textColor } from '../lib/theme';
 import { trpc } from '../lib/trpc';
-import { ErrorText, FormDialog, FormInput, Loading, PageControls, PrimaryButton } from './ui';
+import { StatusDot } from './channel-icon';
+import { IconButton, Tooltip } from './icon-button';
+import { ErrorText, Loading, PageControls, PrimaryButton } from './ui';
+import { ViewSwitch } from './view-switch';
 
 function SyncCheckbox({
   checked,
@@ -22,6 +26,8 @@ function SyncCheckbox({
   return (
     <Stack gap="2">
       <Checkbox.Root
+        size="sm"
+        colorPalette="purple"
         checked={checked}
         disabled={disabled}
         onCheckedChange={(event) => onChange(event.checked === true)}
@@ -35,36 +41,56 @@ function SyncCheckbox({
   );
 }
 
-/** 维护组成员；可为新成员同步组内原有成员共有的渠道授权和屏蔽。 */
-export function GroupMembersDialog({
+type MemberScope = 'members' | 'all';
+
+/** 用户组详情中的成员管理面板；支持筛选查看成员、勾选增减，以及为新成员同步共有渠道。 */
+export function GroupMembersPanel({
   groupId,
-  groupName,
-  onClose,
+  memberCount,
+  onViewUser,
 }: {
   groupId: string;
-  groupName: string;
-  onClose: () => void;
+  memberCount: number;
+  onViewUser: (userId: string) => void;
 }) {
+  const [scope, setScope] = useState<MemberScope>(memberCount > 0 ? 'members' : 'all');
   const [page, setPage] = useState(0);
   const [search, setSearch] = useState('');
   const [draftSearch, setDraftSearch] = useState('');
   const [draft, setDraft] = useState<Record<string, boolean>>({});
   const [sync, setSync] = useState(true);
-  const data = useQuery(trpc.admin.groups.members.queryOptions({ groupId, page, search }));
+  const data = useQuery(
+    trpc.admin.groups.members.queryOptions({ groupId, page, search, membersOnly: scope === 'members' }),
+  );
   const shared = useQuery(trpc.admin.groups.sharedChannels.queryOptions({ groupId }));
   const task = useMutation(
     trpc.admin.groups.setMembers.mutationOptions({
       onSuccess: async () => {
+        setDraft({});
         await refreshGrants();
-        onClose();
       },
     }),
   );
   const changes = Object.entries(draft).map(([userId, member]) => ({ userId, member }));
   const adding = changes.some((change) => change.member);
+  const scopeItems = [
+    { value: 'members' as const, label: `当前成员 (${memberCount})` },
+    { value: 'all' as const, label: '全部用户' },
+  ];
+
   return (
-    <FormDialog open title={`「${groupName}」成员`} onClose={onClose} busy={task.isPending}>
-      <Stack gap="5">
+    <Stack gap="4">
+      <Flex justify="space-between" align="center" gap="3" flexWrap="wrap">
+        <ViewSwitch
+          label="筛选成员范围"
+          items={scopeItems}
+          value={scope}
+          disabled={task.isPending}
+          onChange={(next) => {
+            setScope(next);
+            setPage(0);
+          }}
+        />
         <form
           onSubmit={(event) => {
             event.preventDefault();
@@ -73,104 +99,247 @@ export function GroupMembersDialog({
             setSearch(draftSearch.trim());
           }}
         >
-          <HStack align="end">
-            <FormInput
-              label="搜索用户名"
+          <HStack gap="2">
+            <Input
+              size="sm"
+              type="search"
+              aria-label="搜索用户名"
+              placeholder="搜索用户名…"
               value={draftSearch}
               maxLength={64}
+              w={{ base: '160px', sm: '200px' }}
+              borderRadius="lg"
+              focusRingColor={brandColor}
               disabled={task.isPending}
-              onChange={(event) => setDraftSearch(event.target.value)}
+              onChange={(event) => {
+                const next = event.target.value;
+                setDraftSearch(next);
+                if (!next.trim() && search) {
+                  setPage(0);
+                  setSearch('');
+                }
+              }}
             />
-            <Button type="submit" variant="outline" disabled={task.isPending} flexShrink="0">
+            <Button type="submit" size="sm" variant="outline" disabled={task.isPending} flexShrink="0">
               搜索
             </Button>
           </HStack>
         </form>
-        <ErrorText>{formError(data.error ?? shared.error ?? task.error)?.message}</ErrorText>
-        {data.isPending ? (
-          <Loading />
-        ) : (
-          data.data && (
-            <>
-              <Stack gap="3" as="fieldset">
-                <Text as="legend" fontSize="sm" fontWeight="500" mb="3">
-                  成员
-                </Text>
-                {data.data.items.map((user) => (
-                  <Checkbox.Root
-                    key={user.id}
-                    checked={draft[user.id] ?? user.member}
-                    disabled={task.isPending}
-                    onCheckedChange={(event) => {
-                      task.reset();
-                      setDraft((previous) => {
-                        const next = { ...previous };
-                        const member = event.checked === true;
-                        if (member === user.member) delete next[user.id];
-                        else next[user.id] = member;
-                        return next;
-                      });
-                    }}
-                  >
-                    <Checkbox.HiddenInput />
-                    <Checkbox.Control />
-                    <Checkbox.Label>
-                      <HStack as="span" gap="2" flexWrap="wrap">
-                        <Text as="span" overflowWrap="anywhere">
-                          {user.username}
-                        </Text>
-                        {user.status === 'disabled' && <Badge colorPalette="gray">已禁用</Badge>}
-                      </HStack>
-                    </Checkbox.Label>
-                  </Checkbox.Root>
-                ))}
-                {!data.data.items.length && (
-                  <Text color="gray.500" fontSize="sm">
-                    没有匹配的用户
-                  </Text>
-                )}
-              </Stack>
+      </Flex>
+
+      <ErrorText>{formError(data.error ?? shared.error ?? task.error)?.message}</ErrorText>
+
+      {data.isPending ? (
+        <Loading />
+      ) : (
+        data.data &&
+        (data.data.items.length ? (
+          <>
+            <Box borderWidth="1px" borderColor="gray.200" borderRadius="xl" bg="white" overflow="hidden">
+              <HStack
+                justify="space-between"
+                px="3.5"
+                py="2"
+                bg="gray.50"
+                borderBottomWidth="1px"
+                borderColor="gray.200"
+                fontSize="xs"
+                fontWeight="500"
+                color="gray.500"
+                aria-hidden="true"
+              >
+                <Text>用户</Text>
+                <Text>详情</Text>
+              </HStack>
+              <Box>
+                {data.data.items.map((user) => {
+                  const active = user.status === 'active';
+                  const pending = draft[user.id];
+                  const checked = pending ?? user.member;
+                  return (
+                    <HStack
+                      key={user.id}
+                      justify="space-between"
+                      gap="3"
+                      px="3.5"
+                      py="2"
+                      bg={active ? 'white' : 'gray.50'}
+                      borderTopWidth="1px"
+                      borderColor="gray.100"
+                      _first={{ borderTopWidth: '0' }}
+                      transition="background-color 0.15s ease"
+                      css={{ '@media (prefers-reduced-motion: reduce)': { transition: 'none' } }}
+                      _hover={{ bg: 'gray.50' }}
+                    >
+                      <Checkbox.Root
+                        size="sm"
+                        colorPalette="purple"
+                        checked={checked}
+                        disabled={task.isPending}
+                        display="flex"
+                        flex="1"
+                        minW="0"
+                        py="0.5"
+                        cursor={task.isPending ? 'not-allowed' : 'pointer'}
+                        onCheckedChange={(event) => {
+                          task.reset();
+                          setDraft((previous) => {
+                            const next = { ...previous };
+                            const member = event.checked === true;
+                            if (member === user.member) delete next[user.id];
+                            else next[user.id] = member;
+                            return next;
+                          });
+                        }}
+                      >
+                        <Checkbox.HiddenInput />
+                        <Checkbox.Control />
+                        <Checkbox.Label flex="1" minW="0">
+                          <HStack as="span" gap="2" minW="0" flexWrap="wrap">
+                            <StatusDot color={active ? 'green.500' : 'gray.300'} ring={active ? 'white' : 'gray.50'} />
+                            <Text
+                              as="span"
+                              fontSize="sm"
+                              fontWeight={checked ? '500' : '400'}
+                              color={active ? textColor : 'gray.500'}
+                              truncate
+                              title={user.username}
+                            >
+                              {user.username}
+                            </Text>
+                            {!active && (
+                              <Badge size="xs" colorPalette="gray">
+                                已禁用
+                              </Badge>
+                            )}
+                            {pending === true && (
+                              <Badge size="xs" colorPalette="purple">
+                                将加入
+                              </Badge>
+                            )}
+                            {pending === false && (
+                              <Badge size="xs" colorPalette="red">
+                                将移出
+                              </Badge>
+                            )}
+                          </HStack>
+                        </Checkbox.Label>
+                      </Checkbox.Root>
+                      <Tooltip content="查看用户详情">
+                        <IconButton
+                          size="xs"
+                          variant="ghost"
+                          color="gray.500"
+                          aria-label={`查看用户「${user.username}」`}
+                          onClick={() => onViewUser(user.id)}
+                        >
+                          <Settings2 size={14} aria-hidden="true" />
+                        </IconButton>
+                      </Tooltip>
+                    </HStack>
+                  );
+                })}
+              </Box>
+            </Box>
+            {(page > 0 || data.data.hasMore) && (
               <PageControls page={page} hasMore={data.data.hasMore} pending={task.isPending} onPage={setPage} />
-            </>
-          )
-        )}
-        {adding && (
+            )}
+          </>
+        ) : scope === 'members' && !search ? (
+          <HStack
+            justify="space-between"
+            gap="3"
+            flexWrap="wrap"
+            px="4"
+            py="5"
+            borderWidth="1px"
+            borderColor="gray.200"
+            borderRadius="xl"
+            bg="gray.50"
+          >
+            <Text color="gray.500" fontSize="sm">
+              暂无成员
+            </Text>
+            <Button
+              size="xs"
+              variant="outline"
+              bg="white"
+              onClick={() => {
+                setScope('all');
+                setPage(0);
+              }}
+            >
+              添加成员
+            </Button>
+          </HStack>
+        ) : (
+          <Text py="6" color="gray.500" fontSize="sm">
+            没有匹配的用户
+          </Text>
+        ))
+      )}
+
+      {adding && (
+        <Box p="3" bg="gray.50" borderWidth="1px" borderColor="gray.200" borderRadius="lg">
           <SyncCheckbox checked={sync} disabled={task.isPending} onChange={setSync}>
             {sync && shared.data && (
-              <HStack gap="2" flexWrap="wrap">
+              <HStack gap="1.5" flexWrap="wrap">
                 {shared.data.map((channel) => (
-                  <Badge key={`${channel.blocked}-${channel.id}`} colorPalette={channel.blocked ? 'red' : 'gray'}>
+                  <Badge
+                    key={`${channel.blocked}-${channel.id}`}
+                    size="sm"
+                    colorPalette={channel.blocked ? 'red' : 'gray'}
+                  >
                     {channel.blocked ? `屏蔽 ${channel.name}` : channel.name}
                   </Badge>
                 ))}
                 {!shared.data.length && (
-                  <Text fontSize="sm" color="gray.500">
+                  <Text fontSize="xs" color="gray.500">
                     现有成员没有共有的渠道授权或屏蔽
                   </Text>
                 )}
               </HStack>
             )}
           </SyncCheckbox>
-        )}
-        <HStack gap="3" flexWrap="wrap">
+        </Box>
+      )}
+
+      {(changes.length > 0 || task.isSuccess) && (
+        <HStack gap="3" flexWrap="wrap" pt="1">
           <PrimaryButton
+            size="sm"
             loading={task.isPending}
             disabled={!changes.length || !data.data || data.isError}
             onClick={() => task.mutate({ groupId, changes, sync: adding && sync })}
           >
             保存成员
           </PrimaryButton>
-          <Button variant="ghost" disabled={task.isPending} onClick={onClose}>
-            取消
-          </Button>
           {changes.length > 0 && (
-            <Text fontSize="sm" color="gray.500" role="status">
-              已修改 {changes.length} 个用户
+            <>
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={task.isPending}
+                onClick={() => {
+                  task.reset();
+                  setDraft({});
+                }}
+              >
+                还原
+              </Button>
+              <Text fontSize="xs" color="gray.500" role="status" fontVariantNumeric="tabular-nums">
+                已修改 {changes.length} 个用户
+              </Text>
+            </>
+          )}
+          {task.isSuccess && !changes.length && (
+            <Text role="status" fontSize="sm" color="gray.600">
+              {task.data.syncedChannels ? `已保存，同步了 ${task.data.syncedChannels} 个渠道` : '成员已保存'}
             </Text>
           )}
         </HStack>
-      </Stack>
-    </FormDialog>
+      )}
+    </Stack>
   );
 }
 

@@ -310,6 +310,7 @@ export function ConfirmAction({
   disabled,
   danger,
   icon,
+  size = 'sm',
   open: controlledOpen,
   onClose,
 }: {
@@ -320,6 +321,7 @@ export function ConfirmAction({
   disabled?: boolean;
   danger?: boolean;
   icon?: ReactNode;
+  size?: 'xs' | 'sm';
   /** 传入时由调用方控制打开（如从菜单项打开），不渲染触发按钮。 */
   open?: boolean;
   onClose?: () => void;
@@ -355,7 +357,7 @@ export function ConfirmAction({
               aria-label={label}
               variant={danger ? 'ghost' : 'outline'}
               color={danger ? 'red.600' : undefined}
-              size="sm"
+              size={size}
               disabled={disabled}
             >
               {icon}
@@ -364,7 +366,7 @@ export function ConfirmAction({
             <Button
               variant={danger ? 'ghost' : 'outline'}
               color={danger ? 'red.600' : undefined}
-              size="sm"
+              size={size}
               disabled={disabled}
             >
               {label}
