@@ -73,10 +73,19 @@ export class UsageCollector implements ResponseObserver {
     this.reader.configure?.(body);
   }
 
+  private appendErrorMessage(message: string | undefined) {
+    if (!message) return;
+    if (!this.errorMessage) this.errorMessage = message;
+    else if (!this.errorMessage.includes(message))
+      this.errorMessage = `${this.errorMessage}\n${message}`.slice(0, 4096);
+  }
+
   malformed(error: unknown) {
     this.invalid = true;
     this.malformedUsage = true;
-    this.errorMessage = this.protocol.family === 'images' ? 'Invalid image response JSON' : safeErrorMessage(error);
+    this.appendErrorMessage(
+      this.protocol.family === 'images' ? 'Invalid image response JSON' : safeErrorMessage(error),
+    );
   }
 
   truncated() {
@@ -164,7 +173,7 @@ export class UsageCollector implements ResponseObserver {
         ? upstreamError
         : (object(upstreamError)?.message ??
           (['error', 'response.error'].includes(String(data.type)) ? data.message : undefined));
-    if (typeof message === 'string') this.errorMessage = safeErrorMessage(message);
+    if (typeof message === 'string') this.appendErrorMessage(safeErrorMessage(message));
     if (reader.terminal(data, envelope)) {
       this.complete = true;
       // Responses 的开始事件可能回显请求档位，结算只采信终止响应。

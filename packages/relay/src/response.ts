@@ -67,8 +67,8 @@ export async function relayResponse(options: RelayResponseOptions): Promise<Resp
   // 读取任务停止后解析已收到的数据，再执行一次性收尾。ended 表示上游响应正常读到结尾。
   const finalizeResponse = (errorCode?: string, ended = false): Promise<void> => {
     responseFinalization ??= (async () => {
-      sse?.finish(errorCode === 'client_disconnected' && !ended);
-      if (observer && !isSse && !jsonTruncated) {
+      sse?.finish(!ended);
+      if (observer && !isSse && ended && !jsonTruncated) {
         try {
           observer.event(JSON.parse(Buffer.concat(jsonChunks).toString('utf8')));
           observer.done();
@@ -122,7 +122,7 @@ export async function relayResponse(options: RelayResponseOptions): Promise<Resp
         return;
       }
       resetIdleTimeout();
-      sse?.push(value);
+      const consumed = sse ? sse.push(value, terminal ? () => Boolean(terminal()) : undefined) : value.byteLength;
 
       await onChunk?.();
 
@@ -136,7 +136,9 @@ export async function relayResponse(options: RelayResponseOptions): Promise<Resp
           observer.truncated();
         }
       }
-      if (!abort.signal.aborted && !clientClosed && !lifecycle.clientDisconnected) responseController.enqueue(value);
+      const forwarded = consumed < value.byteLength ? value.subarray(0, consumed) : value;
+      if (forwarded.byteLength > 0 && !abort.signal.aborted && !clientClosed && !lifecycle.clientDisconnected)
+        responseController.enqueue(forwarded);
       const state = terminal?.();
       if (state) {
         await reader.cancel().catch(() => {});

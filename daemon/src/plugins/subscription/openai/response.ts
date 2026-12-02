@@ -122,22 +122,22 @@ export async function forwardOpenAIResponse(options: ForwardResponseOptions): Pr
     for (;;) {
       const { value, done } = await reader.read();
       if (done) {
-        observer.finish();
+        observer.finish(lifecycle.abort.signal.aborted);
         break;
       }
       lifecycle.setTimeout('upstream_idle_timeout', config.streamIdleTimeoutMs);
       bytes += value.byteLength;
       if (bytes > config.maxUsageBodyBytes)
         throw new GatewayError(502, 'response_too_large', 'Non-streaming response exceeds the gateway limit');
-      observer.push(value);
+      observer.push(value, () => Boolean(terminal));
       await options.onCheckpoint();
       if (terminal) break;
     }
     if (lifecycle.abort.signal.aborted)
       throw new GatewayError(502, 'upstream_disconnected', 'Upstream response was interrupted');
-    if (!terminal) throw new GatewayError(502, 'usage_not_final', 'Upstream response ended without a terminal event');
     if (collector.failed)
       throw new GatewayError(502, 'upstream_error', collector.errorMessage ?? 'OpenAI response failed');
+    if (!terminal) throw new GatewayError(502, 'usage_not_final', 'Upstream response ended without a terminal event');
     if (outputItems.size) {
       // 上游结束事件可能省略输出项；按索引补齐，并优先保留结束事件提供的内容。
       if (Array.isArray(terminal.output))
