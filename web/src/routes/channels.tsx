@@ -67,19 +67,62 @@ const outerColumns = {
   lg: 'minmax(0, 210px) minmax(0, 1fr) 72px',
   xl: 'minmax(0, 310px) minmax(0, 1fr) 76px',
 };
+const outerColumnsWithRouting = {
+  base: 'minmax(0, 1fr) auto',
+  lg: 'minmax(0, 180px) 108px minmax(0, 1fr) 72px',
+  xl: 'minmax(0, 270px) 118px minmax(0, 1fr) 76px',
+  '2xl': 'minmax(0, 310px) 124px minmax(0, 1fr) 76px',
+};
 const outerAreas = {
   base: `"identity actions" "metrics metrics"`,
   lg: `"identity metrics actions"`,
+};
+const outerAreasWithRouting = {
+  base: `"identity actions" "routing routing" "metrics metrics"`,
+  lg: `"identity routing metrics actions"`,
+};
+const outerAreasWithEmptyRouting = {
+  base: `"identity actions" "metrics metrics"`,
+  lg: `"identity routing metrics actions"`,
 };
 const apiMetricColumns = {
   base: 'repeat(2, minmax(0, 1fr))',
   lg: 'minmax(92px, 1fr) minmax(92px, 1fr) 72px 92px',
   xl: 'minmax(115px, 1fr) minmax(115px, 1fr) 88px 112px',
 };
+const apiMetricColumnsWithRouting = {
+  base: 'repeat(2, minmax(0, 1fr))',
+  lg: 'minmax(76px, 1fr) minmax(76px, 1fr) 60px 78px',
+  xl: 'minmax(100px, 1fr) minmax(100px, 1fr) 78px 98px',
+  '2xl': 'minmax(115px, 1fr) minmax(115px, 1fr) 88px 112px',
+};
 const subscriptionMetricColumns = {
   base: 'repeat(2, minmax(0, 1fr))',
   lg: 'minmax(96px, 1fr) minmax(136px, 1.35fr) 64px 82px',
   xl: 'minmax(120px, 1fr) minmax(168px, 1.35fr) 84px 104px',
+};
+const subscriptionMetricColumnsWithRouting = {
+  base: 'repeat(2, minmax(0, 1fr))',
+  lg: 'minmax(82px, 1fr) minmax(114px, 1.35fr) 54px 72px',
+  xl: 'minmax(104px, 1fr) minmax(148px, 1.35fr) 72px 92px',
+  '2xl': 'minmax(120px, 1fr) minmax(168px, 1.35fr) 84px 104px',
+};
+const outerColumnGap = { base: '3', lg: '3', xl: '5' };
+const outerColumnGapWithRouting = { base: '3', lg: '2.5', xl: '4', '2xl': '5' };
+const metricColumnGap = { base: '4', lg: '3', xl: '5' };
+const metricColumnGapWithRouting = { base: '4', lg: '2.5', xl: '3', '2xl': '5' };
+
+type MemberRouting = {
+  priority?: {
+    value: number;
+    tier: 'top' | 'middle' | 'bottom';
+  };
+  weight?: {
+    value: number;
+    total: number;
+    sharePercent: number;
+  };
+  tierBoundary?: boolean;
 };
 
 type TableKind = 'api' | 'subscription';
@@ -292,6 +335,126 @@ function MultiplierCell({ channel: c, modelNames }: { channel: CatalogChannel; m
   );
 }
 
+/** 同级流量占比迷你环形图，用几何形状与右侧用量进度条区分。 */
+function ShareDonut({ percent, dimmed = false }: { percent: number; dimmed?: boolean }) {
+  const radius = 6.5;
+  const circumference = 2 * Math.PI * radius;
+  const clamped = Math.max(0, Math.min(100, percent));
+  const dash = (clamped / 100) * circumference;
+  return (
+    <svg width={18} height={18} viewBox="0 0 18 18" aria-hidden="true" style={{ flexShrink: 0 }}>
+      <circle cx={9} cy={9} r={radius} fill="none" stroke="#e4e4e7" strokeWidth={2.5} />
+      {clamped > 0 && (
+        <circle
+          cx={9}
+          cy={9}
+          r={radius}
+          fill="none"
+          stroke={dimmed ? '#9ca3af' : brandColor}
+          strokeWidth={2.5}
+          strokeDasharray={`${dash.toFixed(2)} ${circumference.toFixed(2)}`}
+          strokeLinecap={clamped >= 99.5 ? 'butt' : 'round'}
+          transform="rotate(-90 9 9)"
+        />
+      )}
+    </svg>
+  );
+}
+
+function PriorityBadge({
+  value,
+  tier,
+  dimmed = false,
+}: {
+  value: number;
+  tier: 'top' | 'middle' | 'bottom';
+  dimmed?: boolean;
+}) {
+  const style = dimmed
+    ? { bg: 'gray.100', color: 'gray.500', borderWidth: '1px', borderColor: 'gray.200', fontWeight: '500' }
+    : tier === 'top'
+      ? { bg: brandColor, color: 'white', borderWidth: '1px', borderColor: brandColor, fontWeight: '600' }
+      : tier === 'middle'
+        ? {
+            bg: 'rgba(99, 91, 255, 0.12)',
+            color: brandColor,
+            borderWidth: '1px',
+            borderColor: 'rgba(99, 91, 255, 0.22)',
+            fontWeight: '600',
+          }
+        : { bg: 'white', color: 'gray.600', borderWidth: '1px', borderColor: 'gray.200', fontWeight: '500' };
+  return (
+    <Tooltip content={`优先级 ${value}（数值越大越优先）`}>
+      <Box
+        as="span"
+        tabIndex={0}
+        display="inline-flex"
+        alignItems="center"
+        justifyContent="center"
+        minW="28px"
+        h="5"
+        px="1.5"
+        borderRadius="md"
+        fontSize="xs"
+        fontFamily="mono"
+        fontVariantNumeric="tabular-nums"
+        lineHeight="1"
+        flexShrink="0"
+        {...style}
+      >
+        P{value}
+      </Box>
+    </Tooltip>
+  );
+}
+
+/** 聚合子渠道的优先级与权重单元格，仅展示当前渠道实际存在的调度维度。 */
+function RoutingCell({ routing, enabled }: { routing: MemberRouting; enabled: boolean }) {
+  const { priority, weight } = routing;
+  if (!priority && !weight) return null;
+  const roundedShare = weight ? Math.round(weight.sharePercent) : 0;
+  return (
+    <HStack gap="2" minW="0" ps={{ base: '6', lg: '0' }} align="center">
+      {priority && <PriorityBadge value={priority.value} tier={priority.tier} dimmed={!enabled} />}
+      {weight && (
+        <Tooltip content={`同优先级权重 ${weight.value} / ${weight.total}（约 ${roundedShare}%）`}>
+          <HStack gap="1.5" minW="0" tabIndex={0} borderRadius="sm">
+            <ShareDonut percent={weight.sharePercent} dimmed={!enabled} />
+            <Stack
+              direction={{ base: 'row', lg: 'column' }}
+              gap={{ base: '1.5', lg: '0.5' }}
+              align={{ base: 'baseline', lg: 'start' }}
+              minW="0"
+            >
+              <Text
+                as="span"
+                fontSize="sm"
+                fontWeight="600"
+                color={enabled ? textColor : 'gray.500'}
+                fontVariantNumeric="tabular-nums"
+                lineHeight="1.15"
+                whiteSpace="nowrap"
+              >
+                {roundedShare}%
+              </Text>
+              <Text
+                as="span"
+                fontSize="xs"
+                color="gray.500"
+                fontVariantNumeric="tabular-nums"
+                lineHeight="1.15"
+                whiteSpace="nowrap"
+              >
+                权重 {weight.value}
+              </Text>
+            </Stack>
+          </HStack>
+        </Tooltip>
+      )}
+    </HStack>
+  );
+}
+
 function NoticeStrip({ notices, indented = false }: { notices: readonly ChannelNotice[]; indented?: boolean }) {
   if (!notices.length) return null;
   return (
@@ -312,21 +475,6 @@ function NoticeStrip({ notices, indented = false }: { notices: readonly ChannelN
         </HStack>
       ))}
     </Stack>
-  );
-}
-
-function SharedBadge({ currentId, parents }: { currentId: string; parents: readonly CatalogChannel[] | undefined }) {
-  if (!parents || parents.length <= 1) return null;
-  const others = parents
-    .filter((parent) => parent.id !== currentId)
-    .map((parent) => parent.name)
-    .join('、');
-  return (
-    <Tooltip content={`同时被 ${others} 引用`}>
-      <Text as="span" tabIndex={0} fontSize="xs" color="gray.400" flexShrink="0" whiteSpace="nowrap" borderRadius="sm">
-        共用×{parents.length}
-      </Text>
-    </Tooltip>
   );
 }
 
@@ -418,15 +566,18 @@ function ExpandChevron({ expanded, size = 14 }: { expanded: boolean; size?: numb
   );
 }
 
-/** 渠道列表行外壳：统一桌面六列对齐、窄屏两行折排与启停开关。 */
+/** 渠道列表行外壳：统一桌面列对齐、窄屏折排与启停开关。 */
 function ChannelRowFrame({
   channel: c,
   upstream,
   tableKind,
+  showRouting = false,
   identity,
+  routing,
   metrics,
   notices,
   indented = false,
+  tierBoundary = false,
   onRowClick,
   onEdit,
   onGrant,
@@ -434,35 +585,45 @@ function ChannelRowFrame({
   channel: CatalogChannel;
   upstream?: CatalogChannel;
   tableKind: TableKind;
+  showRouting?: boolean;
   identity: ReactNode;
+  routing?: ReactNode;
   metrics: ReactNode;
   notices: readonly ChannelNotice[];
   indented?: boolean;
+  tierBoundary?: boolean;
   onRowClick?: () => void;
   onEdit: (id: string) => void;
   onGrant: (channel: CatalogChannel) => void;
 }) {
   const setEnabled = useMutation(trpc.admin.catalog.setChannelEnabled.mutationOptions({ onSuccess: refreshCatalog }));
   const rowBg = indented ? (c.enabled ? '#fafafa' : 'gray.100') : c.enabled ? 'white' : 'gray.50';
-  const cols = tableKind === 'subscription' ? subscriptionMetricColumns : apiMetricColumns;
+  const cols = showRouting
+    ? tableKind === 'subscription'
+      ? subscriptionMetricColumnsWithRouting
+      : apiMetricColumnsWithRouting
+    : tableKind === 'subscription'
+      ? subscriptionMetricColumns
+      : apiMetricColumns;
+  const areas = showRouting ? (routing ? outerAreasWithRouting : outerAreasWithEmptyRouting) : outerAreas;
   return (
     <Box
       as="article"
       aria-label={c.name}
       bg={rowBg}
       borderTopWidth="1px"
-      borderColor="gray.100"
+      borderColor={tierBoundary ? 'gray.300' : 'gray.100'}
       _first={indented ? undefined : { borderTopWidth: '0' }}
       transition="background-color 0.15s ease"
       css={{ '@media (prefers-reduced-motion: reduce)': { transition: 'none' } }}
       _hover={{ bg: c.enabled ? 'gray.50' : undefined }}
     >
       <Grid
-        templateColumns={outerColumns}
-        templateAreas={outerAreas}
-        columnGap={{ base: '3', lg: '3', xl: '5' }}
+        templateColumns={showRouting ? outerColumnsWithRouting : outerColumns}
+        templateAreas={areas}
+        columnGap={showRouting ? outerColumnGapWithRouting : outerColumnGap}
         rowGap="2.5"
-        ps={indented ? { base: '6', lg: '8' } : { base: '3.5', xl: '4' }}
+        ps={indented ? { base: '3', xl: '3.5' } : { base: '3.5', xl: '4' }}
         pe={{ base: '3.5', xl: '4' }}
         py={indented ? '2' : '2.5'}
         alignItems="center"
@@ -477,13 +638,23 @@ function ChannelRowFrame({
             : undefined
         }
       >
-        <Box gridArea="identity" minW="0">
+        <Box gridArea="identity" minW="0" ps={indented ? { base: '3', lg: '4' } : undefined}>
           {identity}
         </Box>
+        {showRouting && (
+          <Box
+            gridArea="routing"
+            minW="0"
+            ps={indented ? { base: '3', lg: '0' } : undefined}
+            display={routing ? 'block' : { base: 'none', lg: 'block' }}
+          >
+            {routing}
+          </Box>
+        )}
         <Grid
           gridArea="metrics"
           templateColumns={cols}
-          columnGap={{ base: '4', lg: '3', xl: '5' }}
+          columnGap={showRouting ? metricColumnGapWithRouting : metricColumnGap}
           rowGap="2.5"
           alignItems="center"
           minW="0"
@@ -519,22 +690,20 @@ function ChannelRowFrame({
 function LeafChannelRow({
   channel: c,
   tableKind,
+  showRouting = false,
   spending,
   modelNames,
-  routingLabel,
-  sharedParents,
-  parentId,
+  routing,
   indented = false,
   onEdit,
   onGrant,
 }: {
   channel: CatalogChannel;
   tableKind: TableKind;
+  showRouting?: boolean;
   spending: SpendingInfo;
   modelNames: Map<string, string>;
-  routingLabel?: string;
-  sharedParents?: readonly CatalogChannel[];
-  parentId?: string;
+  routing?: MemberRouting;
   indented?: boolean;
   onEdit: (id: string) => void;
   onGrant: (channel: CatalogChannel) => void;
@@ -554,14 +723,18 @@ function LeafChannelRow({
         : c.baseUrl;
   const rowSpending = spending?.byChannel.get(c.id);
   const ring = indented ? (c.enabled ? '#fafafa' : 'gray.100') : c.enabled ? 'white' : 'gray.50';
+  const hasRoutingContent = Boolean(routing && (routing.priority || routing.weight));
   return (
     <ChannelRowFrame
       channel={c}
       tableKind={tableKind}
+      showRouting={showRouting}
       indented={indented}
+      tierBoundary={routing?.tierBoundary}
       notices={channelNotices(c)}
       onEdit={onEdit}
       onGrant={onGrant}
+      routing={hasRoutingContent && routing ? <RoutingCell routing={routing} enabled={c.enabled} /> : undefined}
       identity={
         <Stack gap="0.5" minW="0">
           <HStack gap="2" minW="0">
@@ -583,20 +756,10 @@ function LeafChannelRow({
             )}
             <ChannelAttributes channel={c} modelNames={modelNames} />
           </HStack>
-          {(routingLabel || subtitle || (sharedParents && sharedParents.length > 1)) && (
-            <HStack gap="2" minW="0" fontSize="xs" color="gray.500" ps="6">
-              {routingLabel && (
-                <Text as="span" color="gray.500" flexShrink="0" whiteSpace="nowrap">
-                  {routingLabel}
-                </Text>
-              )}
-              {parentId && <SharedBadge currentId={parentId} parents={sharedParents} />}
-              {subtitle && (
-                <Text as="span" flex="1" minW="0" color="gray.400" truncate title={subtitle}>
-                  {subtitle}
-                </Text>
-              )}
-            </HStack>
+          {subtitle && (
+            <Text fontSize="xs" color="gray.400" ps="6" truncate title={subtitle}>
+              {subtitle}
+            </Text>
           )}
         </Stack>
       }
@@ -640,7 +803,7 @@ function AliasAggregateRow({
   aggregate,
   member,
   tableKind,
-  sharedParents,
+  showRouting = false,
   spending,
   modelNames,
   onEdit,
@@ -649,7 +812,7 @@ function AliasAggregateRow({
   aggregate: CatalogChannel;
   member: CatalogChannel;
   tableKind: TableKind;
-  sharedParents: readonly CatalogChannel[] | undefined;
+  showRouting?: boolean;
   spending: SpendingInfo;
   modelNames: Map<string, string>;
   onEdit: (id: string) => void;
@@ -672,6 +835,7 @@ function AliasAggregateRow({
       channel={aggregate}
       upstream={member}
       tableKind={tableKind}
+      showRouting={showRouting}
       notices={channelNotices(member)}
       onEdit={onEdit}
       onGrant={onGrant}
@@ -714,7 +878,6 @@ function AliasAggregateRow({
                 </Text>
               </NameAction>
             </HStack>
-            <SharedBadge currentId={aggregate.id} parents={sharedParents} />
             {!member.enabled && (
               <Text as="span" color="gray.400" flexShrink="0" whiteSpace="nowrap">
                 （已禁用）
@@ -766,7 +929,7 @@ function PoolAggregateRow({
   aggregate,
   members,
   tableKind,
-  referencedBy,
+  showRouting = false,
   spending,
   modelNames,
   expanded,
@@ -777,7 +940,7 @@ function PoolAggregateRow({
   aggregate: CatalogChannel;
   members: readonly ResolvedMember[];
   tableKind: TableKind;
-  referencedBy: Map<string, CatalogChannel[]>;
+  showRouting?: boolean;
   spending: SpendingInfo;
   modelNames: Map<string, string>;
   expanded: boolean;
@@ -845,6 +1008,7 @@ function PoolAggregateRow({
       <ChannelRowFrame
         channel={aggregate}
         tableKind={tableKind}
+        showRouting={showRouting}
         notices={collapsedNotices}
         onRowClick={members.length > 0 ? onToggle : undefined}
         onEdit={onEdit}
@@ -940,28 +1104,38 @@ function PoolAggregateRow({
       {members.length > 0 && (
         <Collapsible.Root open={expanded} lazyMount>
           <Collapsible.Content css={{ '@media (prefers-reduced-motion: reduce)': { animation: 'none' } }}>
-            {tiers.map((tier) =>
-              tier.map(({ channel: member, priority, weight }) => {
-                const parts: string[] = [];
-                if (tiers.length > 1) parts.push(`优先级 ${priority}`);
-                if (tier.length > 1) parts.push(`权重 ${weight}`);
+            {tiers.map((tier, tierIndex) => {
+              const tierTotalWeight = tier.reduce((sum, item) => sum + item.weight, 0);
+              const tierLevel = tierIndex === 0 ? 'top' : tierIndex === tiers.length - 1 ? 'bottom' : 'middle';
+              return tier.map(({ channel: member, priority, weight }, memberIndex) => {
+                const routing: MemberRouting = {
+                  priority: tiers.length > 1 ? { value: priority, tier: tierLevel } : undefined,
+                  weight:
+                    tier.length > 1
+                      ? {
+                          value: weight,
+                          total: tierTotalWeight,
+                          sharePercent: tierTotalWeight > 0 ? (weight / tierTotalWeight) * 100 : 100 / tier.length,
+                        }
+                      : undefined,
+                  tierBoundary: tierIndex > 0 && memberIndex === 0,
+                };
                 return (
                   <LeafChannelRow
                     key={`${aggregate.id}:${member.id}`}
                     channel={member}
                     tableKind={tableKind}
+                    showRouting={showRouting}
                     spending={spending}
                     modelNames={modelNames}
-                    routingLabel={parts.join(' ') || undefined}
-                    sharedParents={referencedBy.get(member.id)}
-                    parentId={aggregate.id}
+                    routing={routing}
                     indented
                     onEdit={onEdit}
                     onGrant={onGrant}
                   />
                 );
-              }),
-            )}
+              });
+            })}
           </Collapsible.Content>
         </Collapsible.Root>
       )}
@@ -974,14 +1148,20 @@ const tableHeaders: Record<TableKind, { name: string; first: string; second: str
   subscription: { name: '订阅渠道', first: '5h 额度', second: '7d 额度' },
 };
 
-function TableHeader({ kind }: { kind: TableKind }) {
+function TableHeader({ kind, showRouting }: { kind: TableKind; showRouting: boolean }) {
   const header = tableHeaders[kind];
-  const cols = kind === 'subscription' ? subscriptionMetricColumns : apiMetricColumns;
+  const cols = showRouting
+    ? kind === 'subscription'
+      ? subscriptionMetricColumnsWithRouting
+      : apiMetricColumnsWithRouting
+    : kind === 'subscription'
+      ? subscriptionMetricColumns
+      : apiMetricColumns;
   return (
     <Grid
       display={{ base: 'none', lg: 'grid' }}
-      templateColumns={outerColumns}
-      columnGap={{ base: '3', lg: '3', xl: '5' }}
+      templateColumns={showRouting ? outerColumnsWithRouting : outerColumns}
+      columnGap={showRouting ? outerColumnGapWithRouting : outerColumnGap}
       px={{ base: '3.5', xl: '4' }}
       py="2"
       bg="gray.50"
@@ -993,7 +1173,8 @@ function TableHeader({ kind }: { kind: TableKind }) {
       aria-hidden="true"
     >
       <Text>{header.name}</Text>
-      <Grid templateColumns={cols} columnGap={{ base: '4', lg: '3', xl: '5' }} minW="0">
+      {showRouting && <Text>优先级 / 权重</Text>}
+      <Grid templateColumns={cols} columnGap={showRouting ? metricColumnGapWithRouting : metricColumnGap} minW="0">
         <Text>{header.first}</Text>
         <Text>{header.second}</Text>
         <Text>并发</Text>
@@ -1008,7 +1189,6 @@ function HomogeneousChannelTable({
   kind,
   channels,
   resolveMembers,
-  referencedBy,
   spending,
   modelNames,
   isPoolExpanded,
@@ -1019,7 +1199,6 @@ function HomogeneousChannelTable({
   kind: TableKind;
   channels: readonly CatalogChannel[];
   resolveMembers: (c: CatalogChannel) => ResolvedMember[];
-  referencedBy: Map<string, CatalogChannel[]>;
   spending: SpendingInfo;
   modelNames: Map<string, string>;
   isPoolExpanded: (channel: CatalogChannel) => boolean;
@@ -1027,9 +1206,10 @@ function HomogeneousChannelTable({
   onEdit: (id: string) => void;
   onGrant: (channel: CatalogChannel) => void;
 }) {
+  const showRouting = channels.some((channel) => channel.type === 'aggregate' && resolveMembers(channel).length > 1);
   return (
     <Box borderWidth="1px" borderColor="gray.200" borderRadius="xl" bg="white" overflow="hidden">
-      <TableHeader kind={kind} />
+      <TableHeader kind={kind} showRouting={showRouting} />
       <Box>
         {channels.map((channel) => {
           if (channel.type !== 'aggregate') {
@@ -1038,6 +1218,7 @@ function HomogeneousChannelTable({
                 key={channel.id}
                 channel={channel}
                 tableKind={kind}
+                showRouting={showRouting}
                 spending={spending}
                 modelNames={modelNames}
                 onEdit={onEdit}
@@ -1054,7 +1235,7 @@ function HomogeneousChannelTable({
                 aggregate={channel}
                 member={member}
                 tableKind={kind}
-                sharedParents={referencedBy.get(member.id)}
+                showRouting={showRouting}
                 spending={spending}
                 modelNames={modelNames}
                 onEdit={onEdit}
@@ -1068,7 +1249,7 @@ function HomogeneousChannelTable({
               aggregate={channel}
               members={members}
               tableKind={kind}
-              referencedBy={referencedBy}
+              showRouting={showRouting}
               spending={spending}
               modelNames={modelNames}
               expanded={isPoolExpanded(channel)}
@@ -1087,7 +1268,6 @@ function HomogeneousChannelTable({
 function ChannelTable({
   channels,
   resolveMembers,
-  referencedBy,
   spending,
   modelNames,
   isPoolExpanded,
@@ -1097,7 +1277,6 @@ function ChannelTable({
 }: {
   channels: readonly CatalogChannel[];
   resolveMembers: (c: CatalogChannel) => ResolvedMember[];
-  referencedBy: Map<string, CatalogChannel[]>;
   spending: SpendingInfo;
   modelNames: Map<string, string>;
   isPoolExpanded: (channel: CatalogChannel) => boolean;
@@ -1119,7 +1298,6 @@ function ChannelTable({
           kind={kind}
           channels={items}
           resolveMembers={resolveMembers}
-          referencedBy={referencedBy}
           spending={spending}
           modelNames={modelNames}
           isPoolExpanded={isPoolExpanded}
@@ -1170,10 +1348,7 @@ function ChannelList({
       },
     [spendingQuery.data],
   );
-  const { referencedBy, exposed, ungrouped, resolveMembers } = useMemo(
-    () => organizeChannels(catalog.channels),
-    [catalog.channels],
-  );
+  const { exposed, ungrouped, resolveMembers } = useMemo(() => organizeChannels(catalog.channels), [catalog.channels]);
 
   const query = search.trim().toLowerCase();
   const issueCount = useMemo(
@@ -1260,7 +1435,6 @@ function ChannelList({
               <ChannelTable
                 channels={visibleExposed}
                 resolveMembers={resolveMembers}
-                referencedBy={referencedBy}
                 spending={spending}
                 modelNames={modelNames}
                 isPoolExpanded={isPoolExpanded}
@@ -1299,7 +1473,6 @@ function ChannelList({
                     <ChannelTable
                       channels={visibleUngrouped}
                       resolveMembers={resolveMembers}
-                      referencedBy={referencedBy}
                       spending={spending}
                       modelNames={modelNames}
                       isPoolExpanded={isPoolExpanded}

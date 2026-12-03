@@ -1,14 +1,22 @@
 import { Button, Field, HStack, Input, NativeSelect, Stack } from '@chakra-ui/react';
 import { useQuery } from '@tanstack/react-query';
 import { X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
+import { type ChannelType, channelTypeLabels } from '../lib/channels';
 import { dateTimeInput, formError } from '../lib/format';
 import { emptyRequestFilters, type RequestFilters, type RequestRange, requestRanges } from '../lib/request-filters';
 import { trpc } from '../lib/trpc';
+import { FilterAutocomplete } from './filter-autocomplete';
 import { ErrorText, PrimaryButton } from './ui';
 
 type Option = { id: string; name: string };
+
+const channelTypeShort = {
+  api: 'API',
+  subscription: '订阅',
+  aggregate: '聚合',
+} satisfies Record<ChannelType, string>;
 
 function FilterSelect({
   label,
@@ -58,6 +66,21 @@ export function RequestFilterBar({
 
   const own = useQuery(trpc.requestFilterOptions.queryOptions(undefined, { enabled: !platform, staleTime: 0 }));
   const all = useQuery(trpc.admin.requestFilterOptions.queryOptions(undefined, { enabled: platform, staleTime: 0 }));
+  const userOptions = useMemo(
+    () => (all.data?.users ?? []).map((u) => ({ id: u.id, name: u.name, recentCount: u.recentCount })),
+    [all.data?.users],
+  );
+  const channelOptions = useMemo(
+    () =>
+      (all.data?.channels ?? []).map((c) => ({
+        id: c.id,
+        name: c.name,
+        meta: channelTypeLabels[c.type],
+        keywords: [channelTypeLabels[c.type], channelTypeShort[c.type], c.type],
+        recentCount: c.recentCount,
+      })),
+    [all.data?.channels],
+  );
   const rangeOptions = Object.entries(requestRanges).map(([id, name]) => ({ id, name }));
   const allOption = { id: '', name: '全部' };
   const set = <K extends keyof RequestFilters>(key: K, value: RequestFilters[K]) =>
@@ -99,7 +122,7 @@ export function RequestFilterBar({
           align="end"
           gap="3"
           flexWrap="wrap"
-          css={{ '& > [data-scope="field"]': { flex: '1 1 145px', minWidth: 0 } }}
+          css={{ '& > [data-scope="field"], & > [data-scope="combobox"]': { flex: '1 1 145px', minWidth: 0 } }}
         >
           <FilterSelect
             label="时间范围"
@@ -155,16 +178,24 @@ export function RequestFilterBar({
           </Field.Root>
           {platform ? (
             <>
-              <FilterSelect
+              <FilterAutocomplete
                 label="用户"
-                options={[allOption, ...(all.data?.users ?? [])]}
+                placeholder="搜索用户…"
+                emptyText="没有匹配的用户"
+                storageKey="ohmyapi:filter-recent:user"
                 value={applied.userId}
+                options={userOptions}
+                loading={all.isPending}
                 onChange={(v) => set('userId', v)}
               />
-              <FilterSelect
+              <FilterAutocomplete
                 label="渠道"
-                options={[allOption, ...(all.data?.channels ?? [])]}
+                placeholder="搜索渠道…"
+                emptyText="没有匹配的渠道"
+                storageKey="ohmyapi:filter-recent:channel"
                 value={applied.channelId}
+                options={channelOptions}
+                loading={all.isPending}
                 onChange={(v) => set('channelId', v)}
               />
             </>

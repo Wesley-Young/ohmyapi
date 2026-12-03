@@ -50,19 +50,33 @@ export class RequestHistory {
   }
 
   async platformFilterOptions() {
-    const [userOptions, channelOptions] = await Promise.all([
+    const [userOptions, channelOptions, recentRows] = await Promise.all([
       this.db
         .select({ id: users.id, name: users.username })
         .from(users)
         .where(activeUser())
         .orderBy(users.username, users.id),
       this.db
-        .select({ id: channels.id, name: channels.name })
+        .select({ id: channels.id, name: channels.name, type: channels.type })
         .from(channels)
         .where(and(activeChannel(), availableSubscription()))
         .orderBy(channels.name, channels.id),
+      this.db
+        .select({ userId: requests.userId, channelId: requests.channelId })
+        .from(requests)
+        .orderBy(desc(requests.receivedAt), desc(requests.id))
+        .limit(500),
     ]);
-    return { users: userOptions, channels: channelOptions };
+    const userRecent = new Map<string, number>();
+    const channelRecent = new Map<string, number>();
+    for (const row of recentRows) {
+      userRecent.set(row.userId, (userRecent.get(row.userId) ?? 0) + 1);
+      if (row.channelId) channelRecent.set(row.channelId, (channelRecent.get(row.channelId) ?? 0) + 1);
+    }
+    return {
+      users: userOptions.map((item) => ({ ...item, recentCount: userRecent.get(item.id) ?? 0 })),
+      channels: channelOptions.map((item) => ({ ...item, recentCount: channelRecent.get(item.id) ?? 0 })),
+    };
   }
 
   private async list(ownerId: string | undefined, filters: OwnRequestFilters & Partial<PlatformRequestFilters>) {
