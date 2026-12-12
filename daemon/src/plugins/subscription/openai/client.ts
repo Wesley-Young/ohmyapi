@@ -6,7 +6,7 @@ import type { OpenAICredentials } from './credentials.ts';
 export const clientId = 'app_EMoamEEZ73f0CkXaXp7hrann';
 export const redirectUri = 'http://localhost:1455/auth/callback';
 export const codexBaseUrl = 'https://chatgpt.com/backend-api/codex';
-export const codexClientVersion = '0.169.1';
+export const codexClientVersion = '0.177.3';
 
 export function accountHeaders(
   credentials: OpenAICredentials,
