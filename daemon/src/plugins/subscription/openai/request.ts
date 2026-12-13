@@ -50,6 +50,15 @@ function ensureWebSearchToolForHistory(body: Record<string, unknown>, input: Rec
     body.tool_choice = 'none';
 }
 
+function isStandaloneFunctionCallOutput(item: Record<string, unknown>) {
+  if (item.type !== 'function_call_output') return false;
+  if (item.call_id != null && (typeof item.call_id !== 'string' || item.call_id.trim() !== '')) return false;
+  return (
+    (typeof item.name === 'string' && item.name.trim() !== '') ||
+    (typeof item.id === 'string' && item.id.startsWith('fco_'))
+  );
+}
+
 export function prepareBody(parsed: Record<string, unknown>, endpoint: Endpoint) {
   if (!providerSupports('openai', endpoint))
     throw new GatewayError(
@@ -81,12 +90,20 @@ export function prepareBody(parsed: Record<string, unknown>, endpoint: Endpoint)
         'Send full input items instead of stored item references',
       );
     if (['function_call', 'function_call_output', 'custom_tool_call', 'custom_tool_call_output'].includes(item.type)) {
-      const id = item.call_id ?? item.id;
-      if (typeof id !== 'string' || !id) throw new GatewayError(400, 'invalid_request', 'Tool calls require call_id');
-      const prefix = item.type.startsWith('custom_') ? 'ctc_' : 'fc_';
-      const normalized = id.startsWith(prefix) ? id : `${prefix}${id.replace(/^call_/, '')}`;
-      item.call_id =
-        normalized.length <= 64 ? normalized : `${prefix}${createHash('sha256').update(id).digest('hex').slice(0, 60)}`;
+      if (isStandaloneFunctionCallOutput(item)) {
+        // Codex 独立注入的外部上下文（如 ExternalMessage / fco_*）本身不带 call_id，
+        // 不能把 item.id 提升为 call_id，否则上游会因找不到对应 function_call 返回 400。
+        delete item.call_id;
+      } else {
+        const id = item.call_id ?? item.id;
+        if (typeof id !== 'string' || !id) throw new GatewayError(400, 'invalid_request', 'Tool calls require call_id');
+        const prefix = item.type.startsWith('custom_') ? 'ctc_' : 'fc_';
+        const normalized = id.startsWith(prefix) ? id : `${prefix}${id.replace(/^call_/, '')}`;
+        item.call_id =
+          normalized.length <= 64
+            ? normalized
+            : `${prefix}${createHash('sha256').update(id).digest('hex').slice(0, 60)}`;
+      }
     }
     // store=false 的多轮请求保留完整内容和加密上下文，移除会触发服务端查找的 ID。
     delete item.id;
