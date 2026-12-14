@@ -67,8 +67,9 @@ export function validateBillableRequest(body: Record<string, unknown>, endpoint:
       'unsupported_billing_mode',
       'Only client tools and web search tools are supported for billing',
     );
-  // 音视频按其他单价计费，托管工具按次收费，价格规则无法表达。
-  const forbidden = new Set(['audio', 'input_audio', 'output_audio', 'video', 'computer_use']);
+  // 音频输出、视频和托管工具按其他单价计费，价格规则无法表达；Responses 的输入音频并入输入 Token 计价。
+  const forbidden = new Set(['audio', 'output_audio', 'video', 'computer_use']);
+  if (protocol.family !== 'responses') forbidden.add('input_audio');
   if (request.messages(body).some((message) => message.audio != null))
     throw new GatewayError(400, 'unsupported_billing_mode', 'Audio messages are not supported for billing');
   // 按协议检查消息、内容块和工具结果，schema、examples 与业务数据保持原样。

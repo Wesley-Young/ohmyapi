@@ -64,7 +64,7 @@ function usageReader(compact: boolean): UsageReader {
     finalizes: (_data, complete, hasUsage) => hasUsage && complete,
     completesOnDone: false,
     merge: mergeDetails(detailsKey),
-    normalize: (raw) => openAIUsage(raw, 'input_tokens', 'output_tokens', detailsKey),
+    normalize: (raw) => openAIUsage(raw, 'input_tokens', 'output_tokens', detailsKey, { allowInputAudio: true }),
   };
 }
 

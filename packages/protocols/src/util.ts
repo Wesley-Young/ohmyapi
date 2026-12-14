@@ -50,14 +50,21 @@ export const isFunctionTool = (tool: Data) => tool.type === 'function' || tool.t
 export const messageObjects = (body: Data): Data[] =>
   Array.isArray(body.messages) ? body.messages.filter((message): message is Data => object(message) !== undefined) : [];
 
-/** 用量中出现音频、视频或非输入方向的图像 Token 时，费用无法按文本价格结算。 */
-export function hasUnpricedMedia(raw: Data, inputDetails: Data | undefined): boolean {
+/** 用量中出现未定价的音视频或非输入方向的图像 Token 时，费用无法按文本价格结算。 */
+export function hasUnpricedMedia(
+  raw: Data,
+  inputDetails: Data | undefined,
+  { allowInputAudio = false }: { allowInputAudio?: boolean } = {},
+): boolean {
   const outputDetails = [object(raw.completion_tokens_details), object(raw.output_tokens_details)];
+  const unpricedInputKeys = allowInputAudio ? ['video_tokens'] : ['audio_tokens', 'video_tokens'];
+  const unpricedOutputKeys = ['audio_tokens', 'video_tokens', 'image_tokens'];
   return (
-    [raw, inputDetails, ...outputDetails].some(
-      (part) => part && ['audio_tokens', 'video_tokens'].some((key) => typeof part[key] === 'number' && part[key] > 0),
-    ) ||
-    // 输入图像已包含在输入总量中；图像输出和未标明方向的图像费用仍需核对。
-    [raw, ...outputDetails].some((part) => part && typeof part.image_tokens === 'number' && part.image_tokens > 0)
+    (inputDetails !== undefined &&
+      unpricedInputKeys.some((key) => typeof inputDetails[key] === 'number' && inputDetails[key] > 0)) ||
+    // 输入图像（以及放行输入音频的协议中的输入音频）已包含在输入总量中；输出方向和未标明方向的媒体费用仍需核对。
+    [raw, ...outputDetails].some(
+      (part) => part && unpricedOutputKeys.some((key) => typeof part[key] === 'number' && part[key] > 0),
+    )
   );
 }
