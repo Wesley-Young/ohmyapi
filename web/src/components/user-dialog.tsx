@@ -1,4 +1,4 @@
-import { Badge, Dialog, HStack, Portal, Separator, Stack, Tabs, Text } from '@chakra-ui/react';
+import { Badge, Dialog, HStack, Portal, Separator, Stack, Switch, Tabs, Text } from '@chakra-ui/react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { X } from 'lucide-react';
 import { useState } from 'react';
@@ -121,11 +121,22 @@ function ConcurrencyLimit({ userId, value, fallback }: { userId: string; value: 
   );
 }
 
-type AccountUser = { id: string; username: string; role: 'admin' | 'user'; status: 'active' | 'disabled' };
+type AccountUser = {
+  id: string;
+  username: string;
+  role: 'admin' | 'user';
+  status: 'active' | 'disabled';
+  allowOverdraft: boolean;
+};
 
 function Account({ user, onDeleted }: { user: AccountUser; onDeleted: () => void }) {
   const userId = user.id;
   const active = user.status === 'active';
+  const overdraft = useMutation(
+    trpc.admin.users.setOverdraft.mutationOptions({
+      onSuccess: () => refreshUser(userId),
+    }),
+  );
   return (
     <Section title="账号操作">
       <Stack gap="4" separator={<Separator borderColor="gray.100" />}>
@@ -170,6 +181,25 @@ function Account({ user, onDeleted }: { user: AccountUser; onDeleted: () => void
           hint={user.role === 'admin' ? '降级后失去管理员权限' : '提升后可管理用户、渠道、定价和余额'}
           action={<UserRoleAction user={user} />}
         />
+        <Stack gap="2">
+          <SettingRow
+            title="允许透支"
+            hint="开启后，可用余额为零或负数仍可发起请求，按实际用量正常扣费"
+            action={
+              <Switch.Root
+                size="sm"
+                colorPalette="purple"
+                checked={overdraft.isPending ? overdraft.variables.allowOverdraft : user.allowOverdraft}
+                disabled={overdraft.isPending}
+                onCheckedChange={({ checked }) => overdraft.mutate({ userId, allowOverdraft: checked })}
+              >
+                <Switch.HiddenInput aria-label="允许透支" />
+                <Switch.Control />
+              </Switch.Root>
+            }
+          />
+          <ErrorText>{formError(overdraft.error)?.message}</ErrorText>
+        </Stack>
         {user.role === 'user' && (
           <SettingRow
             title="删除用户"
@@ -260,6 +290,7 @@ export function UserDialog({ userId, onClose }: { userId: string; onClose: () =>
                     <Badge colorPalette={user.data.deleted || user.data.status === 'disabled' ? 'gray' : 'green'}>
                       {user.data.deleted ? '已删除' : user.data.status === 'active' ? '启用' : '已禁用'}
                     </Badge>
+                    {user.data.allowOverdraft && <Badge colorPalette="purple">允许透支</Badge>}
                   </HStack>
                 )}
               </HStack>

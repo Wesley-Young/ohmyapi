@@ -1,11 +1,12 @@
 import { Badge, Box, Button, Checkbox, Code, Grid, HStack, Input, Stack, Text } from '@chakra-ui/react';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { Pencil, Settings2, Trash2 } from 'lucide-react';
+import { CreditCard, Pencil, Settings2, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 
 import { StatusDot } from '../components/channel-icon';
 import { IconButton } from '../components/icon-button';
 import {
+  Attribute,
   ConfirmAction,
   ErrorText,
   FormDialog,
@@ -45,11 +46,17 @@ export default function Users() {
   const data = useQuery(trpc.admin.users.list.queryOptions({ page, search }));
   const [creating, setCreating] = useState(false);
   const [managing, setManaging] = useState<string>();
-  const [adjustingUser, setAdjustingUser] = useState<{ id: string; username: string; balance: string } | null>(null);
+  const [adjustingUser, setAdjustingUser] = useState<{
+    id: string;
+    username: string;
+    balance: string;
+    allowOverdraft: boolean;
+  } | null>(null);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [groupIds, setGroupIds] = useState<string[]>([]);
   const [sync, setSync] = useState(true);
+  const [allowOverdraft, setAllowOverdraft] = useState(false);
   const groups = useQuery({ ...trpc.admin.groups.list.queryOptions(), enabled: creating });
   const defaults = useQuery({ ...trpc.admin.users.createDefaults.queryOptions(), enabled: creating });
   const [initialBalance, setInitialBalance] = useState<string>();
@@ -66,6 +73,7 @@ export default function Users() {
         setUsername('');
         setGroupIds([]);
         setSync(true);
+        setAllowOverdraft(false);
         setInitialBalance(undefined);
         setPage(0);
         await Promise.all([queryClient.invalidateQueries(trpc.admin.users.list.pathFilter()), refreshGrants()]);
@@ -99,6 +107,7 @@ export default function Users() {
           userId={adjustingUser.id}
           username={adjustingUser.username}
           balance={adjustingUser.balance}
+          allowOverdraft={adjustingUser.allowOverdraft}
           currency={data.data.currency}
           onClose={() => setAdjustingUser(null)}
         />
@@ -115,6 +124,7 @@ export default function Users() {
               {Number(credentials.initialBalance) > 0 && (
                 <Badge colorPalette="gray">初始余额 {displayMoney(credentials.initialBalance)}</Badge>
               )}
+              {credentials.allowOverdraft && <Badge colorPalette="gray">允许透支</Badge>}
               {credentials.syncedChannels > 0 && (
                 <Badge colorPalette="gray">同步 {credentials.syncedChannels} 个渠道</Badge>
               )}
@@ -167,6 +177,7 @@ export default function Users() {
             setPassword('');
             setGroupIds([]);
             setSync(true);
+            setAllowOverdraft(false);
             setInitialBalance(undefined);
             task.reset();
           }}
@@ -183,6 +194,7 @@ export default function Users() {
                     groupIds,
                     sync: groupIds.length > 0 && sync,
                     initialBalance: balanceValue.trim() || undefined,
+                    allowOverdraft,
                   });
               }}
             >
@@ -217,6 +229,15 @@ export default function Users() {
                   onChange={(event) => setInitialBalance(event.target.value)}
                   error={error?.fields.initialBalance?.[0] ?? formError(defaults.error)?.message}
                 />
+                <Checkbox.Root
+                  checked={allowOverdraft}
+                  disabled={task.isPending}
+                  onCheckedChange={(event) => setAllowOverdraft(event.checked === true)}
+                >
+                  <Checkbox.HiddenInput />
+                  <Checkbox.Control />
+                  <Checkbox.Label>允许透支</Checkbox.Label>
+                </Checkbox.Root>
                 <Stack gap="3" as="fieldset">
                   <Text as="legend" fontSize="sm" fontWeight="500" mb="3">
                     用户组
@@ -276,6 +297,7 @@ export default function Users() {
                       setPassword('');
                       setGroupIds([]);
                       setSync(true);
+                      setAllowOverdraft(false);
                       setInitialBalance(undefined);
                       task.reset();
                     }}
@@ -364,18 +386,24 @@ export default function Users() {
                           py="2.5"
                           alignItems="center"
                         >
-                          <Box gridArea="identity" minW="0">
+                          <HStack gridArea="identity" gap="1.5" minW="0">
                             <NameAction
                               fontSize="sm"
                               fontWeight="600"
                               color={disabled ? 'gray.500' : textColor}
+                              flexShrink="1"
                               onClick={() => setManaging(user.id)}
                             >
                               <Text as="span" truncate>
                                 {user.username}
                               </Text>
                             </NameAction>
-                          </Box>
+                            {user.allowOverdraft && (
+                              <Attribute label="允许透支：可用余额为零或负数仍可发起请求">
+                                <CreditCard size={13} aria-hidden="true" />
+                              </Attribute>
+                            )}
+                          </HStack>
 
                           <Grid
                             gridArea="metrics"

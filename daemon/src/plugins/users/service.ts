@@ -59,6 +59,7 @@ export class UserService {
       currency: this.currency,
       items: items.map(({ user, wallet }) => ({
         ...publicUser(user),
+        allowOverdraft: user.allowOverdraft,
         createdAt: user.createdAt.toISOString(),
         balance: formatMoney(wallet.balanceMicros),
       })),
@@ -86,6 +87,7 @@ export class UserService {
       items: items.map(({ user }) => ({
         ...publicUser(user),
         maxConcurrent: user.maxConcurrent,
+        allowOverdraft: user.allowOverdraft,
         createdAt: user.createdAt.toISOString(),
       })),
       nextCursor,
@@ -99,6 +101,7 @@ export class UserService {
       ...publicUser(user),
       maxConcurrent: user.maxConcurrent,
       defaultMaxConcurrent: this.defaultMaxConcurrent,
+      allowOverdraft: user.allowOverdraft,
       createdAt: user.createdAt.toISOString(),
       deleted: user.deletedAt !== null,
     };
@@ -126,6 +129,28 @@ export class UserService {
     });
   }
 
+  /** 设置用户是否允许透支；开启后可用余额为零或负数仍可发起计费请求，下一个请求起生效。 */
+  async setOverdraft(principal: Principal, userId: string, allowOverdraft: boolean) {
+    return this.auth.authorized(principal, { admin: true }, async (tx, actor) => {
+      const [target] = await tx
+        .select()
+        .from(users)
+        .where(and(eq(users.id, userId), isNull(users.deletedAt)))
+        .for('update');
+      if (!target) throw new AppError('not_found', '用户不存在');
+      if (target.allowOverdraft === allowOverdraft) return { allowOverdraft };
+      await tx.update(users).set({ allowOverdraft }).where(eq(users.id, userId));
+      await recordAudit(tx, {
+        actorId: actor.id,
+        action: 'user.set_overdraft',
+        targetType: 'user',
+        targetId: userId,
+        metadata: { username: target.username, previous: target.allowOverdraft, allowOverdraft },
+      });
+      return { allowOverdraft };
+    });
+  }
+
   /**
    * 创建普通用户，可同时加入用户组；sync 时授予各组原有成员共有的渠道。
    * 钱包以零余额创建，非零的初始余额再作为一笔余额调整记入流水，与其他余额变动一样可追溯。
@@ -138,7 +163,15 @@ export class UserService {
       groupIds = [],
       sync = true,
       initialBalance,
-    }: { username: string; password?: string; groupIds?: string[]; sync?: boolean; initialBalance?: string },
+      allowOverdraft = false,
+    }: {
+      username: string;
+      password?: string;
+      groupIds?: string[];
+      sync?: boolean;
+      initialBalance?: string;
+      allowOverdraft?: boolean;
+    },
   ) {
     const initialMicros = initialBalance === undefined ? this.initialBalanceMicros : parseMoney(initialBalance);
     if (initialMicros < 0n) throw new AppError('bad_request', '初始余额不能为负数');
@@ -146,7 +179,7 @@ export class UserService {
     return this.auth.authorized(principal, { admin: true }, async (tx, actor) => {
       const [user] = await tx
         .insert(users)
-        .values({ username, passwordHash })
+        .values({ username, passwordHash, allowOverdraft })
         .onConflictDoNothing({ target: users.username, where: isNull(users.deletedAt) })
         .returning();
       if (!user) throw new AppError('conflict', '用户名已存在');
@@ -156,7 +189,7 @@ export class UserService {
         action: 'user.create',
         targetType: 'user',
         targetId: user.id,
-        metadata: { username },
+        metadata: { username, ...(allowOverdraft ? { allowOverdraft: true } : {}) },
       });
       const groups = await this.groups.addNewUser(tx, actor.id, user.id, groupIds, sync);
       if (initialMicros > 0n) {
@@ -184,7 +217,13 @@ export class UserService {
           },
         });
       }
-      return { user: publicUser(user), password, ...groups, initialBalance: formatMoney(initialMicros) };
+      return {
+        user: publicUser(user),
+        password,
+        ...groups,
+        initialBalance: formatMoney(initialMicros),
+        allowOverdraft: user.allowOverdraft,
+      };
     });
   }
 

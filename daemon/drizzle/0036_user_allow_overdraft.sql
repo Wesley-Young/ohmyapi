@@ -1,0 +1,1 @@
+ALTER TABLE "users" ADD COLUMN "allow_overdraft" boolean DEFAULT false NOT NULL;

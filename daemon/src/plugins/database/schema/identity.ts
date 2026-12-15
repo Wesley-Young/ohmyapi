@@ -30,6 +30,8 @@ export const users = pgTable(
     status: userStatus('status').default('active').notNull(),
     /** 网关并发请求数上限，覆盖 GATEWAY_USER_CONCURRENCY；null 时使用全局配置。 */
     maxConcurrent: integer('max_concurrent'),
+    /** 是否允许透支；开启后可用余额为零或负数仍可发起计费请求，按实际用量正常扣费。 */
+    allowOverdraft: boolean('allow_overdraft').default(false).notNull(),
     createdAt: createdAt(),
     deletedAt: timestamp('deleted_at', { withTimezone: true }),
   },

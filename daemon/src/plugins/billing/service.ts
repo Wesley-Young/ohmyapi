@@ -6,7 +6,7 @@ import { requestErrorMessage } from '../../core/errors.ts';
 import { type EventLogger, errorDetails, formatEvent, safeErrorMessage } from '../../core/logging.ts';
 import { formatMoney } from '../../core/money.ts';
 import type { Database, Transaction } from '../database/client.ts';
-import { requestAttempts, requests, requestUsage, type Usage, wallets } from '../database/schema/index.ts';
+import { requestAttempts, requests, requestUsage, type Usage, users, wallets } from '../database/schema/index.ts';
 import type { PricingService } from '../pricing/service.ts';
 import { assertRequestPriced } from './admission.ts';
 import { reportedCacheReadTokens } from './cache-usage.ts';
@@ -104,19 +104,24 @@ export class BillingService implements Disposable {
   }
 
   /**
-   * 计费准入：确认搜索调用可以计价且可用余额为正，记录价格快照。不预占金额，费用在结算时按实际用量一次扣除，
-   * 可以使余额变为负数；并发请求共用同一份可用余额。
+   * 计费准入：确认搜索调用可以计价且可用余额为正（允许透支的账户除外），记录价格快照。不预占金额，
+   * 费用在结算时按实际用量一次扣除，可以使余额变为负数；并发请求共用同一份可用余额。
    */
   async reserve(input: ReservationInput) {
     const search = searchRequest(input.body, input.endpoint);
     assertRequestPriced(input.price, search, input.endpoint);
     // 历史请求可能仍持有预占，可用余额扣除这部分。
     const [wallet] = await this.db
-      .select({ balanceMicros: wallets.balanceMicros, reservedMicros: wallets.reservedMicros })
+      .select({
+        balanceMicros: wallets.balanceMicros,
+        reservedMicros: wallets.reservedMicros,
+        allowOverdraft: users.allowOverdraft,
+      })
       .from(wallets)
+      .innerJoin(users, eq(wallets.userId, users.id))
       .where(eq(wallets.userId, input.userId));
     if (!wallet) throw new Error('Wallet missing');
-    if (wallet.balanceMicros - wallet.reservedMicros <= 0n)
+    if (!wallet.allowOverdraft && wallet.balanceMicros - wallet.reservedMicros <= 0n)
       throw new GatewayError(402, 'insufficient_balance', 'Available balance is insufficient for this request');
     this.active.add(input.requestId);
     try {

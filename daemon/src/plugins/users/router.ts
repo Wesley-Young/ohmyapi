@@ -4,6 +4,7 @@ import {
   listUsersInput,
   resetPasswordInput,
   setConcurrencyInput,
+  setOverdraftInput,
   setRoleInput,
   setStatusInput,
   userIdInput,
@@ -33,6 +34,9 @@ export function userAdminRoutes(users: UserService) {
     setConcurrency: adminProcedure
       .input(setConcurrencyInput)
       .mutation(({ ctx, input }) => users.setConcurrency(ctx.principal, input.userId, input.maxConcurrent)),
+    setOverdraft: adminProcedure
+      .input(setOverdraftInput)
+      .mutation(({ ctx, input }) => users.setOverdraft(ctx.principal, input.userId, input.allowOverdraft)),
     revokeSessions: adminProcedure
       .input(userIdInput)
       .mutation(({ ctx, input }) => users.manage(ctx.principal, input.userId, 'revoke_sessions')),

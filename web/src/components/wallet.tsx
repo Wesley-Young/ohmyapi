@@ -1,4 +1,4 @@
-import { Box, Grid, Heading, Link, Stack, Table, Text } from '@chakra-ui/react';
+import { Badge, Box, Grid, Heading, HStack, Link, Stack, Table, Text } from '@chakra-ui/react';
 import type { RouterOutputs } from '@ohmyapi/daemon/trpc';
 import { Link as RouterLink } from 'react-router';
 
@@ -10,18 +10,25 @@ type Output = RouterOutputs;
 export function WalletSummary({ wallet }: { wallet: Output['wallet']['get'] }) {
   // 冻结金额只来自早期请求的预占，为零时不展示。
   const cards = [
-    { label: '可用余额', value: wallet.available },
+    { label: '可用余额', value: wallet.available, badge: wallet.allowOverdraft ? '允许透支' : undefined },
     { label: '总余额', value: wallet.balance },
     ...(isZeroMoney(wallet.reserved) ? [] : [{ label: '冻结金额', value: wallet.reserved }]),
   ];
   return (
     <Grid templateColumns={{ base: '1fr', sm: `repeat(${cards.length}, 1fr)` }} gap="4">
-      {cards.map(({ label, value }) => (
+      {cards.map(({ label, value, badge }) => (
         <Panel key={label}>
           <Stack gap="3">
-            <Text fontSize="sm" color="gray.500">
-              {label}
-            </Text>
+            <HStack gap="2" flexWrap="wrap">
+              <Text fontSize="sm" color="gray.500">
+                {label}
+              </Text>
+              {badge && (
+                <Badge size="sm" colorPalette="gray">
+                  {badge}
+                </Badge>
+              )}
+            </HStack>
             <Heading
               fontSize="26px"
               fontWeight="600"

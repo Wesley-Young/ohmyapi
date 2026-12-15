@@ -253,6 +253,13 @@
       "when": 1795853023896,
       "tag": "0035_zhipu_subscription",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1797259361603,
+      "tag": "0036_user_allow_overdraft",
+      "breakpoints": true
     }
   ]
 }

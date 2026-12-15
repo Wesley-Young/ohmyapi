@@ -23,6 +23,9 @@ const userSchema = z
     maxConcurrent: z.number().int().nullable().meta({
       description: '网关并发请求数上限；null 表示使用服务端的全局配置',
     }),
+    allowOverdraft: z.boolean().meta({
+      description: '是否允许透支；为 true 时可用余额为零或负数仍可发起计费请求',
+    }),
     createdAt: z.iso.datetime(),
   })
   .meta({ id: 'User' });
@@ -43,6 +46,9 @@ const createBody = z
       description: '初始余额，零或正数，最多六位小数；留空时使用服务端配置的默认值',
       example: '10',
     }),
+    allowOverdraft: createUserInput.shape.allowOverdraft.meta({
+      description: '是否允许透支；默认 false',
+    }),
   })
   .meta({ id: 'CreateUser' });
 
@@ -52,9 +58,9 @@ const forbidden = errorResponse('令牌缺少所需权限');
 
 /** 隐藏已删除的用户，与列表保持一致。 */
 async function activeUser(users: UserService, userId: string) {
-  const { id, username, role, status, maxConcurrent, createdAt, deleted } = await users.get(userId);
+  const { id, username, role, status, maxConcurrent, allowOverdraft, createdAt, deleted } = await users.get(userId);
   if (deleted) throw new AppError('not_found', '用户不存在');
-  return { id, username, role, status, maxConcurrent, createdAt };
+  return { id, username, role, status, maxConcurrent, allowOverdraft, createdAt };
 }
 
 export function userApi(users: UserService, auth: ApiAuth) {

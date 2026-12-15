@@ -17,7 +17,8 @@ const walletSchema = z
     currency: z.string().meta({ description: '显示用的货币单位', example: 'USD' }),
     balance: moneySchema.meta({ description: '余额' }),
     reserved: moneySchema.meta({ description: '早期请求冻结的金额；请求在结算时按实际用量扣费' }),
-    available: moneySchema.meta({ description: '余额减去冻结金额；为正时可以发起计费请求' }),
+    available: moneySchema.meta({ description: '余额减去冻结金额；不允许透支时需为正才能发起计费请求' }),
+    allowOverdraft: z.boolean().meta({ description: '是否允许透支；为 true 时可用余额为零或负数仍可发起计费请求' }),
   })
   .meta({ id: 'Wallet' });
 
@@ -89,7 +90,7 @@ export function walletApi(wallet: WalletService, auth: ApiAuth) {
         tags: ['Wallet'],
         summary: '调整余额',
         description:
-          '正数充值，负数扣减，扣减额以可用余额为上限。必须携带 `Idempotency-Key`。需要权限 `wallet:write`。',
+          '正数充值，负数扣减，不允许透支时扣减额以可用余额为上限。必须携带 `Idempotency-Key`。需要权限 `wallet:write`。',
         security: write.security,
         middleware: [write.middleware] as const,
         request: {

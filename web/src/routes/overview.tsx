@@ -1,4 +1,4 @@
-import { Button, Grid, HStack, Stack, Text } from '@chakra-ui/react';
+import { Badge, Button, Grid, HStack, Stack, Text } from '@chakra-ui/react';
 import { useQuery } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
 import { useSearchParams } from 'react-router';
@@ -51,14 +51,33 @@ function balanceAmount(value: string) {
   return `${negative && cents !== 0n ? '-' : ''}${cents / 100n}.${(cents % 100n).toString().padStart(2, '0')}`;
 }
 
-function StatCard({ label, value, unit, action }: { label: string; value: string; unit?: string; action?: ReactNode }) {
+function StatCard({
+  label,
+  badge,
+  value,
+  unit,
+  action,
+}: {
+  label: string;
+  badge?: string;
+  value: string;
+  unit?: string;
+  action?: ReactNode;
+}) {
   return (
     <Panel>
       <Stack gap="3">
         <HStack justify="space-between" gap="3" flexWrap="wrap">
-          <Text fontSize="sm" color="gray.500">
-            {label}
-          </Text>
+          <HStack gap="2">
+            <Text fontSize="sm" color="gray.500">
+              {label}
+            </Text>
+            {badge && (
+              <Badge size="sm" colorPalette="gray">
+                {badge}
+              </Badge>
+            )}
+          </HStack>
           {action}
         </HStack>
         <Text
@@ -133,6 +152,7 @@ export default function Overview() {
                   { label: '近 24 小时 Token 量', value: formatCount(stats.data.tokens) },
                   {
                     label: '钱包总余额',
+                    badge: wallet.data.allowOverdraft ? '允许透支' : undefined,
                     value: balanceAmount(wallet.data.balance),
                     unit: wallet.data.currency,
                     action: (

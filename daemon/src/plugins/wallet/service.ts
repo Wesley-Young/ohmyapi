@@ -69,13 +69,22 @@ export class WalletService {
   }
 
   async get(userId: string) {
-    const [wallet] = await this.db.select().from(wallets).where(eq(wallets.userId, userId));
+    const [wallet] = await this.db
+      .select({
+        balanceMicros: wallets.balanceMicros,
+        reservedMicros: wallets.reservedMicros,
+        allowOverdraft: users.allowOverdraft,
+      })
+      .from(wallets)
+      .innerJoin(users, eq(wallets.userId, users.id))
+      .where(eq(wallets.userId, userId));
     if (!wallet) throw new AppError('not_found', '钱包不存在');
     return {
       currency: this.currency,
       balance: formatMoney(wallet.balanceMicros),
       reserved: formatMoney(wallet.reservedMicros),
       available: formatMoney(wallet.balanceMicros - wallet.reservedMicros),
+      allowOverdraft: wallet.allowOverdraft,
     };
   }
 
@@ -272,7 +281,8 @@ export class WalletService {
       const wallet = await lockWallet(tx, input.userId);
       if (!wallet) throw new AppError('not_found', '钱包不存在');
       const next = wallet.balanceMicros + delta;
-      if (delta < 0n && next < wallet.reservedMicros) throw new AppError('bad_request', '扣减金额超过可用余额');
+      if (!target.allowOverdraft && delta < 0n && next < wallet.reservedMicros)
+        throw new AppError('bad_request', '扣减金额超过可用余额');
       if (next < -9223372036854775808n || next > 9223372036854775807n)
         throw new AppError('bad_request', '调整后的余额超出范围');
       const entry = await postLedgerEntry(tx, wallet, {

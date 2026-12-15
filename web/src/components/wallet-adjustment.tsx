@@ -11,12 +11,14 @@ export function WalletAdjustmentDialog({
   userId,
   username,
   balance,
+  allowOverdraft = false,
   currency,
   onClose,
 }: {
   userId: string;
   username: string;
   balance: string;
+  allowOverdraft?: boolean;
   currency: string;
   onClose: () => void;
 }) {
@@ -45,6 +47,7 @@ export function WalletAdjustmentDialog({
           </Text>
           <Text fontSize="sm" color="gray.500">
             当前余额：{displayMoney(balance)} {currency}
+            {allowOverdraft ? '（允许透支）' : ''}
           </Text>
         </Stack>
         <form
