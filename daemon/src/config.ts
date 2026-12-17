@@ -97,7 +97,7 @@ function readGatewayConfig(env: Environment) {
   if (breakerMaxCooldownMs < breakerCooldownMs)
     throw new Error('GATEWAY_BREAKER_MAX_COOLDOWN_MS must not be less than GATEWAY_BREAKER_COOLDOWN_MS');
   return {
-    maxBodyBytes: integerSetting(env, 'GATEWAY_MAX_BODY_BYTES', 32 * 1024 * 1024, 32 * 1024 * 1024),
+    maxBodyBytes: integerSetting(env, 'GATEWAY_MAX_BODY_BYTES', 64 * 1024 * 1024, 64 * 1024 * 1024),
     bodyTimeoutMs: integerSetting(env, 'GATEWAY_BODY_TIMEOUT_MS', 120_000, 600_000),
     bodyIdleTimeoutMs: integerSetting(env, 'GATEWAY_BODY_IDLE_TIMEOUT_MS', 20_000, 600_000),
     streamIdleTimeoutMs: integerSetting(env, 'GATEWAY_STREAM_IDLE_TIMEOUT_MS', 300_000, 3_600_000),
