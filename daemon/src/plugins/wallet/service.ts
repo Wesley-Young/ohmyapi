@@ -3,11 +3,11 @@ import { and, desc, eq, gte, lte, type SQL, sql } from 'drizzle-orm';
 
 import { AppError } from '../../core/errors.ts';
 import { formatMoney, parseMoney } from '../../core/money.ts';
-import { toPage } from '../../core/pagination.ts';
+import { createdCursor, decodeCursor, toCursorPage, toPage } from '../../core/pagination.ts';
 import { recordAudit } from '../auth/audit.ts';
 import type { AuthService, Principal } from '../auth/service.ts';
 import type { Database } from '../database/client.ts';
-import { paginate } from '../database/query.ts';
+import { createdBefore, createdPosition, paginate } from '../database/query.ts';
 import {
   models,
   requestAttempts,
@@ -258,6 +258,26 @@ export class WalletService {
     );
     const { items, hasMore } = toPage(rows);
     return { items: items.map(({ entry, actorName }) => ({ ...ledgerDto(entry), actorName })), hasMore };
+  }
+
+  /** 按创建时间倒序的资金流水游标分页；钱包不存在时抛 not_found。 */
+  async ledgerPage(userId: string, { cursor, limit }: { cursor?: string; limit: number }) {
+    const [wallet] = await this.db.select({ userId: wallets.userId }).from(wallets).where(eq(wallets.userId, userId));
+    if (!wallet) throw new AppError('not_found', '钱包不存在');
+    const after = cursor ? decodeCursor(cursor, createdCursor) : undefined;
+    const rows = await this.db
+      .select({ entry: walletLedger, actorName: users.username, position: createdPosition(walletLedger.createdAt) })
+      .from(walletLedger)
+      .leftJoin(users, eq(walletLedger.actorId, users.id))
+      .where(and(eq(walletLedger.userId, userId), createdBefore(walletLedger.createdAt, walletLedger.id, after)))
+      .orderBy(desc(walletLedger.createdAt), desc(walletLedger.id))
+      .limit(limit + 1);
+    const { items, nextCursor } = toCursorPage(rows, limit, (row) => ({ createdAt: row.position, id: row.entry.id }));
+    return {
+      currency: this.currency,
+      items: items.map(({ entry, actorName }) => ({ ...ledgerDto(entry), actorName })),
+      nextCursor,
+    };
   }
 
   async adjust(principal: Principal, input: AdjustWalletInput) {

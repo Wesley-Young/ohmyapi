@@ -4,10 +4,16 @@ import { HTTPException } from 'hono/http-exception';
 import { AppError } from '../core/errors.ts';
 import { type EventLogger, errorDetails, formatEvent } from '../core/logging.ts';
 import type { AdminTokens } from '../plugins/auth/tokens.ts';
+import type { BillingRecords } from '../plugins/billing/records.ts';
 import { channelApi } from '../plugins/catalog/api.ts';
 import type { ChannelDirectory } from '../plugins/catalog/directory.ts';
+import { gatewayApi } from '../plugins/gateway/api.ts';
+import type { RequestHistory } from '../plugins/gateway/history.ts';
+import { groupApi } from '../plugins/groups/api.ts';
+import type { GroupService } from '../plugins/groups/service.ts';
 import { keyApi } from '../plugins/keys/api.ts';
 import type { KeyService } from '../plugins/keys/service.ts';
+import type { PricingService } from '../plugins/pricing/service.ts';
 import { subscriptionApi } from '../plugins/subscription/api.ts';
 import type { SubscriptionService } from '../plugins/subscription/service.ts';
 import { userApi } from '../plugins/users/api.ts';
@@ -20,8 +26,12 @@ export const apiBasePath = '/api/v1';
 
 export interface ApiServices {
   keys: KeyService;
+  pricing: PricingService;
+  requestHistory: RequestHistory;
+  billingRecords: BillingRecords;
   adminTokens: AdminTokens;
   users: UserService;
+  groups: GroupService;
   wallet: WalletService;
   channels: ChannelDirectory;
   subscription: SubscriptionService;
@@ -49,9 +59,11 @@ export function createPublicApi(services: ApiServices, { logger, requestId }: Ap
   );
 
   const auth = createApiAuth({ keys: services.keys, tokens: services.adminTokens });
-  api.route('/', keyApi(services.keys, auth));
+  api.route('/', keyApi(services.keys, services.pricing, auth));
+  api.route('/', gatewayApi(services.requestHistory, services.billingRecords, auth));
   api.route('/', walletApi(services.wallet, auth));
   api.route('/', userApi(services.users, auth));
+  api.route('/', groupApi(services.groups, auth));
   api.route('/', channelApi(services.channels, auth));
   api.route('/', subscriptionApi(services.subscription, auth));
 

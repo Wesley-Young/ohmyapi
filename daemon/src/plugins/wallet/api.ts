@@ -1,5 +1,6 @@
 import { createRoute, z } from '@hono/zod-openapi';
 
+import { cursorLimitInput } from '../../core/pagination.ts';
 import {
   type ApiAuth,
   createApi,
@@ -9,8 +10,11 @@ import {
   moneySchema,
   userIdParams,
 } from '../../openapi/common.ts';
+import { ledgerKind } from '../database/schema/index.ts';
 import { adjustmentAmount, adjustmentReason } from './schemas.ts';
 import type { WalletService } from './service.ts';
+
+const countString = z.string().meta({ description: '非负整数，十进制字符串', example: '128' });
 
 const walletSchema = z
   .object({
@@ -21,6 +25,73 @@ const walletSchema = z
     allowOverdraft: z.boolean().meta({ description: '是否允许透支；为 true 时可用余额为零或负数仍可发起计费请求' }),
   })
   .meta({ id: 'Wallet' });
+
+const usageStatsSchema = z
+  .object({
+    requestCount: countString.meta({ description: '请求数' }),
+    tokens: countString.meta({ description: '总 token 数' }),
+    chargedAmount: moneySchema.meta({ description: '已结算消费金额' }),
+  })
+  .meta({ id: 'UsageStats' });
+
+const meUsageSchema = z
+  .object({
+    currency: z.string().meta({ description: '显示用的货币单位', example: 'USD' }),
+    range: z.enum(['24h', '30d']).meta({ description: '按模型统计的时间窗口' }),
+    summary: z.object({
+      last24Hours: usageStatsSchema.meta({ description: '近 24 小时滚动窗口统计' }),
+      last7DaysChargedAmount: moneySchema.meta({ description: '近 7 天已结算消费金额' }),
+      last30DaysChargedAmount: moneySchema.meta({ description: '近 30 天已结算消费金额' }),
+    }),
+    trend: z
+      .array(
+        usageStatsSchema.extend({
+          date: z.string().meta({ description: 'Asia/Shanghai 自然日，YYYY-MM-DD', example: '2026-10-15' }),
+        }),
+      )
+      .meta({ description: '近 7 个自然日的每日用量趋势' }),
+    models: z
+      .array(
+        usageStatsSchema.extend({
+          modelId: z.uuid().nullable().meta({ description: '模型标识；未识别模型的请求为 null' }),
+          name: z.string().nullable().meta({ description: '模型名称；未识别模型时为 null' }),
+        }),
+      )
+      .meta({ description: '所选时间窗口内按模型汇总的用量，按消费金额降序' }),
+  })
+  .meta({ id: 'MeUsage' });
+
+const ledgerBaseFields = {
+  id: z.uuid(),
+  kind: z.enum(ledgerKind.enumValues),
+  balanceDelta: moneySchema.meta({ description: '余额变动，扣减为负数' }),
+  reservedDelta: moneySchema.meta({ description: '冻结金额变动，释放为负数' }),
+  balanceAfter: moneySchema.meta({ description: '变动后的余额' }),
+  reservedAfter: moneySchema.meta({ description: '变动后的冻结金额' }),
+  reason: z.string(),
+  requestId: z.uuid().nullable().meta({ description: '关联的网关请求标识' }),
+  createdAt: z.iso.datetime(),
+};
+
+const meLedgerEntrySchema = z.object(ledgerBaseFields).meta({ id: 'MeWalletLedgerEntry' });
+
+const adminLedgerEntrySchema = z
+  .object({
+    ...ledgerBaseFields,
+    actor: z
+      .object({
+        id: z.uuid(),
+        username: z.string().nullable(),
+      })
+      .nullable()
+      .meta({ description: '操作管理员；系统自动记账时为 null' }),
+  })
+  .meta({ id: 'AdminWalletLedgerEntry' });
+
+const ledgerQuery = z.object({
+  cursor: z.string().max(512).optional().meta({ description: '上一页响应中的 `nextCursor`' }),
+  limit: cursorLimitInput.meta({ description: '每页条数，1–100', example: 20 }),
+});
 
 const adjustmentSchema = z
   .object({
@@ -42,6 +113,7 @@ const adjustmentHeaders = z.object({
     }),
 });
 
+const keyUnauthorized = errorResponse('缺少 API Key，或 Key 无效、已过期');
 const unauthorized = errorResponse('缺少管理令牌，或令牌无效、已过期');
 const forbidden = errorResponse('令牌缺少所需权限');
 
@@ -59,10 +131,120 @@ export function walletApi(wallet: WalletService, auth: ApiAuth) {
         middleware: [auth.apiKey.middleware] as const,
         responses: {
           200: jsonResponse(walletSchema, '余额'),
-          401: errorResponse('缺少 API Key，或 Key 无效、已过期'),
+          401: keyUnauthorized,
         },
       }),
       async (c) => c.json(await wallet.get(c.get('identity').user.id), 200),
+    )
+    .openapi(
+      createRoute({
+        method: 'get',
+        path: '/me/usage',
+        tags: ['Me'],
+        summary: '当前用户的用量统计',
+        description: '返回当前用户的滚动消费汇总、近 7 日每日趋势以及按模型分布的用量。',
+        security: auth.apiKey.security,
+        middleware: [auth.apiKey.middleware] as const,
+        request: {
+          query: z.object({
+            range: z
+              .enum(['24h', '30d'], { error: '时间范围需为 24h 或 30d' })
+              .default('30d')
+              .meta({ description: '按模型统计的时间窗口，24h 或 30d，默认 30d' }),
+          }),
+        },
+        responses: {
+          200: jsonResponse(meUsageSchema, '用量统计'),
+          400: errorResponse('参数无效'),
+          401: keyUnauthorized,
+        },
+      }),
+      async (c) => {
+        const userId = c.get('identity').user.id;
+        const { range } = c.req.valid('query');
+        const [balance, summary, trend, models] = await Promise.all([
+          wallet.get(userId),
+          wallet.stats(userId),
+          wallet.trend(userId),
+          wallet.models(userId, range),
+        ]);
+        return c.json(
+          {
+            currency: balance.currency,
+            range,
+            summary: {
+              last24Hours: {
+                requestCount: summary.requestCount,
+                tokens: summary.tokens,
+                chargedAmount: summary.chargedAmount,
+              },
+              last7DaysChargedAmount: summary.last7DaysChargedAmount,
+              last30DaysChargedAmount: summary.last30DaysChargedAmount,
+            },
+            trend: trend.map(({ date, requestCount, tokens, chargedAmount }) => ({
+              date,
+              requestCount,
+              tokens,
+              chargedAmount,
+            })),
+            models: models.map(({ modelId, name, requestCount, tokens, chargedAmount }) => ({
+              modelId,
+              name,
+              requestCount,
+              tokens,
+              chargedAmount,
+            })),
+          },
+          200,
+        );
+      },
+    )
+    .openapi(
+      createRoute({
+        method: 'get',
+        path: '/me/wallet/ledger',
+        tags: ['Me'],
+        summary: '当前用户的资金流水',
+        description: '按创建时间倒序返回当前用户的钱包资金流水，使用游标分页。',
+        security: auth.apiKey.security,
+        middleware: [auth.apiKey.middleware] as const,
+        request: { query: ledgerQuery },
+        responses: {
+          200: jsonResponse(
+            z
+              .object({
+                currency: z.string().meta({ description: '显示用的货币单位', example: 'USD' }),
+                items: z.array(meLedgerEntrySchema),
+                nextCursor: z.string().nullable().meta({ description: '下一页的游标；没有更多时为 null' }),
+              })
+              .meta({ id: 'MeWalletLedgerPage' }),
+            '资金流水列表',
+          ),
+          400: errorResponse('参数或游标无效'),
+          401: keyUnauthorized,
+        },
+      }),
+      async (c) => {
+        const page = await wallet.ledgerPage(c.get('identity').user.id, c.req.valid('query'));
+        return c.json(
+          {
+            currency: page.currency,
+            items: page.items.map((item) => ({
+              id: item.id,
+              kind: item.kind,
+              balanceDelta: item.amount,
+              reservedDelta: item.reservedAmount,
+              balanceAfter: item.balanceAfter,
+              reservedAfter: item.reservedAfter,
+              reason: item.reason,
+              requestId: item.requestId,
+              createdAt: item.createdAt,
+            })),
+            nextCursor: page.nextCursor,
+          },
+          200,
+        );
+      },
     )
     .openapi(
       createRoute({
@@ -82,6 +264,56 @@ export function walletApi(wallet: WalletService, auth: ApiAuth) {
         },
       }),
       async (c) => c.json(await wallet.get(c.req.valid('param').userId), 200),
+    )
+    .openapi(
+      createRoute({
+        method: 'get',
+        path: '/admin/users/{userId}/wallet/ledger',
+        tags: ['Wallet'],
+        summary: '用户资金流水',
+        description: '按创建时间倒序返回指定用户的资金流水，使用游标分页。需要权限 `wallet:read`。',
+        security: read.security,
+        middleware: [read.middleware] as const,
+        request: { params: userIdParams, query: ledgerQuery },
+        responses: {
+          200: jsonResponse(
+            z
+              .object({
+                currency: z.string().meta({ description: '显示用的货币单位', example: 'USD' }),
+                items: z.array(adminLedgerEntrySchema),
+                nextCursor: z.string().nullable().meta({ description: '下一页的游标；没有更多时为 null' }),
+              })
+              .meta({ id: 'AdminWalletLedgerPage' }),
+            '资金流水列表',
+          ),
+          400: errorResponse('参数或游标无效'),
+          401: unauthorized,
+          403: forbidden,
+          404: errorResponse('用户不存在'),
+        },
+      }),
+      async (c) => {
+        const page = await wallet.ledgerPage(c.req.valid('param').userId, c.req.valid('query'));
+        return c.json(
+          {
+            currency: page.currency,
+            items: page.items.map((item) => ({
+              id: item.id,
+              kind: item.kind,
+              balanceDelta: item.amount,
+              reservedDelta: item.reservedAmount,
+              balanceAfter: item.balanceAfter,
+              reservedAfter: item.reservedAfter,
+              reason: item.reason,
+              requestId: item.requestId,
+              actor: item.actorId ? { id: item.actorId, username: item.actorName } : null,
+              createdAt: item.createdAt,
+            })),
+            nextCursor: page.nextCursor,
+          },
+          200,
+        );
+      },
     )
     .openapi(
       createRoute({

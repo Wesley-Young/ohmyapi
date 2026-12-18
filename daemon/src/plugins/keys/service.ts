@@ -101,6 +101,27 @@ export class KeyService {
     return channelOfferings(db, user);
   }
 
+  /** 当前 API Key 绑定渠道下可调用的模型和端点组合；已考虑 Key 自身的模型白名单限制。 */
+  async keyOfferings({ key, user, channelId }: KeyIdentity) {
+    if (!channelId) return { channel: null, offerings: [] as Awaited<ReturnType<KeyService['offerings']>> };
+    const channelRows = (await this.offerings(user)).filter((row) => row.channelId === channelId);
+    if (!channelRows.length) return { channel: null, offerings: [] };
+    const [first] = channelRows;
+    const channel = {
+      id: first.channelId,
+      name: first.channelName,
+      pricingMode: first.pricingMode,
+      multiplier: formatMoney(first.channelMultiplierMicros),
+    };
+    if (!key.restrictModels) return { channel, offerings: channelRows };
+    const grants = await this.db
+      .select({ modelId: apiKeyModelGrants.modelId })
+      .from(apiKeyModelGrants)
+      .where(eq(apiKeyModelGrants.apiKeyId, key.id));
+    const allowed = new Set(grants.map((grant) => grant.modelId));
+    return { channel, offerings: channelRows.filter((row) => allowed.has(row.modelId)) };
+  }
+
   async availableChannels(principal: Principal) {
     const rows = await this.offerings(principal.user);
     return [...new Set(rows.map((r) => r.channelId))]

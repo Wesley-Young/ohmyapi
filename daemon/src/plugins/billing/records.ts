@@ -22,22 +22,32 @@ export class BillingRecords {
   }
 
   async detail(principal: Principal, id: string) {
+    return this.loadDetail(
+      id,
+      principal.user.role === 'admin' ? undefined : principal.user.id,
+      principal.user.role === 'admin',
+    );
+  }
+
+  /** 用户视角查询自己的单条请求详情，不包含管理员路由尝试等内部字段。 */
+  async detailForUser(userId: string, id: string) {
+    return this.loadDetail(id, userId, false);
+  }
+
+  private async loadDetail(id: string, ownerId: string | undefined, isAdmin: boolean) {
     const [r] = await this.db
       .select()
       .from(requests)
-      .where(
-        and(eq(requests.id, id), principal.user.role === 'admin' ? undefined : eq(requests.userId, principal.user.id)),
-      );
+      .where(and(eq(requests.id, id), ownerId ? eq(requests.userId, ownerId) : undefined));
     if (!r) throw new AppError('not_found', '请求不存在');
     const [usage] = await this.db.select().from(requestUsage).where(eq(requestUsage.requestId, id));
-    const attempts =
-      principal.user.role === 'admin'
-        ? await this.db
-            .select()
-            .from(requestAttempts)
-            .where(eq(requestAttempts.requestId, id))
-            .orderBy(requestAttempts.sequence)
-        : [];
+    const attempts = isAdmin
+      ? await this.db
+          .select()
+          .from(requestAttempts)
+          .where(eq(requestAttempts.requestId, id))
+          .orderBy(requestAttempts.sequence)
+      : [];
     const ledger = await this.db
       .select({ entry: walletLedger, actor: users.username })
       .from(walletLedger)
@@ -59,7 +69,7 @@ export class BillingRecords {
       model: r.requestedModel,
       endpoint: r.endpoint,
       transport: r.transport,
-      subscriptionAccountId: principal.user.role === 'admin' ? r.subscriptionAccountId : null,
+      subscriptionAccountId: isAdmin ? r.subscriptionAccountId : null,
       channelId: r.channelId,
       attempts: attempts.map((attempt) => ({
         ...attempt,
@@ -82,14 +92,13 @@ export class BillingRecords {
       httpStatus: r.httpStatus,
       upstreamRequestId: r.upstreamRequestId,
       upstreamServiceTier: r.upstreamServiceTier,
-      pricing: principal.user.role === 'admin' ? r.pricingSnapshot : publicPricingSnapshot(r.pricingSnapshot),
-      reservation:
-        principal.user.role === 'admin' ? r.reservationSnapshot : publicPricingSnapshot(r.reservationSnapshot),
+      pricing: isAdmin ? r.pricingSnapshot : publicPricingSnapshot(r.pricingSnapshot),
+      reservation: isAdmin ? r.reservationSnapshot : publicPricingSnapshot(r.reservationSnapshot),
       usage: usage ? displayUsage(r, usage) : null,
-      preview: preview
-        ? { ...preview, routing: principal.user.role === 'admin' ? preview.routing : undefined }
-        : undefined,
+      preview: preview ? { ...preview, routing: isAdmin ? preview.routing : undefined } : undefined,
       previewError,
+      receivedAt: r.receivedAt.toISOString(),
+      durationMs: r.finishedAt ? r.finishedAt.getTime() - r.receivedAt.getTime() : null,
       ledger: ledger.map(({ entry: e, actor }) => ({
         id: e.id,
         kind: e.kind,
@@ -97,7 +106,7 @@ export class BillingRecords {
         reason: e.reason,
         actor: actor ?? '系统',
         createdAt: e.createdAt.toISOString(),
-        metadata: principal.user.role === 'admin' ? e.metadata : publicPricingSnapshot(e.metadata),
+        metadata: isAdmin ? e.metadata : publicPricingSnapshot(e.metadata),
       })),
     };
   }

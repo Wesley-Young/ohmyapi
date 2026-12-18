@@ -199,11 +199,27 @@ export class GroupService {
       .orderBy(asc(userGroups.name), asc(userGroups.id));
   }
 
+  /** 查询未删除用户所属的用户组；用户不存在或已删除时抛 not_found。 */
+  async activeUserGroups(userId: string) {
+    const [user] = await this.db
+      .select({ id: users.id })
+      .from(users)
+      .where(and(eq(users.id, userId), isNull(users.deletedAt)));
+    if (!user) throw new AppError('not_found', '用户不存在');
+    return this.userGroups(userId);
+  }
+
   /** 设置用户所属的组；sync 时同步新加入的每个组中原有成员共有的渠道授权和屏蔽。 */
   async setUserGroups(principal: Principal, userId: string, groupIds: string[], sync: boolean) {
     return this.auth.authorized(principal, { admin: true }, async (tx, actor) => {
       const ids = await this.lockGroups(tx, groupIds);
-      await this.lockUsers(tx, [userId]);
+      const [target] = await tx
+        .select({ id: users.id, role: users.role })
+        .from(users)
+        .where(and(eq(users.id, userId), isNull(users.deletedAt)))
+        .for('update');
+      if (!target) throw new AppError('not_found', '用户不存在');
+      if (target.role !== 'user') throw new AppError('forbidden', '仅未删除的普通用户可以加入用户组');
       const current = (
         await tx
           .select({ groupId: userGroupMembers.groupId })

@@ -65,6 +65,11 @@ export const channelIdParams = z.object({
   channelId: z.uuid('渠道标识无效').meta({ param: { name: 'channelId', in: 'path' } }),
 });
 
+/** 路径中的请求标识。 */
+export const requestIdParams = z.object({
+  requestId: z.uuid('请求标识无效').meta({ param: { name: 'requestId', in: 'path' } }),
+});
+
 /** 管理接口共用的认证错误响应。 */
 export const adminErrors = {
   401: errorResponse('缺少管理令牌，或令牌无效、已过期'),

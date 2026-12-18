@@ -144,8 +144,12 @@ export const HttpPlugin = definePlugin({
       createPublicApi(
         {
           keys: ctx.keys,
+          pricing: ctx.pricing,
+          requestHistory: ctx.requestHistory,
+          billingRecords: ctx.billingRecords,
           adminTokens: ctx.adminTokens,
           users: ctx.users,
+          groups: ctx.groups,
           wallet: ctx.wallet,
           channels: ctx.channelDirectory,
           subscription: ctx.subscription,

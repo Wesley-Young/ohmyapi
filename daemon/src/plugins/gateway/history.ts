@@ -3,7 +3,7 @@ import { familyEndpoints } from '@ohmyapi/protocols';
 import { and, asc, desc, eq, gte, inArray, lt, notInArray } from 'drizzle-orm';
 
 import { formatMoney } from '../../core/money.ts';
-import { toPage } from '../../core/pagination.ts';
+import { createdCursor, decodeCursor, toCursorPage, toPage } from '../../core/pagination.ts';
 import { displayUsage } from '../billing/requests.ts';
 import type { Database } from '../database/client.ts';
 import {
@@ -12,6 +12,8 @@ import {
   activeUser,
   availableSubscription,
   containsText,
+  createdBefore,
+  createdPosition,
   paginate,
 } from '../database/query.ts';
 import { apiKeys, channels, requestAttempts, requests, requestUsage, users } from '../database/schema/index.ts';
@@ -33,6 +35,73 @@ export class RequestHistory {
   /** 用户自己的请求，包含所用 API Key 的名称。 */
   listOwn(userId: string, filters: OwnRequestFilters) {
     return this.list(userId, filters);
+  }
+
+  /** 用户自己的请求游标分页，按接收时间倒序。 */
+  async pageOwn(
+    userId: string,
+    filters: { cursor?: string; limit: number; apiKeyId?: string; model?: string; from?: string; until?: string },
+  ) {
+    const after = filters.cursor ? decodeCursor(filters.cursor, createdCursor) : undefined;
+    const rows = await this.db
+      .select({
+        request: requests,
+        usage: requestUsage,
+        channelName: channels.name,
+        apiKeyName: apiKeys.name,
+        position: createdPosition(requests.receivedAt),
+      })
+      .from(requests)
+      .leftJoin(channels, eq(requests.channelId, channels.id))
+      .leftJoin(apiKeys, eq(requests.apiKeyId, apiKeys.id))
+      .leftJoin(requestUsage, eq(requests.id, requestUsage.requestId))
+      .where(
+        and(
+          eq(requests.userId, userId),
+          filters.apiKeyId ? eq(requests.apiKeyId, filters.apiKeyId) : undefined,
+          filters.from ? gte(requests.receivedAt, new Date(filters.from)) : undefined,
+          filters.until ? lt(requests.receivedAt, new Date(filters.until)) : undefined,
+          containsText(requests.requestedModel, filters.model ?? ''),
+          createdBefore(requests.receivedAt, requests.id, after),
+        ),
+      )
+      .orderBy(desc(requests.receivedAt), desc(requests.id))
+      .limit(filters.limit + 1);
+    const { items, nextCursor } = toCursorPage(rows, filters.limit, (row) => ({
+      createdAt: row.position,
+      id: row.request.id,
+    }));
+    return {
+      currency: this.pricing.currency,
+      items: items.map(({ request: r, usage: u, channelName, apiKeyName }) => ({
+        id: r.id,
+        apiKeyId: r.apiKeyId,
+        apiKeyName,
+        model: r.requestedModel,
+        endpoint: r.endpoint,
+        transport: r.transport,
+        channelId: r.channelId,
+        channelName,
+        status: r.status,
+        billingEnabled: r.billingEnabled,
+        usageFinal: r.usageFinal,
+        reservedAmount: formatMoney(r.reservedMicros),
+        heldAmount: formatMoney(r.heldMicros),
+        chargedAmount: r.chargedMicros === null ? null : formatMoney(r.chargedMicros),
+        quotedAmount: r.quotedMicros === null ? null : formatMoney(r.quotedMicros),
+        streaming: r.streaming,
+        httpStatus: r.httpStatus,
+        reasoningEffort: r.reasoningEffort,
+        ttftMs: r.ttftMs,
+        outputTps: r.outputTps,
+        durationMs: r.finishedAt ? r.finishedAt.getTime() - r.receivedAt.getTime() : null,
+        errorCode: r.errorCode,
+        upstreamRequestId: r.upstreamRequestId,
+        usage: u ? displayUsage(r, u) : null,
+        receivedAt: r.receivedAt.toISOString(),
+      })),
+      nextCursor,
+    };
   }
 
   /** 平台的全部请求；Key 名称由各用户自行设置，平台视图只展示所属用户。 */

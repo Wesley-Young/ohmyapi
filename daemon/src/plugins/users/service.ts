@@ -127,8 +127,17 @@ export class UserService {
     });
   }
 
-  /** 在同一事务内更新未删除用户的用户名和状态；修改状态仅适用于普通用户。 */
-  async update(principal: Principal, userId: string, patch: { username?: string; status?: 'active' | 'disabled' }) {
+  /** 在同一事务内更新未删除用户的用户名、并发上限、透支开关和状态；修改状态仅适用于普通用户。 */
+  async update(
+    principal: Principal,
+    userId: string,
+    patch: {
+      username?: string;
+      status?: 'active' | 'disabled';
+      maxConcurrent?: number | null;
+      allowOverdraft?: boolean;
+    },
+  ) {
     return this.auth.authorized(principal, { admin: true }, async (tx, actor) => {
       const [target] = await tx
         .select()
@@ -140,6 +149,38 @@ export class UserService {
         throw new AppError('forbidden', '此操作仅适用于普通用户');
       let current = target;
       if (patch.username !== undefined) current = await this.applyRename(tx, actor.id, current, patch.username);
+      if (patch.maxConcurrent !== undefined && patch.maxConcurrent !== current.maxConcurrent) {
+        const previous = current.maxConcurrent;
+        const [updated] = await tx
+          .update(users)
+          .set({ maxConcurrent: patch.maxConcurrent })
+          .where(eq(users.id, userId))
+          .returning();
+        await recordAudit(tx, {
+          actorId: actor.id,
+          action: 'user.set_concurrency',
+          targetType: 'user',
+          targetId: userId,
+          metadata: { username: updated.username, previous, maxConcurrent: patch.maxConcurrent },
+        });
+        current = updated;
+      }
+      if (patch.allowOverdraft !== undefined && patch.allowOverdraft !== current.allowOverdraft) {
+        const previous = current.allowOverdraft;
+        const [updated] = await tx
+          .update(users)
+          .set({ allowOverdraft: patch.allowOverdraft })
+          .where(eq(users.id, userId))
+          .returning();
+        await recordAudit(tx, {
+          actorId: actor.id,
+          action: 'user.set_overdraft',
+          targetType: 'user',
+          targetId: userId,
+          metadata: { username: updated.username, previous, allowOverdraft: patch.allowOverdraft },
+        });
+        current = updated;
+      }
       if (patch.status !== undefined && patch.status !== current.status) {
         const [updated] = await tx.update(users).set({ status: patch.status }).where(eq(users.id, userId)).returning();
         if (patch.status === 'disabled')
@@ -163,6 +204,13 @@ export class UserService {
         createdAt: current.createdAt.toISOString(),
       };
     });
+  }
+
+  /** 重置普通用户密码；未指定时随机生成并在结果中返回。 */
+  async resetPassword(principal: Principal, userId: string, password?: string) {
+    const next = password ?? generatePassword();
+    await this.manage(principal, userId, 'reset_password', next);
+    return { generatedPassword: password === undefined ? next : null };
   }
 
   private async applyRename(tx: Transaction, actorId: string, target: typeof users.$inferSelect, username: string) {
