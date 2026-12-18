@@ -25,6 +25,7 @@ import {
   CornerDownRight,
   Ellipsis,
   Lock,
+  Minimize2,
   Pencil,
   ShieldCheck,
   Trash2,
@@ -51,6 +52,7 @@ import {
   memberTiers,
   organizeChannels,
   type ResolvedMember,
+  responsesRequestCompressionLabels,
   responsesWebsocketModeLabels,
   sumDecimalStrings,
 } from '../lib/channels';
@@ -158,6 +160,7 @@ function ChannelAttributes({
 }) {
   const mappingSource = upstream ?? c;
   const wsMode = mappingSource.responsesWebsocketMode;
+  const compression = mappingSource.responsesRequestCompression;
   const mappedModels = mappingSource.availableModels.filter((model) => model.upstreamModel !== null);
   const selfMod = moderationSummary(c.moderation);
   const upstreamMod = upstream ? moderationSummary(upstream.moderation) : null;
@@ -174,6 +177,11 @@ function ChannelAttributes({
       {wsMode !== 'off' && (
         <Attribute label={`Responses WebSocket：${responsesWebsocketModeLabels[wsMode]}`}>
           <Cable size={13} aria-hidden="true" style={{ width: 13, height: 13, flexShrink: 0 }} />
+        </Attribute>
+      )}
+      {compression !== 'off' && (
+        <Attribute label={`Responses 请求压缩：${responsesRequestCompressionLabels[compression]}`}>
+          <Minimize2 size={13} aria-hidden="true" style={{ width: 13, height: 13, flexShrink: 0 }} />
         </Attribute>
       )}
       {!c.isPublic && (

@@ -274,6 +274,13 @@
       "when": 1797583707371,
       "tag": "0038_responses_websocket",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1797586825814,
+      "tag": "0039_responses_request_compression",
+      "breakpoints": true
     }
   ]
 }

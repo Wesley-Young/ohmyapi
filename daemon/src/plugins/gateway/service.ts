@@ -8,7 +8,14 @@ import {
   protocolFor,
   type RequestTarget,
 } from '@ohmyapi/protocols';
-import { errorResponse, RequestLifecycle, readProtocolBody, requestNotSent, responseHeaders } from '@ohmyapi/relay';
+import {
+  compressRequestBody,
+  errorResponse,
+  RequestLifecycle,
+  readProtocolBody,
+  requestNotSent,
+  responseHeaders,
+} from '@ohmyapi/relay';
 import { and, eq, sql } from 'drizzle-orm';
 import { WebSocketServer } from 'ws';
 
@@ -628,7 +635,7 @@ export class GatewayService implements Disposable {
           continue;
         }
 
-        const { url, body, headers } = prepared;
+        let { url, body, headers } = prepared;
         const request = this.outbound.forProxy(
           executionChannel.proxyUrlEncrypted ? this.vault.decrypt(executionChannel.proxyUrlEncrypted) : null,
         );
@@ -636,6 +643,20 @@ export class GatewayService implements Disposable {
         lifecycle.syncClientAbort();
         if (abort.signal.aborted)
           throw new GatewayError(400, 'request_cancelled', 'Request was cancelled before forwarding');
+        if (endpoint === '/v1/responses' && executionChannel.responsesRequestCompression === 'zstd') {
+          const encoded = await compressRequestBody(
+            body,
+            headers,
+            executionChannel.type === 'subscription'
+              ? { level: 3, minBytes: 1, maxExpansionRatio: 90 }
+              : { level: 3, minBytes: 4096, maxRatio: 0.9, maxExpansionRatio: 90 },
+          );
+          body = encoded.body;
+          headers = encoded.headers;
+          lifecycle.syncClientAbort();
+          if (abort.signal.aborted)
+            throw new GatewayError(400, 'request_cancelled', 'Request was cancelled before forwarding');
+        }
         // 客户端断开后继续读取上游以取得最终用量。
         lifecycle.retainUpstreamOnDisconnect(this.config.disconnectDrainTimeoutMs);
         // 首次发往上游时按入口和执行渠道的配置决定是否抽样送审；切换渠道后沿用首次的决定。

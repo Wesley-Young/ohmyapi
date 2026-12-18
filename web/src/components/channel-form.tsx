@@ -5,7 +5,13 @@ import { KeyRound } from 'lucide-react';
 import { useState } from 'react';
 
 import { refreshCatalog } from '../lib/cache';
-import { channelTypeLabels, type ResponsesWebsocketMode, responsesWebsocketModeLabels } from '../lib/channels';
+import {
+  channelTypeLabels,
+  type ResponsesRequestCompression,
+  type ResponsesWebsocketMode,
+  responsesRequestCompressionLabels,
+  responsesWebsocketModeLabels,
+} from '../lib/channels';
 import { type Endpoint, endpointProtocolNames, endpoints } from '../lib/endpoints';
 import { formError } from '../lib/format';
 import { percentToPpm, ppmToPercent } from '../lib/moderation';
@@ -86,6 +92,9 @@ export function ChannelForm({
   const [responsesWebsocketMode, setResponsesWebsocketMode] = useState<ResponsesWebsocketMode>(
     initial?.responsesWebsocketMode ?? 'off',
   );
+  const [responsesRequestCompression, setResponsesRequestCompression] = useState<ResponsesRequestCompression>(
+    initial?.responsesRequestCompression ?? 'off',
+  );
   const passthrough = type === 'aggregate' && pricingMode === 'passthrough';
   const [members, setMembers] = useState<CatalogData['channels'][number]['members']>(initial?.members ?? []);
   const [maximum, setMaximum] = useState(String(initial?.subscription?.maxConcurrent ?? 5));
@@ -163,6 +172,7 @@ export function ChannelForm({
   const selectedEndpoints = type === 'aggregate' ? aggregateEndpoints : scopes;
   const supportsResponsesWs =
     (type === 'api' || (type === 'subscription' && provider === 'openai')) && scopes.includes('/v1/responses');
+  const supportsResponsesCompression = supportsResponsesWs;
   const auditSummary =
     [Number(samplePercent) > 0 && `抽样 ${samplePercent}%`, Number(dailyFloor) > 0 && `每天保底 ${dailyFloor} 个会话`]
       .filter(Boolean)
@@ -188,6 +198,7 @@ export function ChannelForm({
           type,
           pricingMode: type === 'aggregate' ? pricingMode : 'unified',
           responsesWebsocketMode: supportsResponsesWs ? responsesWebsocketMode : 'off',
+          responsesRequestCompression: supportsResponsesCompression ? responsesRequestCompression : 'off',
           baseUrl: type === 'api' ? baseUrl : undefined,
           proxyUrl: type === 'aggregate' ? undefined : proxyInput,
           credential: type === 'api' ? credential || undefined : undefined,
@@ -252,6 +263,11 @@ export function ChannelForm({
                         )
                       )
                         setResponsesWebsocketMode('off');
+                      setResponsesRequestCompression(
+                        next === 'subscription' && provider === 'openai' && nextScopes.includes('/v1/responses')
+                          ? 'zstd'
+                          : 'off',
+                      );
                       setDailyFloor(next === 'subscription' ? '1' : '0');
                       resetModels();
                     }}
@@ -302,8 +318,12 @@ export function ChannelForm({
                         setCredentials('');
                         setCallback('');
                         resetModels();
-                        setScopes(data.subscriptionEndpoints[next]);
+                        const nextScopes = data.subscriptionEndpoints[next];
+                        setScopes(nextScopes);
                         if (next !== 'openai') setResponsesWebsocketMode('off');
+                        setResponsesRequestCompression(
+                          next === 'openai' && nextScopes.includes('/v1/responses') ? 'zstd' : 'off',
+                        );
                       }}
                     />
                   </Field.Root>
@@ -403,7 +423,10 @@ export function ChannelForm({
                   value={scopes}
                   onChange={(next) => {
                     setScopes(next);
-                    if (!next.includes('/v1/responses')) setResponsesWebsocketMode('off');
+                    if (!next.includes('/v1/responses')) {
+                      setResponsesWebsocketMode('off');
+                      setResponsesRequestCompression('off');
+                    }
                   }}
                   options={type === 'subscription' ? data.subscriptionEndpoints[provider] : endpoints}
                 />
@@ -422,9 +445,21 @@ export function ChannelForm({
                   disabled={busy}
                   onChange={setResponsesWebsocketMode}
                 />
-                <Field.HelperText>
-                  开启直通透传后，客户端可通过 GET /v1/responses 建立 WebSocket 长连接并直连上游。
-                </Field.HelperText>
+              </Field.Root>
+            )}
+            {supportsResponsesCompression && (
+              <Field.Root>
+                <Field.Label>Responses 请求压缩</Field.Label>
+                <ViewSwitch
+                  label="Responses 请求压缩"
+                  items={(['off', 'zstd'] as const).map((value) => ({
+                    value,
+                    label: responsesRequestCompressionLabels[value],
+                  }))}
+                  value={responsesRequestCompression}
+                  disabled={busy}
+                  onChange={setResponsesRequestCompression}
+                />
               </Field.Root>
             )}
           </Stack>

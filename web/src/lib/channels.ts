@@ -17,6 +17,11 @@ export const responsesWebsocketModeLabels = {
   off: '关闭',
   passthrough: '直通透传',
 } satisfies Record<ResponsesWebsocketMode, string>;
+export type ResponsesRequestCompression = CatalogChannel['responsesRequestCompression'];
+export const responsesRequestCompressionLabels = {
+  off: '关闭',
+  zstd: 'zstd',
+} satisfies Record<ResponsesRequestCompression, string>;
 export type ChannelStatus = { color: string; label: string };
 export type ChannelNotice = { key: string; tone: 'red' | 'orange'; text: string };
 export type ResolvedMember = { channel: CatalogChannel; priority: number; weight: number };

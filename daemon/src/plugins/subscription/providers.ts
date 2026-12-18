@@ -18,3 +18,7 @@ export function providerSupports(provider: SubscriptionProvider, endpoint: Endpo
 export function providerSupportsResponsesWebSocket(provider: SubscriptionProvider) {
   return provider === 'openai';
 }
+
+export function providerSupportsResponsesCompression(provider: SubscriptionProvider) {
+  return provider === 'openai';
+}

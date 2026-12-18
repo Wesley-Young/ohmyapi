@@ -14,6 +14,7 @@ import {
   channelTypes,
   endpoints,
   pricingModes,
+  responsesRequestCompressions,
   responsesWebsocketModes,
   subscriptionProviders,
 } from '../database/schema/index.ts';
@@ -32,6 +33,9 @@ const commonFields = {
 const responsesWebsocketModeField = z.enum(responsesWebsocketModes).meta({
   description: 'Responses WebSocket 模式：`off` 关闭；`passthrough` 端到端直通透传',
 });
+const responsesRequestCompressionField = z.enum(responsesRequestCompressions).meta({
+  description: 'Responses 请求体压缩：`off` 关闭；`zstd` 使用 Zstandard 压缩发往上游的 `/v1/responses` HTTP 请求体',
+});
 
 const apiChannel = z
   .object({
@@ -39,6 +43,7 @@ const apiChannel = z
     type: z.literal('api'),
     ...commonFields,
     responsesWebsocketMode: responsesWebsocketModeField,
+    responsesRequestCompression: responsesRequestCompressionField,
     baseUrl: z.string().meta({ description: '上游地址' }),
     maxConcurrent: z.number().int().nullable().meta({
       description: '渠道同时执行的请求数上限，null 表示不限；达到上限时聚合渠道跳过该渠道，直接使用时返回 429',
@@ -53,6 +58,7 @@ const subscriptionChannel = z
     type: z.literal('subscription'),
     ...commonFields,
     responsesWebsocketMode: responsesWebsocketModeField,
+    responsesRequestCompression: responsesRequestCompressionField,
     subscription: z.object({
       provider: z.enum(subscriptionProviders),
       email: z.string().nullable().meta({ description: '订阅账号的邮箱' }),

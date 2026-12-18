@@ -1,6 +1,6 @@
 {
   "name": "@ohmyapi/relay",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Request lifecycle and response relaying for LLM API gateways",
   "type": "module",
   "files": [

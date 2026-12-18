@@ -24,7 +24,12 @@ import {
 } from '../database/schema/index.ts';
 import { channelProxy } from '../outbound/channel-proxy.ts';
 import type { OutboundHttp } from '../outbound/index.ts';
-import { providerEndpoints, providerSupports, providerSupportsResponsesWebSocket } from '../subscription/providers.ts';
+import {
+  providerEndpoints,
+  providerSupports,
+  providerSupportsResponsesCompression,
+  providerSupportsResponsesWebSocket,
+} from '../subscription/providers.ts';
 import type { SubscriptionService } from '../subscription/service.ts';
 import { auditCatalog } from './audit.ts';
 import type { ChannelConcurrency } from './concurrency.ts';
@@ -96,6 +101,7 @@ export class CatalogService {
             type: channels.type,
             pricingMode: channels.pricingMode,
             responsesWebsocketMode: channels.responsesWebsocketMode,
+            responsesRequestCompression: channels.responsesRequestCompression,
             subscription: {
               id: subscriptionAccounts.id,
               provider: subscriptionAccounts.provider,
@@ -362,6 +368,7 @@ export class CatalogService {
         isPublic: input.isPublic,
         pricingMode,
         responsesWebsocketMode: values.responsesWebsocketMode,
+        responsesRequestCompression: values.responsesRequestCompression,
         multiplier: formatMoney(values.multiplierMicros),
         availableModels: configuredModels,
         members: input.members,
@@ -447,6 +454,16 @@ export class CatalogService {
         throw new AppError('bad_request', '仅 OpenAI 订阅渠道支持 Responses WebSocket');
       if (!input.endpoints.includes('/v1/responses'))
         throw new AppError('bad_request', '开启 Responses WebSocket 前需选择 Responses 端点');
+    }
+    if (input.responsesRequestCompression && input.responsesRequestCompression !== 'off') {
+      if (input.type === 'aggregate') throw new AppError('bad_request', '聚合渠道的 Responses 请求压缩由子渠道配置');
+      if (
+        input.type === 'subscription' &&
+        !providerSupportsResponsesCompression(input.subscription?.provider ?? 'openai')
+      )
+        throw new AppError('bad_request', '仅 OpenAI 订阅渠道支持 Responses 请求压缩');
+      if (!input.endpoints.includes('/v1/responses'))
+        throw new AppError('bad_request', '开启 Responses 请求压缩前需选择 Responses 端点');
     }
     let aggregateModels: { id: string; name: string }[] = [];
     if (input.type === 'aggregate') {
@@ -577,11 +594,26 @@ export class CatalogService {
     const responsesWebsocketMode = canUseResponsesWs
       ? (input.responsesWebsocketMode ?? existing?.responsesWebsocketMode ?? 'off')
       : 'off';
+    const canUseResponsesCompression =
+      input.type !== 'aggregate' &&
+      input.endpoints.includes('/v1/responses') &&
+      (input.type === 'api' ||
+        (input.subscription !== undefined && providerSupportsResponsesCompression(input.subscription.provider)));
+    const defaultResponsesCompression: Channel['responsesRequestCompression'] =
+      input.type === 'subscription' &&
+      input.subscription !== undefined &&
+      providerSupportsResponsesCompression(input.subscription.provider)
+        ? 'zstd'
+        : 'off';
+    const responsesRequestCompression = canUseResponsesCompression
+      ? (input.responsesRequestCompression ?? existing?.responsesRequestCompression ?? defaultResponsesCompression)
+      : 'off';
     return {
       name: input.name,
       type: input.type,
       pricingMode,
       responsesWebsocketMode,
+      responsesRequestCompression,
       baseUrl: input.type === 'api' ? input.baseUrl?.replace(/\/+$/, '') : null,
       proxyUrlEncrypted,
       subscriptionAccountId,

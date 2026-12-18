@@ -51,10 +51,13 @@ export const pricingModes = ['unified', 'passthrough'] as const;
 export type PricingMode = (typeof pricingModes)[number];
 export const responsesWebsocketModes = ['off', 'passthrough'] as const;
 export type ResponsesWebsocketMode = (typeof responsesWebsocketModes)[number];
+export const responsesRequestCompressions = ['off', 'zstd'] as const;
+export type ResponsesRequestCompression = (typeof responsesRequestCompressions)[number];
 
 export const channelType = pgEnum('channel_type', channelTypes);
 export const channelPricingMode = pgEnum('channel_pricing_mode', pricingModes);
 export const responsesWebsocketMode = pgEnum('responses_websocket_mode', responsesWebsocketModes);
+export const responsesRequestCompression = pgEnum('responses_request_compression', responsesRequestCompressions);
 
 export const channels = pgTable(
   'channels',
@@ -64,6 +67,7 @@ export const channels = pgTable(
     type: channelType('type').default('api').notNull(),
     pricingMode: channelPricingMode('pricing_mode').default('unified').notNull(),
     responsesWebsocketMode: responsesWebsocketMode('responses_websocket_mode').default('off').notNull(),
+    responsesRequestCompression: responsesRequestCompression('responses_request_compression').default('off').notNull(),
     baseUrl: text('base_url'),
     proxyUrlEncrypted: text('proxy_url_encrypted'),
     // API 渠道的凭据使用认证加密保存；其他类型由各自的账号或成员配置提供连接信息。
@@ -110,6 +114,10 @@ export const channels = pgTable(
     check('channels_multiplier_range', sql`${table.multiplierMicros} between 0 and 1000000000`),
     check('channels_pricing_mode_type', sql`${table.type} = 'aggregate' or ${table.pricingMode} = 'unified'`),
     check('channels_responses_ws_type', sql`${table.type} <> 'aggregate' or ${table.responsesWebsocketMode} = 'off'`),
+    check(
+      'channels_responses_compression_type',
+      sql`${table.type} <> 'aggregate' or ${table.responsesRequestCompression} = 'off'`,
+    ),
   ],
 );
 

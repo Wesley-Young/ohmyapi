@@ -1,7 +1,95 @@
 import { type ApiProtocol, type Data, GatewayError } from '@ohmyapi/protocols';
 
 import { promisify } from 'node:util';
-import { brotliDecompress, gunzip, inflate, zstdDecompress } from 'node:zlib';
+import { brotliDecompress, constants, gunzip, inflate, zstdCompress, zstdDecompress } from 'node:zlib';
+
+const zstdEncode = promisify(zstdCompress);
+const maxZstdBodyBytes = 128 * 1024 * 1024;
+const signedContentHeaders = [
+  'content-md5',
+  'digest',
+  'content-digest',
+  'signature',
+  'signature-input',
+  'x-amz-content-sha256',
+] as const;
+
+let activeCompressions = 0;
+
+export type RequestCompression = 'zstd';
+
+export type CompressRequestBodyOptions = {
+  /** 最小压缩字节数，低于此值跳过压缩；默认 1。 */
+  minBytes?: number;
+  /** 压缩后体积占原文的最大比例上限（不含等号），例如 0.9 表示至少节省 10%。 */
+  maxRatio?: number;
+  /** 允许的最大解压/压缩膨胀比，避免触发上游解压炸弹限制（如 OpenAI 的 100 倍）；默认 90。 */
+  maxExpansionRatio?: number;
+  /** 同时执行的压缩任务上限，满额时跳过压缩直接发送原文；默认 4。 */
+  maxConcurrent?: number;
+  /** zstd 压缩等级；默认 3。 */
+  level?: number;
+};
+
+export type CompressedRequestBody = {
+  body: NonSharedBuffer;
+  headers: Headers;
+  compressed: boolean;
+};
+
+function isCompressibleJsonHeaders(headers: Headers) {
+  const mediaType = (headers.get('content-type') ?? '').split(';', 1)[0].trim().toLowerCase();
+  if (mediaType !== 'application/json' && !mediaType.endsWith('+json')) return false;
+  const encoding = (headers.get('content-encoding') ?? '').trim().toLowerCase();
+  if (encoding && encoding !== 'identity') return false;
+  for (const name of signedContentHeaders) if (headers.has(name)) return false;
+  if ((headers.get('authorization') ?? '').trim().toUpperCase().startsWith('AWS4-')) return false;
+  return true;
+}
+
+/**
+ * 使用 zstd 异步压缩发往上游的 JSON 请求体。
+ * 不满足类型、体积、压缩收益、膨胀比或并发保护条件时原样返回，避免影响正常转发。
+ */
+export async function compressRequestBody(
+  body: NonSharedBuffer,
+  headers: Headers,
+  options: CompressRequestBodyOptions = {},
+): Promise<CompressedRequestBody> {
+  const minBytes = options.minBytes ?? 1;
+  const maxExpansionRatio = options.maxExpansionRatio ?? 90;
+  const maxConcurrent = options.maxConcurrent ?? 4;
+  const level = options.level ?? 3;
+  if (
+    body.byteLength === 0 ||
+    body.byteLength < minBytes ||
+    body.byteLength > maxZstdBodyBytes ||
+    !isCompressibleJsonHeaders(headers) ||
+    activeCompressions >= maxConcurrent
+  )
+    return { body, headers, compressed: false };
+
+  activeCompressions++;
+  let compressed: NonSharedBuffer;
+  try {
+    compressed = await zstdEncode(body, { params: { [constants.ZSTD_c_compressionLevel]: level } });
+  } catch {
+    return { body, headers, compressed: false };
+  } finally {
+    activeCompressions--;
+  }
+  if (compressed.byteLength === 0 || compressed.byteLength > maxZstdBodyBytes)
+    return { body, headers, compressed: false };
+  if (options.maxRatio !== undefined && compressed.byteLength >= body.byteLength * options.maxRatio)
+    return { body, headers, compressed: false };
+  if (maxExpansionRatio > 0 && body.byteLength > compressed.byteLength * maxExpansionRatio)
+    return { body, headers, compressed: false };
+
+  const encodedHeaders = new Headers(headers);
+  encodedHeaders.delete('content-length');
+  encodedHeaders.set('content-encoding', 'zstd');
+  return { body: compressed, headers: encodedHeaders, compressed: true };
+}
 
 type Decoder = (bytes: NonSharedBuffer, options: { maxOutputLength: number }) => Promise<NonSharedBuffer>;
 
