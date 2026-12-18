@@ -34,6 +34,7 @@ export class UsageCollector implements ResponseObserver {
   upstreamId?: string;
   observeServiceTier = false;
   upstreamServiceTier?: string;
+  upstreamErrorCode?: string;
   errorMessage?: string;
   complete = false;
   finalUsage = false;
@@ -168,10 +169,15 @@ export class UsageCollector implements ResponseObserver {
     const envelope = reader.envelope(data);
     if (data.error || data.type === 'error' || reader.failed?.(data, envelope)) this.failed = true;
     const upstreamError = data.error ?? envelope.error;
+    const errorObject = object(upstreamError);
+    const errorCode =
+      errorObject?.code ?? (['error', 'response.error'].includes(String(data.type)) ? data.code : undefined);
+    if (typeof errorCode === 'string' && errorCode.trim() && !this.upstreamErrorCode)
+      this.upstreamErrorCode = errorCode.trim().slice(0, 128);
     const message =
       typeof upstreamError === 'string'
         ? upstreamError
-        : (object(upstreamError)?.message ??
+        : (errorObject?.message ??
           (['error', 'response.error'].includes(String(data.type)) ? data.message : undefined));
     if (typeof message === 'string') this.appendErrorMessage(safeErrorMessage(message));
     if (reader.terminal(data, envelope)) {

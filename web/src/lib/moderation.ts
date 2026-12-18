@@ -37,6 +37,7 @@ export const statusLabels = {
 export const reasonLabels = {
   rate: '比例抽样',
   floor: '保底抽样',
+  flagged: '上游拦截',
 } satisfies Record<ModerationReason, string>;
 
 export const severityLabels = ['无', '轻微', '明确', '严重'] as const;

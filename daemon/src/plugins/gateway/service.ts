@@ -22,7 +22,7 @@ import type { Database } from '../database/client.ts';
 import { activeChannel, availableSubscription } from '../database/query.ts';
 import type { Endpoint } from '../database/schema/index.ts';
 import { channels, requestAttempts, requests } from '../database/schema/index.ts';
-import type { ModerationCapture, ModerationSampler } from '../moderation/sampler.ts';
+import type { ModerationCapture, ModerationSampler, SampleInput } from '../moderation/sampler.ts';
 import type { OutboundHttp } from '../outbound/index.ts';
 import type { PricingService } from '../pricing/service.ts';
 import { type ChannelAdapter, channelAdapter, type SubscriptionChannels } from './adapters.ts';
@@ -39,6 +39,13 @@ import { type ExecutionRoute, noCandidate, planExecution, resolveEntryRoute, tak
 import { requestSession } from './session.ts';
 
 import { randomUUID } from 'node:crypto';
+
+/** 上游返回网络安全风控拦截（如 OpenAI Daybreak）时，强制将本次请求送入内容审计。 */
+function isCybersecurityFlagged(code: string | undefined, message: string | undefined) {
+  if (code && /cyber/i.test(code)) return true;
+  if (!message) return false;
+  return /cybersecurity\s+(?:risk|policy|violation)|cyber\s+permissive\s+safeguards/i.test(message);
+}
 
 /**
  * 会话历史开头产生于其他上游的条数。聚合渠道按会话选择成员；此前没有确认过的成员，或本次换了成员时，
@@ -251,11 +258,17 @@ export class GatewayService implements Disposable {
     let binding: { selection: AffinitySelection; channelId: string; foreignHistory: number } | undefined;
     let report: HealthReport | undefined;
     let moderation: ModerationCapture | undefined;
+    let moderationInput: SampleInput | undefined;
+    let upstreamFlagged = false;
     const finish = (errorCode?: string) => {
       moderation?.finish();
+      const forcedInput = moderationInput;
+      moderationInput = undefined;
+      const flagged =
+        upstreamFlagged || isCybersecurityFlagged(session.collector.upstreamErrorCode, session.collector.errorMessage);
       const result = session.summary(errorCode);
       return lifecycle.finish(
-        () => {
+        async () => {
           if (
             binding &&
             !result.errorCode &&
@@ -265,7 +278,8 @@ export class GatewayService implements Disposable {
           ) {
             this.affinity.remember(binding.selection, binding.channelId, binding.foreignHistory);
           }
-          return session.finish(result);
+          await session.finish(result);
+          if (flagged && forcedInput) await this.moderation.force(forcedInput);
         },
         () => session.log(result),
       );
@@ -481,8 +495,8 @@ export class GatewayService implements Disposable {
         // 客户端断开后继续读取上游以取得最终用量。
         lifecycle.retainUpstreamOnDisconnect(this.config.disconnectDrainTimeoutMs);
         // 首次发往上游时按入口和执行渠道的配置决定是否抽样送审；切换渠道后沿用首次的决定。
-        if (!moderation) {
-          moderation = this.moderation.sample({
+        if (!upstreamFlagged) {
+          moderationInput = {
             requestId: id,
             userId: identity.user.id,
             apiKeyId: identity.key?.id ?? null,
@@ -493,7 +507,10 @@ export class GatewayService implements Disposable {
             body: parsed,
             entry: channel,
             execution: executionChannel,
-          });
+          };
+        }
+        if (!moderation && moderationInput) {
+          moderation = this.moderation.sample(moderationInput);
           session.collector.output = moderation?.output;
         }
         session.dispatched = true;
@@ -530,6 +547,7 @@ export class GatewayService implements Disposable {
             let detail = '';
             if (executionChannel.type === 'api' && endpoint !== '/v1/images') detail = await errorSnippet(upstream);
             else await upstream.body?.cancel();
+            if (isCybersecurityFlagged(undefined, detail)) upstreamFlagged = true;
             await switchTo(
               next,
               'upstream_http_error',

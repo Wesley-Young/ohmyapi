@@ -55,7 +55,7 @@ type ActiveSession = {
   apiKeyId: string | null;
   sessionHash: string;
   day: string;
-  reason: 'rate' | 'floor';
+  reason: 'rate' | 'floor' | 'flagged';
   entryChannelId: string;
   executionChannelId: string;
   facts: SessionFacts;
@@ -128,6 +128,82 @@ export class ModerationSampler {
     }
   }
 
+  /** 上游安全拦截时强制送审：绕过渠道抽样比例、保底与配额限制，立即加密写入待审队列。 */
+  async force(input: SampleInput): Promise<void> {
+    try {
+      await this.forceRequest(input);
+    } catch (error) {
+      this.logger.warn(
+        formatEvent('强制内容审计入队失败', {
+          userId: input.userId,
+          requestId: input.requestId,
+          ...errorDetails(error),
+        }),
+      );
+    }
+  }
+
+  private sessionHashFor(input: SampleInput, content: ModerationContent) {
+    return this.hash(
+      input.session
+        ? `session\0${input.session.family}\0${input.session.value}`
+        : `prefix\0${contentFingerprint(content)}`,
+    );
+  }
+
+  private async forceRequest(input: SampleInput): Promise<void> {
+    if (!this.ready) return;
+    const content = requestContent(input.endpoint, input.body);
+    if (!content) return;
+    const day = today();
+    const sessionHash = this.sessionHashFor(input, content);
+    const key = `${input.userId}:${sessionHash}`;
+    const includeOutput = input.entry.moderationIncludeOutput || input.execution.moderationIncludeOutput;
+    const now = new Date();
+    const existing = this.active.get(key);
+    if (existing) {
+      existing.reason = 'flagged';
+      existing.executionChannelId = input.execution.id;
+      existing.facts.channelType = input.execution.type;
+      existing.lastRequestId = input.requestId;
+      existing.lastSeenAt = now;
+      existing.requestCount = Math.max(1, existing.requestCount);
+      if (existing.inflight === 0) {
+        this.active.delete(key);
+        const seen = this.seen.get(key);
+        if (seen && seen.day === day) seen.done = true;
+      }
+      await this.write(existing, true);
+      return;
+    }
+    const seen = this.seen.get(key);
+    if (seen && seen.day === day) seen.done = true;
+    const session: ActiveSession = {
+      key,
+      userId: input.userId,
+      apiKeyId: input.apiKeyId,
+      sessionHash,
+      day,
+      reason: 'flagged',
+      entryChannelId: input.entry.id,
+      executionChannelId: input.execution.id,
+      facts: {
+        endpoint: input.endpoint,
+        model: input.requestedModel,
+        channelType: input.execution.type,
+        client: clientName(input.userAgent),
+      },
+      includeOutput,
+      content: fitContent(content, this.config.maxContentChars, includeOutput),
+      requestCount: 1,
+      lastRequestId: input.requestId,
+      inflight: 0,
+      firstSeenAt: now,
+      lastSeenAt: now,
+    };
+    await this.write(session, true);
+  }
+
   private sampleRequest(input: SampleInput): ModerationCapture | undefined {
     if (!this.ready) return;
     const { entry, execution } = input;
@@ -137,11 +213,7 @@ export class ModerationSampler {
     const content = requestContent(input.endpoint, input.body);
     if (!content) return;
     const day = today();
-    const sessionHash = this.hash(
-      input.session
-        ? `session\0${input.session.family}\0${input.session.value}`
-        : `prefix\0${contentFingerprint(content)}`,
-    );
+    const sessionHash = this.sessionHashFor(input, content);
     const key = `${input.userId}:${sessionHash}`;
     const includeOutput = entry.moderationIncludeOutput || execution.moderationIncludeOutput;
     let session = this.active.get(key);
@@ -275,7 +347,7 @@ export class ModerationSampler {
     }
   }
 
-  private async write(session: ActiveSession) {
+  private async write(session: ActiveSession, forced = false) {
     const content = { ...session.content, facts: session.facts };
     const values = {
       apiKeyId: session.apiKeyId,
@@ -291,22 +363,46 @@ export class ModerationSampler {
       truncated: session.content.truncated,
       imageCount: session.content.images,
     };
-    // 其他实例已写入同一会话且仍在排队时，以请求更多的快照为准；已开始审核的不再修改。
-    await this.db
-      .insert(moderationSessions)
-      .values({
-        ...values,
-        userId: session.userId,
-        sessionHash: session.sessionHash,
-        day: session.day,
-        reason: session.reason,
-        firstSeenAt: session.firstSeenAt,
-      })
-      .onConflictDoUpdate({
+    const insert = this.db.insert(moderationSessions).values({
+      ...values,
+      userId: session.userId,
+      sessionHash: session.sessionHash,
+      day: session.day,
+      reason: session.reason,
+      firstSeenAt: session.firstSeenAt,
+    });
+    if (forced) {
+      // 强制送审覆盖已有记录并重新排队，避免当天已审通过的会话被静默跳过。
+      await insert.onConflictDoUpdate({
         target: [moderationSessions.userId, moderationSessions.sessionHash, moderationSessions.day],
-        set: values,
-        setWhere: sql`${moderationSessions.status} = 'pending' and ${moderationSessions.requestCount} <= ${session.requestCount}`,
+        set: {
+          ...values,
+          reason: session.reason,
+          requestCount: sql`greatest(${moderationSessions.requestCount} + 1, ${session.requestCount})`,
+          status: 'pending',
+          attempts: 0,
+          lockedUntil: null,
+          lastError: null,
+          verdict: null,
+          category: null,
+          severity: null,
+          violationScore: null,
+          answers: null,
+          auditModel: null,
+          decidedAt: null,
+          acknowledgedAt: null,
+          acknowledgedBy: null,
+          contentPurgedAt: null,
+        },
       });
+      return;
+    }
+    // 其他实例已写入同一会话且仍在排队时，以请求更多的快照为准；已开始审核的不再修改。
+    await insert.onConflictDoUpdate({
+      target: [moderationSessions.userId, moderationSessions.sessionHash, moderationSessions.day],
+      set: values,
+      setWhere: sql`${moderationSessions.status} = 'pending' and ${moderationSessions.requestCount} <= ${session.requestCount}`,
+    });
   }
 }
 

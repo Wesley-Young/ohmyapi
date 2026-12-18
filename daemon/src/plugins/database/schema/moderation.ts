@@ -37,8 +37,9 @@ export type ModerationVerdict = (typeof moderationVerdicts)[number];
 /**
  * - rate：按渠道比例抽中。
  * - floor：用户当天的保底抽样。
+ * - flagged：上游返回安全风控拦截时强制送审。
  */
-export const moderationSampleReason = pgEnum('moderation_sample_reason', ['rate', 'floor']);
+export const moderationSampleReason = pgEnum('moderation_sample_reason', ['rate', 'floor', 'flagged']);
 export const moderationStatus = pgEnum('moderation_status', ['pending', 'running', 'done', 'failed']);
 export const moderationVerdict = pgEnum('moderation_verdict', moderationVerdicts);
 

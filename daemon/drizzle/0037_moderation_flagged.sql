@@ -1,0 +1,1 @@
+ALTER TYPE "public"."moderation_sample_reason" ADD VALUE 'flagged';
