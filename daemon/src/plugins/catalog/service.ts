@@ -591,8 +591,14 @@ export class CatalogService {
       input.endpoints.includes('/v1/responses') &&
       (input.type === 'api' ||
         (input.subscription !== undefined && providerSupportsResponsesWebSocket(input.subscription.provider)));
+    const defaultResponsesWsMode: Channel['responsesWebsocketMode'] =
+      input.type === 'subscription' &&
+      input.subscription !== undefined &&
+      providerSupportsResponsesWebSocket(input.subscription.provider)
+        ? 'passthrough'
+        : 'off';
     const responsesWebsocketMode = canUseResponsesWs
-      ? (input.responsesWebsocketMode ?? existing?.responsesWebsocketMode ?? 'off')
+      ? (input.responsesWebsocketMode ?? existing?.responsesWebsocketMode ?? defaultResponsesWsMode)
       : 'off';
     const canUseResponsesCompression =
       input.type !== 'aggregate' &&

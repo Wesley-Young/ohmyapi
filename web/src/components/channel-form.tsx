@@ -256,13 +256,11 @@ export function ChannelForm({
                       setType(next);
                       const nextScopes = next === 'subscription' ? data.subscriptionEndpoints[provider] : [];
                       setScopes(nextScopes);
-                      if (
-                        !(
-                          (next === 'api' || (next === 'subscription' && provider === 'openai')) &&
-                          nextScopes.includes('/v1/responses')
-                        )
-                      )
-                        setResponsesWebsocketMode('off');
+                      setResponsesWebsocketMode(
+                        next === 'subscription' && provider === 'openai' && nextScopes.includes('/v1/responses')
+                          ? 'passthrough'
+                          : 'off',
+                      );
                       setResponsesRequestCompression(
                         next === 'subscription' && provider === 'openai' && nextScopes.includes('/v1/responses')
                           ? 'zstd'
@@ -320,7 +318,9 @@ export function ChannelForm({
                         resetModels();
                         const nextScopes = data.subscriptionEndpoints[next];
                         setScopes(nextScopes);
-                        if (next !== 'openai') setResponsesWebsocketMode('off');
+                        setResponsesWebsocketMode(
+                          next === 'openai' && nextScopes.includes('/v1/responses') ? 'passthrough' : 'off',
+                        );
                         setResponsesRequestCompression(
                           next === 'openai' && nextScopes.includes('/v1/responses') ? 'zstd' : 'off',
                         );
@@ -422,10 +422,15 @@ export function ChannelForm({
                 <EndpointFields
                   value={scopes}
                   onChange={(next) => {
+                    const hadResponses = scopes.includes('/v1/responses');
+                    const hasResponses = next.includes('/v1/responses');
                     setScopes(next);
-                    if (!next.includes('/v1/responses')) {
+                    if (!hasResponses) {
                       setResponsesWebsocketMode('off');
                       setResponsesRequestCompression('off');
+                    } else if (!hadResponses && !initial && type === 'subscription' && provider === 'openai') {
+                      setResponsesWebsocketMode('passthrough');
+                      setResponsesRequestCompression('zstd');
                     }
                   }}
                   options={type === 'subscription' ? data.subscriptionEndpoints[provider] : endpoints}
