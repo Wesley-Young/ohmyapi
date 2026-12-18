@@ -2,6 +2,14 @@ import { type Disposable, serviceToken } from '@fraqjs/kernel';
 import { Agent, type Dispatcher, fetch as outboundFetch, ProxyAgent } from 'undici';
 
 import { definePlugin } from '../../kernel.ts';
+import {
+  type OpenWebSocketOptions,
+  type OutboundWebSocket,
+  openOutboundWebSocket,
+  WebSocketHandshakeError,
+} from './ws.ts';
+
+export { type OpenWebSocketOptions, type OutboundWebSocket, WebSocketHandshakeError };
 
 export type OutboundFetch = (url: string | URL, init?: RequestInit) => Promise<Response>;
 
@@ -73,6 +81,15 @@ export class OutboundHttp implements Disposable {
       // 使用锁定的 undici 版本，保证 CC 协商的 zstd 解压不依赖 Node 内置 fetch 版本。
       return outboundFetch(url, options as Parameters<typeof outboundFetch>[1]) as unknown as Promise<Response>;
     };
+  }
+
+  openWebSocket(url: string, options: OpenWebSocketOptions): Promise<OutboundWebSocket> {
+    if (this.stopped) return Promise.reject(new OutboundSetupError('Unable to prepare the outbound connection'));
+    try {
+      return openOutboundWebSocket(url, options);
+    } catch (error) {
+      return Promise.reject(new OutboundSetupError('Unable to prepare the outbound connection', { cause: error }));
+    }
   }
 
   async dispose() {

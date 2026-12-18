@@ -24,7 +24,7 @@ import {
 } from '../database/schema/index.ts';
 import { channelProxy } from '../outbound/channel-proxy.ts';
 import type { OutboundHttp } from '../outbound/index.ts';
-import { providerEndpoints, providerSupports } from '../subscription/providers.ts';
+import { providerEndpoints, providerSupports, providerSupportsResponsesWebSocket } from '../subscription/providers.ts';
 import type { SubscriptionService } from '../subscription/service.ts';
 import { auditCatalog } from './audit.ts';
 import type { ChannelConcurrency } from './concurrency.ts';
@@ -55,6 +55,7 @@ export class CatalogService {
   private readonly outbound: OutboundHttp;
   private readonly concurrency: ChannelConcurrency;
   private readonly logger: EventLogger;
+  private readonly channelInvalidationListeners = new Set<(channelId: string, reason: string) => void>();
   constructor(deps: {
     db: Database;
     auth: AuthService;
@@ -73,6 +74,18 @@ export class CatalogService {
     this.logger = deps.logger;
   }
 
+  /** 订阅渠道禁用、删除或连接配置变更事件，用于主动释放长连接。 */
+  onChannelInvalidated(listener: (channelId: string, reason: string) => void) {
+    this.channelInvalidationListeners.add(listener);
+    return () => {
+      this.channelInvalidationListeners.delete(listener);
+    };
+  }
+
+  private notifyChannelInvalidated(channelId: string, reason: string) {
+    for (const listener of this.channelInvalidationListeners) listener(channelId, reason);
+  }
+
   async list() {
     const [channelRows, modelRows, channelScopes, available, rewrites, activePrices, members, multiplierRanges] =
       await Promise.all([
@@ -82,6 +95,7 @@ export class CatalogService {
             name: channels.name,
             type: channels.type,
             pricingMode: channels.pricingMode,
+            responsesWebsocketMode: channels.responsesWebsocketMode,
             subscription: {
               id: subscriptionAccounts.id,
               provider: subscriptionAccounts.provider,
@@ -330,6 +344,16 @@ export class CatalogService {
           : null;
       const values = this.channelValues(input, existing, pricingMode, subscriptionAccountId);
       const row = await this.writeChannel(tx, existing, values, input, available, passthrough);
+      const connectionInvalidated = Boolean(
+        existing &&
+          (!values.enabled ||
+            values.responsesWebsocketMode === 'off' ||
+            values.baseUrl !== existing.baseUrl ||
+            values.proxyUrlEncrypted !== existing.proxyUrlEncrypted ||
+            values.credentialEncrypted !== existing.credentialEncrypted ||
+            values.subscriptionAccountId !== existing.subscriptionAccountId ||
+            !input.endpoints.includes('/v1/responses')),
+      );
       await auditCatalog(tx, actor.id, 'channel.save', row.id, {
         name: input.name,
         type: input.type,
@@ -337,6 +361,7 @@ export class CatalogService {
         enabled: input.enabled,
         isPublic: input.isPublic,
         pricingMode,
+        responsesWebsocketMode: values.responsesWebsocketMode,
         multiplier: formatMoney(values.multiplierMicros),
         availableModels: configuredModels,
         members: input.members,
@@ -364,11 +389,17 @@ export class CatalogService {
               ),
             )
         : [];
-      return { ...row, unpricedModels: resolved.filter((m) => !priced.some((p) => p.modelId === m.id)) };
+      return {
+        ...row,
+        connectionInvalidated,
+        unpricedModels: resolved.filter((m) => !priced.some((p) => p.modelId === m.id)),
+      };
     });
+    if (result.connectionInvalidated) this.notifyChannelInvalidated(result.id, 'channel configuration changed');
     if (input.type === 'subscription' && input.subscription?.callbackUrl)
       this.subscription.consumeAuthorization(principal, input.subscription.callbackUrl, input.subscription.provider);
-    return result;
+    const { connectionInvalidated: _, ...saved } = result;
+    return saved;
   }
 
   private async configuredModels(tx: Transaction, channelId: string): Promise<ConfiguredModel[]> {
@@ -407,6 +438,16 @@ export class CatalogService {
       throw new AppError('bad_request', '普通渠道需配置端点，且不能配置子渠道');
     if (input.type !== 'api' && input.maxConcurrent != null)
       throw new AppError('bad_request', '只有 API 渠道可以设置渠道并发上限');
+    if (input.responsesWebsocketMode && input.responsesWebsocketMode !== 'off') {
+      if (input.type === 'aggregate') throw new AppError('bad_request', '聚合渠道的 Responses WebSocket 由子渠道配置');
+      if (
+        input.type === 'subscription' &&
+        !providerSupportsResponsesWebSocket(input.subscription?.provider ?? 'openai')
+      )
+        throw new AppError('bad_request', '仅 OpenAI 订阅渠道支持 Responses WebSocket');
+      if (!input.endpoints.includes('/v1/responses'))
+        throw new AppError('bad_request', '开启 Responses WebSocket 前需选择 Responses 端点');
+    }
     let aggregateModels: { id: string; name: string }[] = [];
     if (input.type === 'aggregate') {
       if (input.baseUrl || input.credential || input.subscription || input.endpoints.length || input.proxyUrl)
@@ -528,10 +569,19 @@ export class CatalogService {
     ) {
       proxyUrlEncrypted = this.vault.encrypt(input.proxyUrl);
     }
+    const canUseResponsesWs =
+      input.type !== 'aggregate' &&
+      input.endpoints.includes('/v1/responses') &&
+      (input.type === 'api' ||
+        (input.subscription !== undefined && providerSupportsResponsesWebSocket(input.subscription.provider)));
+    const responsesWebsocketMode = canUseResponsesWs
+      ? (input.responsesWebsocketMode ?? existing?.responsesWebsocketMode ?? 'off')
+      : 'off';
     return {
       name: input.name,
       type: input.type,
       pricingMode,
+      responsesWebsocketMode,
       baseUrl: input.type === 'api' ? input.baseUrl?.replace(/\/+$/, '') : null,
       proxyUrlEncrypted,
       subscriptionAccountId,
@@ -613,7 +663,7 @@ export class CatalogService {
   }
 
   async setChannelEnabled(principal: Principal, channelId: string, enabled: boolean) {
-    return this.auth.authorized(principal, { admin: true }, async (tx, actor) => {
+    const changed = await this.auth.authorized(principal, { admin: true }, async (tx, actor) => {
       const [channel] = await tx
         .select({
           name: channels.name,
@@ -625,7 +675,7 @@ export class CatalogService {
         .where(and(eq(channels.id, channelId), isNull(channels.deletedAt)))
         .for('update');
       if (!channel) throw new AppError('not_found', '渠道不存在或已删除');
-      if (channel.enabled === enabled) return;
+      if (channel.enabled === enabled) return false;
       if (enabled && channel.type === 'aggregate') {
         const members = await tx
           .select({ id: aggregateChannelMembers.memberChannelId })
@@ -644,11 +694,13 @@ export class CatalogService {
         name: channel.name,
         enabled,
       });
+      return true;
     });
+    if (changed && !enabled) this.notifyChannelInvalidated(channelId, 'channel disabled');
   }
 
   async deleteChannel(principal: Principal, channelId: string) {
-    return this.auth.authorized(principal, { admin: true }, async (tx, actor) => {
+    const result = await this.auth.authorized(principal, { admin: true }, async (tx, actor) => {
       const [channel] = await tx
         .select()
         .from(channels)
@@ -668,5 +720,7 @@ export class CatalogService {
       await auditCatalog(tx, actor.id, 'channel.delete', channel.id, { name: channel.name });
       return { success: true };
     });
+    this.notifyChannelInvalidated(channelId, 'channel deleted');
+    return result;
   }
 }

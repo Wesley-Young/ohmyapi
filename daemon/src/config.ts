@@ -112,6 +112,10 @@ function readGatewayConfig(env: Environment) {
     breakerFailures: integerSetting(env, 'GATEWAY_BREAKER_FAILURES', 3, 100),
     breakerCooldownMs,
     breakerMaxCooldownMs,
+    wsMaxConnectionsPerUser: integerSetting(env, 'GATEWAY_WS_MAX_CONNECTIONS_PER_USER', 16, 200),
+    wsFirstMessageTimeoutMs: integerSetting(env, 'GATEWAY_WS_FIRST_MESSAGE_TIMEOUT_MS', 30_000, 300_000),
+    wsIdleTimeoutMs: integerSetting(env, 'GATEWAY_WS_IDLE_TIMEOUT_MS', 300_000, 3_600_000),
+    wsPingIntervalMs: integerSetting(env, 'GATEWAY_WS_PING_INTERVAL_MS', 30_000, 300_000),
   };
 }
 

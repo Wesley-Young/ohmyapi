@@ -21,7 +21,7 @@ import { SubscriptionConcurrency } from './concurrency.ts';
 import { openAIAdapter } from './openai/adapter.ts';
 import { credentialsSchema } from './openai/credentials.ts';
 import { OpenAITokens } from './openai/tokens.ts';
-import { providerSupports } from './providers.ts';
+import { providerSupports, providerSupportsResponsesWebSocket } from './providers.ts';
 import { zhipuAdapter } from './zhipu/adapter.ts';
 
 /**
@@ -62,6 +62,7 @@ export class SubscriptionRuntime implements Disposable, SubscriptionChannels {
   }
 
   readonly supportsEndpoint = providerSupports;
+  readonly supportsResponsesWebSocket = providerSupportsResponsesWebSocket;
 
   activeRequests(accountId: string) {
     return this.concurrency.active(accountId);
@@ -108,6 +109,20 @@ export class SubscriptionRuntime implements Disposable, SubscriptionChannels {
       apiKey,
       request: this.outbound.forProxy(account.proxy ? this.vault.decrypt(account.proxy) : null),
     };
+  }
+
+  /** 复用已有 WebSocket 长连接时按轮校验 OpenAI 账号状态并占用并发名额，不重复刷新 OAuth 令牌。 */
+  async acquireOpenAISlot(id: string, reservation?: () => void) {
+    const [row] = await this.db
+      .select()
+      .from(subscriptionAccounts)
+      .where(and(eq(subscriptionAccounts.id, id), isNull(subscriptionAccounts.deletedAt)));
+    if (this.stopped || !row?.enabled || row.provider !== 'openai' || row.errorCode)
+      throw new GatewayError(503, 'subscription_unavailable', 'The subscription account is unavailable');
+    if (row.cooldownUntil && row.cooldownUntil.getTime() > Date.now())
+      throw new GatewayError(429, 'subscription_rate_limited', 'The subscription account is cooling down');
+    const release = reservation ?? this.concurrency.acquire(id, row.maxConcurrent);
+    return { release };
   }
 
   /** reservation 是网关选择渠道时已占用的并发名额，传入时不再重复占用。 */

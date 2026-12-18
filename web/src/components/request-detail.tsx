@@ -1,7 +1,7 @@
 import { Badge, Box, Button, Dialog, Flex, Heading, HStack, Portal, Stack, Table, Text } from '@chakra-ui/react';
 import type { RouterOutputs } from '@ohmyapi/daemon/trpc';
 import { useQuery } from '@tanstack/react-query';
-import { Check, ChevronDown, ChevronRight, CircleAlert, Copy, CreditCard, Plug, X } from 'lucide-react';
+import { Cable, Check, ChevronDown, ChevronRight, CircleAlert, Copy, CreditCard, Plug, X } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 
 import {
@@ -15,7 +15,7 @@ import {
   localDate,
 } from '../lib/format';
 import { priceUnits } from '../lib/pricing';
-import { type RequestItem, requestMetrics, requestOwner } from '../lib/request-metrics';
+import { type RequestItem, requestMetrics, requestOwner, requestTransportLabels } from '../lib/request-metrics';
 import { brandColor, textColor } from '../lib/theme';
 import { trpc } from '../lib/trpc';
 import { ModelLabel } from './brand-icon';
@@ -549,7 +549,23 @@ export function RequestDetail({
                           {status.label}
                         </Text>
                       </HStack>
-                      <Text fontFamily="mono">{r.endpoint}</Text>
+                      <HStack gap="1">
+                        <Text fontFamily="mono">{r.endpoint}</Text>
+                        {r.transport === 'websocket' && (
+                          <Tooltip content={requestTransportLabels[r.transport]}>
+                            <Box
+                              as="span"
+                              display="inline-flex"
+                              alignItems="center"
+                              color="gray.400"
+                              role="img"
+                              aria-label={requestTransportLabels[r.transport]}
+                            >
+                              <Cable size={12} aria-hidden="true" style={{ width: 12, height: 12, flexShrink: 0 }} />
+                            </Box>
+                          </Tooltip>
+                        )}
+                      </HStack>
                       {summary && <Text>{requestOwner(summary, platform)}</Text>}
                       {summary && <Text>{localDate(summary.receivedAt)}</Text>}
                       <CopyValue label="请求 ID" value={r.id} display={`#${r.id.slice(0, 8)}`} />

@@ -19,6 +19,7 @@ import type { RouterOutputs } from '@ohmyapi/daemon/trpc';
 import { useMutation, useQueries, useQuery } from '@tanstack/react-query';
 import {
   ArrowLeftRight,
+  Cable,
   ChevronRight,
   CircleAlert,
   CornerDownRight,
@@ -50,6 +51,7 @@ import {
   memberTiers,
   organizeChannels,
   type ResolvedMember,
+  responsesWebsocketModeLabels,
   sumDecimalStrings,
 } from '../lib/channels';
 import { displayAmount, displayMultiplier, formError } from '../lib/format';
@@ -155,6 +157,7 @@ function ChannelAttributes({
   modelNames: Map<string, string>;
 }) {
   const mappingSource = upstream ?? c;
+  const wsMode = mappingSource.responsesWebsocketMode;
   const mappedModels = mappingSource.availableModels.filter((model) => model.upstreamModel !== null);
   const selfMod = moderationSummary(c.moderation);
   const upstreamMod = upstream ? moderationSummary(upstream.moderation) : null;
@@ -168,6 +171,11 @@ function ChannelAttributes({
           : null;
   return (
     <>
+      {wsMode !== 'off' && (
+        <Attribute label={`Responses WebSocket：${responsesWebsocketModeLabels[wsMode]}`}>
+          <Cable size={13} aria-hidden="true" style={{ width: 13, height: 13, flexShrink: 0 }} />
+        </Attribute>
+      )}
       {!c.isPublic && (
         <Attribute label="非公开，仅授权用户可用">
           <Lock size={13} aria-hidden="true" />

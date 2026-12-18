@@ -146,6 +146,7 @@ export class RequestHistory {
         outputTps: r.outputTps,
         model: r.requestedModel,
         endpoint: r.endpoint,
+        transport: r.transport,
         channelId: r.channelId,
         channelName,
         channelType,

@@ -1,4 +1,4 @@
-import { codexRequestHeaders, GatewayError } from '@ohmyapi/protocols';
+import { codexRequestHeaders, GatewayError, responsesWebSocketBeta, toWebSocketUrl } from '@ohmyapi/protocols';
 
 import type { ChannelAdapter } from '../../gateway/adapters.ts';
 import type { SubscriptionRuntime } from '../runtime.ts';
@@ -37,6 +37,51 @@ export function openAIAdapter(service: SubscriptionRuntime): ChannelAdapter {
         fastRequested: body.service_tier === 'priority',
         onResponse: (response) =>
           service.reportStatus(id, response.status, response.headers, lease.credentials.accessToken),
+      };
+    },
+    async prepareWebSocketTurn({ channel, endpoint, parsed, request, signal, handshake, reservation }) {
+      const body = prepareBody(parsed, endpoint, { websocket: true });
+      if (!channel.subscriptionAccountId)
+        throw new GatewayError(503, 'subscription_unavailable', 'Bind a subscription account first');
+      const sessionHeaders = codexRequestHeaders(request);
+      prepareSession(sessionHeaders, body, parsed, request, channel.id, endpoint);
+      const id = channel.subscriptionAccountId;
+      if (!handshake) {
+        const slot = await service.acquireOpenAISlot(id, reservation);
+        if (signal.aborted) {
+          slot.release();
+          throw new GatewayError(400, 'request_cancelled', 'Request was cancelled before forwarding');
+        }
+        return {
+          body,
+          billingBody: body,
+          release: slot.release,
+          usesModelOutputLimit: true,
+          fastMultiplier: 2,
+          fastRequested: body.service_tier === 'priority',
+        };
+      }
+      const lease = await service.acquire(id, signal, reservation);
+      if (signal.aborted) {
+        lease.release();
+        throw new GatewayError(400, 'request_cancelled', 'Request was cancelled before forwarding');
+      }
+      const headers = accountHeaders(lease.credentials, 'text/event-stream');
+      headers.delete('content-type');
+      headers.delete('accept');
+      for (const [name, value] of sessionHeaders) headers.set(name, value);
+      if (!headers.get('openai-beta')) headers.set('openai-beta', responsesWebSocketBeta);
+      return {
+        url: toWebSocketUrl(`${codexBaseUrl}/responses`),
+        headers,
+        body,
+        billingBody: body,
+        release: lease.release,
+        usesModelOutputLimit: true,
+        fastMultiplier: 2,
+        fastRequested: body.service_tier === 'priority',
+        onHandshakeResponse: (status, responseHeaders) =>
+          service.reportStatus(id, status, responseHeaders, lease.credentials.accessToken),
       };
     },
     forwardResponse: forwardOpenAIResponse,

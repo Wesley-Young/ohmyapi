@@ -18,7 +18,18 @@ export {
 export { GatewayError } from './errors.ts';
 export { isPathModel as isGeminiPathModel, repairGeminiHistory } from './families/gemini.ts';
 export { openAIErrorBody } from './families/openai-shared.ts';
-export { codexRequestHeaders } from './families/responses.ts';
+export {
+  buildResponsesWebSocketCreate,
+  codexRequestHeaders,
+  isResponsesTerminalEvent,
+  normalizeResponsesWebSocketCreate,
+  parseResponsesWebSocketEvent,
+  type ResponsesWebSocketCreate,
+  type ResponsesWebSocketEnvelope,
+  responsesWebSocketBeta,
+  responsesWebSocketErrorEvent,
+  toWebSocketUrl,
+} from './families/responses.ts';
 export { modelListBody, modelListPath } from './models.ts';
 export type * from './types.ts';
 export { valueAt } from './util.ts';

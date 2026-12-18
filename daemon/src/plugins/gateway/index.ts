@@ -2,6 +2,7 @@ import { CredentialVault } from '../../core/vault.ts';
 import { definePlugin } from '../../kernel.ts';
 import { BillingService } from '../billing/service.ts';
 import { ChannelConcurrency } from '../catalog/concurrency.ts';
+import { CatalogService } from '../catalog/service.ts';
 import { DatabaseService } from '../database/index.ts';
 import { ModerationSampler } from '../moderation/sampler.ts';
 import { OutboundHttp } from '../outbound/index.ts';
@@ -18,6 +19,7 @@ export const GatewayPlugin = definePlugin({
     billing: BillingService,
     vault: CredentialVault,
     subscriptions: SubscriptionRuntime,
+    catalog: CatalogService,
     concurrency: ChannelConcurrency,
     outbound: OutboundHttp,
     moderation: ModerationSampler,
@@ -37,6 +39,7 @@ export const GatewayPlugin = definePlugin({
       logger: ctx.logger,
     });
     ctx.provide(GatewayService, gateway);
+    ctx.catalog.onChannelInvalidated((channelId, reason) => gateway.closeChannelWebSockets(channelId, reason));
     ctx.provide(RequestHistory, new RequestHistory({ db: ctx.database.db, pricing: ctx.pricing }));
   },
 });

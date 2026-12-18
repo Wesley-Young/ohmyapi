@@ -14,3 +14,7 @@ export function providerSupports(provider: SubscriptionProvider, endpoint: Endpo
   const family = channelEndpointFor(endpoint);
   return (provider !== 'zhipu' || endpoint === family) && providerEndpoints[provider].includes(family);
 }
+
+export function providerSupportsResponsesWebSocket(provider: SubscriptionProvider) {
+  return provider === 'openai';
+}

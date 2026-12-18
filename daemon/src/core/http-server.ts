@@ -1,13 +1,28 @@
-import { createServer, type RequestListener, type Server, type ServerOptions, type ServerResponse } from 'node:http';
+import {
+  createServer,
+  type IncomingMessage,
+  type RequestListener,
+  type Server,
+  type ServerOptions,
+  type ServerResponse,
+} from 'node:http';
+import type { Duplex } from 'node:stream';
+
+export type UpgradeHandler = (req: IncomingMessage, socket: Duplex, head: Buffer) => boolean;
 
 /**
  * 可平滑关闭的 Node HTTP 服务器，通过 `createServer` 交给 `@hono/node-server` 使用。
- * 关闭时停止监听，拒绝已有连接上的新请求，等待进行中的响应结束；连接在响应结束后关闭，不再复用。
+ * 关闭时停止监听，拒绝已有连接上的新请求与升级，等待进行中的响应结束；连接在响应结束后关闭，不再复用。
  */
 export class GracefulHttpServer {
   private server?: Server;
   private readonly active = new Set<ServerResponse>();
+  private readonly upgradeHandlers: UpgradeHandler[] = [];
   private closing?: Promise<void>;
+
+  onUpgrade(handler: UpgradeHandler) {
+    this.upgradeHandlers.push(handler);
+  }
 
   readonly createServer = ((options: ServerOptions, listener: RequestListener) => {
     const server = createServer(options, (req, res) => {
@@ -23,6 +38,18 @@ export class GracefulHttpServer {
         if (this.closing) setImmediate(() => server.closeIdleConnections());
       });
       listener(req, res);
+    });
+    server.on('upgrade', (req, socket, head) => {
+      if (this.closing) {
+        socket.write('HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\nRetry-After: 5\r\n\r\n');
+        socket.destroy();
+        return;
+      }
+      for (const handler of this.upgradeHandlers) {
+        if (handler(req, socket, head) === true) return;
+      }
+      socket.write('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n');
+      socket.destroy();
     });
     this.server = server;
     return server;

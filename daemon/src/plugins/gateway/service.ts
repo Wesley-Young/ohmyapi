@@ -4,11 +4,13 @@ import {
   type ModelInfo,
   modelListBody,
   modelListPath,
+  openAIErrorBody,
   protocolFor,
   type RequestTarget,
 } from '@ohmyapi/protocols';
 import { errorResponse, RequestLifecycle, readProtocolBody, requestNotSent, responseHeaders } from '@ohmyapi/relay';
 import { and, eq, sql } from 'drizzle-orm';
+import { WebSocketServer } from 'ws';
 
 import type { GatewayConfig } from '../../config.ts';
 import { createLogSampler, type EventLogger, errorDetails, formatEvent, safeErrorMessage } from '../../core/logging.ts';
@@ -37,8 +39,13 @@ import { mapReasoningEffort, mapUpstreamModel, reasoningEffort } from './protoco
 import { UserRateLimiter } from './rate-limit.ts';
 import { type ExecutionRoute, noCandidate, planExecution, resolveEntryRoute, takeCandidate } from './routing.ts';
 import { requestSession } from './session.ts';
+import { ResponsesWebSocketRegistry } from './ws-registry.ts';
+import { ResponsesWebSocketSession } from './ws-session.ts';
 
 import { randomUUID } from 'node:crypto';
+import type { IncomingMessage } from 'node:http';
+import { STATUS_CODES } from 'node:http';
+import type { Duplex } from 'node:stream';
 
 /** 上游返回网络安全风控拦截（如 OpenAI Daybreak）时，强制将本次请求送入内容审计。 */
 function isCybersecurityFlagged(code: string | undefined, message: string | undefined) {
@@ -90,6 +97,8 @@ export class GatewayService implements Disposable {
   private readonly sampleLog = createLogSampler();
   private readonly rateLimiter: UserRateLimiter;
   private readonly health: ChannelHealth;
+  private readonly wsRegistry = new ResponsesWebSocketRegistry();
+  private readonly wss: WebSocketServer;
   private stopping = false;
   private disposal?: Promise<void>;
   private readonly running = new Map<string, { abort: AbortController; done: Promise<void> }>();
@@ -117,6 +126,7 @@ export class GatewayService implements Disposable {
     this.logger = deps.logger;
     this.rateLimiter = new UserRateLimiter(deps.config);
     this.health = new ChannelHealth(deps.config, deps.logger);
+    this.wss = new WebSocketServer({ noServer: true, maxPayload: deps.config.maxBodyBytes });
   }
 
   playgroundOptions(user: Pick<ForwardIdentity['user'], 'id' | 'role'>) {
@@ -127,10 +137,15 @@ export class GatewayService implements Disposable {
     return this.running.size;
   }
 
-  /** 拒绝新请求，等待进行中的请求自然结束并完成计费收尾。 */
+  /** 拒绝新请求，等待进行中的请求和 WebSocket 轮次自然结束并完成计费收尾。 */
   async drain() {
     this.stopping = true;
-    while (this.running.size > 0) await Promise.allSettled([...this.running.values()].map((e) => e.done));
+    await Promise.all([
+      this.wsRegistry.drain(),
+      (async () => {
+        while (this.running.size > 0) await Promise.allSettled([...this.running.values()].map((e) => e.done));
+      })(),
+    ]);
   }
 
   dispose() {
@@ -138,9 +153,138 @@ export class GatewayService implements Disposable {
     this.disposal ??= (async () => {
       const entries = [...this.running.values()];
       for (const e of entries) e.abort.abort('server_shutdown');
-      await Promise.allSettled(entries.map((e) => e.done));
+      await Promise.allSettled([this.wsRegistry.dispose(), ...entries.map((e) => e.done)]);
+      this.wss.close();
     })();
     return this.disposal;
+  }
+
+  /** 渠道停用、删除或连接配置变更时主动关闭绑定到该渠道的活跃 WebSocket 连接。 */
+  closeChannelWebSockets(channelId: string, reason = 'channel configuration changed') {
+    return this.wsRegistry.closeChannel(channelId, reason);
+  }
+
+  /** 处理 GET /v1/responses 的 WebSocket 升级请求；非该路径返回 false 交由其他处理器。 */
+  handleResponsesWebSocket(req: IncomingMessage, socket: Duplex, head: Buffer): boolean {
+    const host = req.headers.host ?? 'localhost';
+    let pathname: string;
+    try {
+      pathname = new URL(req.url ?? '/', `http://${host}`).pathname;
+    } catch {
+      return false;
+    }
+    if (pathname !== '/v1/responses') return false;
+    void this.upgradeResponsesWebSocket(req, socket, head);
+    return true;
+  }
+
+  private async upgradeResponsesWebSocket(req: IncomingMessage, socket: Duplex, head: Buffer) {
+    const id = randomUUID();
+    const reject = (status: number, code: string, message: string, extraHeaders: Record<string, string> = {}) => {
+      if (socket.destroyed) return;
+      const type =
+        status === 401
+          ? 'authentication_error'
+          : status === 403
+            ? 'permission_error'
+            : status === 429
+              ? 'rate_limit_error'
+              : status >= 500
+                ? 'api_error'
+                : 'invalid_request_error';
+      const body = JSON.stringify(openAIErrorBody({ status, type, code, message, id }));
+      const lines = [
+        `HTTP/1.1 ${status} ${STATUS_CODES[status] ?? 'Error'}`,
+        'Content-Type: application/json; charset=utf-8',
+        `Content-Length: ${Buffer.byteLength(body)}`,
+        `X-Request-Id: ${id}`,
+        'Connection: close',
+        ...Object.entries(extraHeaders).map(([key, value]) => `${key}: ${value}`),
+        '',
+        body,
+      ];
+      socket.write(lines.join('\r\n'));
+      socket.destroy();
+    };
+    if (req.method !== 'GET' || req.headers.upgrade?.toLowerCase() !== 'websocket') {
+      reject(426, 'upgrade_required', 'WebSocket upgrade required (Upgrade: websocket)', { Upgrade: 'websocket' });
+      return;
+    }
+    if (this.stopping) {
+      reject(503, 'server_stopping', 'Gateway is stopping', { 'Retry-After': '5' });
+      return;
+    }
+    const headers = new Headers();
+    for (const [key, value] of Object.entries(req.headers)) {
+      if (value === undefined) continue;
+      if (Array.isArray(value)) for (const item of value) headers.append(key, item);
+      else headers.set(key, value);
+    }
+    const host = req.headers.host ?? 'localhost';
+    const handshakeReq = new Request(`http://${host}${req.url ?? '/v1/responses'}`, { method: 'GET', headers });
+    const protocol = protocolFor('/v1/responses');
+    let releaseUserSlot: (() => void) | undefined;
+    try {
+      const identity = await identifyApiKey(this.db, handshakeReq, {
+        headers: protocol.apiKeyHeaders,
+        query: protocol.apiKeyQuery,
+        rejectedQuery: protocol.rejectedApiKeyQuery,
+      });
+      if (this.stopping) throw new GatewayError(503, 'server_stopping', 'Gateway is stopping');
+      releaseUserSlot = this.wsRegistry.acquireUserSlot(identity.user.id, this.config.wsMaxConnectionsPerUser);
+    } catch (error) {
+      const failure =
+        error instanceof GatewayError
+          ? error
+          : new GatewayError(502, 'gateway_error', 'Unable to authenticate WebSocket connection');
+      reject(
+        failure.status,
+        failure.code,
+        failure.message,
+        failure.status === 429 || failure.status === 503 ? { 'Retry-After': '5' } : undefined,
+      );
+      return;
+    }
+    if (socket.destroyed || !socket.writable || this.stopping) {
+      releaseUserSlot();
+      if (!socket.destroyed) reject(503, 'server_stopping', 'Gateway is stopping', { 'Retry-After': '5' });
+      return;
+    }
+    try {
+      this.wss.handleUpgrade(req, socket, head, (client) => {
+        new ResponsesWebSocketSession({
+          deps: {
+            db: this.db,
+            pricing: this.pricing,
+            billing: this.billing,
+            vault: this.vault,
+            subscriptions: this.subscriptions,
+            concurrency: this.concurrency,
+            outbound: this.outbound,
+            moderation: this.moderation,
+            affinity: this.affinity,
+            rateLimiter: this.rateLimiter,
+            health: this.health,
+            registry: this.wsRegistry,
+            config: this.config,
+            logger: this.logger,
+            sampleLog: this.sampleLog,
+            isStopping: () => this.stopping,
+            trackTurn: (turnId, entry) => {
+              this.running.set(turnId, entry);
+              return () => this.running.delete(turnId);
+            },
+          },
+          client,
+          handshakeReq,
+          releaseUserSlot,
+        });
+      });
+    } catch (error) {
+      releaseUserSlot();
+      this.logger.warn(formatEvent('WebSocket 升级失败', { requestId: id, ...errorDetails(error) }));
+      if (!socket.destroyed) socket.destroy();
+    }
   }
 
   error(endpoint: Endpoint | typeof modelListPath, status: number, code: string, message: string, id: string) {

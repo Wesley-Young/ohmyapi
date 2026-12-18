@@ -12,6 +12,11 @@ export const channelTypeLabels = {
 } satisfies Record<ChannelType, string>;
 
 export type CatalogChannel = RouterOutputs['admin']['catalog']['list']['channels'][number];
+export type ResponsesWebsocketMode = CatalogChannel['responsesWebsocketMode'];
+export const responsesWebsocketModeLabels = {
+  off: '关闭',
+  passthrough: '直通透传',
+} satisfies Record<ResponsesWebsocketMode, string>;
 export type ChannelStatus = { color: string; label: string };
 export type ChannelNotice = { key: string; tone: 'red' | 'orange'; text: string };
 export type ResolvedMember = { channel: CatalogChannel; priority: number; weight: number };

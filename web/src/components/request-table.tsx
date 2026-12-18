@@ -1,8 +1,15 @@
 import { Badge, Box, Button, Grid, Heading, HStack, Spinner, Stack, Text } from '@chakra-ui/react';
+import { Cable } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import { localDay, localTime } from '../lib/format';
-import { type RequestItem, requestMetricColumns, requestMetrics, requestOwner } from '../lib/request-metrics';
+import {
+  type RequestItem,
+  requestMetricColumns,
+  requestMetrics,
+  requestOwner,
+  requestTransportLabels,
+} from '../lib/request-metrics';
 import { textColor } from '../lib/theme';
 import { ModelLabel } from './brand-icon';
 
@@ -66,6 +73,20 @@ function RequestRow({
         </Box>
         <HStack as="span" minW="0" gap="1" overflow="hidden">
           <ModelLabel model={r.model} size={14} fontWeight="medium" css={{ '& > span': { truncate: true } }} />
+          {r.transport === 'websocket' && (
+            <Box
+              as="span"
+              display="inline-flex"
+              alignItems="center"
+              flexShrink="0"
+              color="gray.400"
+              title={requestTransportLabels[r.transport]}
+              role="img"
+              aria-label={requestTransportLabels[r.transport]}
+            >
+              <Cable size={12} aria-hidden="true" style={{ width: 12, height: 12, flexShrink: 0 }} />
+            </Box>
+          )}
           {r.status === 'forwarding' ? (
             <Spinner flexShrink="0" size="xs" role="status" aria-label="请求正在转发" />
           ) : (

@@ -7,6 +7,7 @@ import {
   endpoints,
   modelOutputKind,
   pricingModes,
+  responsesWebsocketModes,
 } from '../database/schema/index.ts';
 import { proxyUrlInput } from '../outbound/schemas.ts';
 import { multiplierInput, ruleInput } from '../pricing/schemas.ts';
@@ -28,6 +29,7 @@ export const channelInput = z.object({
   name,
   type: z.enum(channelTypes).default('api'),
   pricingMode: z.enum(pricingModes).optional(),
+  responsesWebsocketMode: z.enum(responsesWebsocketModes).optional(),
   baseUrl: z
     .url()
     .refine((value) => {

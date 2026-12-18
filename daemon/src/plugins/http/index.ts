@@ -216,8 +216,27 @@ export const HttpPlugin = definePlugin({
           });
         }
         app.post(route, (c) => ctx.gateway.forward(c.req.raw, endpoint, c.req.param()));
+        if (route === '/v1/responses') {
+          app.get(route, () => {
+            const response = ctx.gateway.error(
+              endpoint,
+              426,
+              'upgrade_required',
+              'WebSocket upgrade required (Upgrade: websocket)',
+              crypto.randomUUID(),
+            );
+            response.headers.set('upgrade', 'websocket');
+            return response;
+          });
+        }
         app.all(route, () =>
-          ctx.gateway.error(endpoint, 405, 'method_not_allowed', 'Only POST is supported', crypto.randomUUID()),
+          ctx.gateway.error(
+            endpoint,
+            405,
+            'method_not_allowed',
+            route === '/v1/responses' ? 'Only POST or WebSocket GET is supported' : 'Only POST is supported',
+            crypto.randomUUID(),
+          ),
         );
       }
     if (ctx.config.serveWeb) serveWeb(app);

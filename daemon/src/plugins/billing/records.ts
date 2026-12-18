@@ -58,6 +58,7 @@ export class BillingRecords {
       status: r.status,
       model: r.requestedModel,
       endpoint: r.endpoint,
+      transport: r.transport,
       subscriptionAccountId: principal.user.role === 'admin' ? r.subscriptionAccountId : null,
       channelId: r.channelId,
       attempts: attempts.map((attempt) => ({

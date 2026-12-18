@@ -9,6 +9,7 @@ import { BillingPlugin } from './plugins/billing/index.ts';
 import { CatalogPlugin } from './plugins/catalog/index.ts';
 import { DatabasePlugin } from './plugins/database/index.ts';
 import { GatewayPlugin } from './plugins/gateway/index.ts';
+import { GatewayService } from './plugins/gateway/service.ts';
 import { GroupsPlugin } from './plugins/groups/index.ts';
 import { HttpPlugin } from './plugins/http/index.ts';
 import { KeysPlugin } from './plugins/keys/index.ts';
@@ -40,5 +41,6 @@ export function createApp(config: AppConfig) {
   ctx.install(GatewayPlugin);
   ctx.install(HonoPlugin, { ...config.server, serveOptions: { createServer: server.createServer } });
   ctx.install(HttpPlugin);
+  server.onUpgrade((req, socket, head) => ctx.resolve(GatewayService).handleResponsesWebSocket(req, socket, head));
   return { ctx, server };
 }

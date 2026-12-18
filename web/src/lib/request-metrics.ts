@@ -5,6 +5,11 @@ import { formatCount } from './format';
 export type RequestItem =
   | RouterOutputs['requests']['items'][number]
   | RouterOutputs['admin']['requests']['items'][number];
+export type RequestTransport = RequestItem['transport'];
+export const requestTransportLabels = {
+  http: 'HTTP',
+  websocket: 'WebSocket',
+} satisfies Record<RequestTransport, string>;
 export const requestMetricColumns = [
   { key: 'input', label: '输入', group: 'tokens' },
   { key: 'output', label: '输出', group: 'tokens' },

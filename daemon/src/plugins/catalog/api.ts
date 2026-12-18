@@ -10,7 +10,13 @@ import {
   jsonResponse,
   moneySchema,
 } from '../../openapi/common.ts';
-import { channelTypes, endpoints, pricingModes, subscriptionProviders } from '../database/schema/index.ts';
+import {
+  channelTypes,
+  endpoints,
+  pricingModes,
+  responsesWebsocketModes,
+  subscriptionProviders,
+} from '../database/schema/index.ts';
 import type { ChannelDirectory } from './directory.ts';
 
 const identityFields = { id: z.uuid(), name: z.string() };
@@ -23,11 +29,16 @@ const commonFields = {
   createdAt: z.iso.datetime(),
 };
 
+const responsesWebsocketModeField = z.enum(responsesWebsocketModes).meta({
+  description: 'Responses WebSocket 模式：`off` 关闭；`passthrough` 端到端直通透传',
+});
+
 const apiChannel = z
   .object({
     ...identityFields,
     type: z.literal('api'),
     ...commonFields,
+    responsesWebsocketMode: responsesWebsocketModeField,
     baseUrl: z.string().meta({ description: '上游地址' }),
     maxConcurrent: z.number().int().nullable().meta({
       description: '渠道同时执行的请求数上限，null 表示不限；达到上限时聚合渠道跳过该渠道，直接使用时返回 429',
@@ -41,6 +52,7 @@ const subscriptionChannel = z
     ...identityFields,
     type: z.literal('subscription'),
     ...commonFields,
+    responsesWebsocketMode: responsesWebsocketModeField,
     subscription: z.object({
       provider: z.enum(subscriptionProviders),
       email: z.string().nullable().meta({ description: '订阅账号的邮箱' }),

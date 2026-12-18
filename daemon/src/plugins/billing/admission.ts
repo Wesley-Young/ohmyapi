@@ -31,7 +31,12 @@ export function assertRequestPriced(price: LockedPrice, search: SearchRequest, e
     throw new GatewayError(503, 'search_price_missing', 'Configure the web search price before using search');
 }
 
-export function validateBillableRequest(body: Record<string, unknown>, endpoint: Endpoint, outputLimit: number | null) {
+export function validateBillableRequest(
+  body: Record<string, unknown>,
+  endpoint: Endpoint,
+  outputLimit: number | null,
+  options?: { allowPreviousResponseId?: boolean },
+) {
   const protocol = protocolFor(endpoint);
   // 同步生图已由协议校验 prompt 与 n，准入时按张匹配单价。
   if (protocol.family === 'images') return undefined;
@@ -53,9 +58,21 @@ export function validateBillableRequest(body: Record<string, unknown>, endpoint:
   // 多个候选（n、candidateCount）和文件输入的用量都由上游计入报告，按报告结算。
   const { request } = protocol;
   searchRequest(body, endpoint);
-  for (const field of ['previous_response_id', 'conversation', 'prompt', 'audio', 'prediction'])
+  const blockedFields = options?.allowPreviousResponseId
+    ? (['conversation', 'prompt', 'audio', 'prediction'] as const)
+    : (['previous_response_id', 'conversation', 'prompt', 'audio', 'prediction'] as const);
+  for (const field of blockedFields)
     if (body[field] !== undefined && body[field] !== null)
       throw new GatewayError(400, 'unsupported_billing_mode', `${field} is not supported for billing`);
+  if (
+    options?.allowPreviousResponseId &&
+    body.previous_response_id !== undefined &&
+    body.previous_response_id !== null &&
+    (typeof body.previous_response_id !== 'string' ||
+      body.previous_response_id.trim().length === 0 ||
+      body.previous_response_id.length > 256)
+  )
+    throw new GatewayError(400, 'invalid_request', 'previous_response_id must be a non-empty string');
   const modalities = request.outputModalities ? request.outputModalities(body) : body.modalities;
   if (modalities !== undefined && (!Array.isArray(modalities) || modalities.some((m) => m !== 'text')))
     throw new GatewayError(400, 'unsupported_billing_mode', 'Only text modalities are supported');

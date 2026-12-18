@@ -5,7 +5,7 @@ import { channelAccessible } from '../catalog/access.ts';
 import type { ChannelConcurrency } from '../catalog/concurrency.ts';
 import type { Database } from '../database/client.ts';
 import { activeChannel, activeModel, availableSubscription } from '../database/query.ts';
-import type { Endpoint, ReasoningEffortRule } from '../database/schema/index.ts';
+import type { Endpoint, ReasoningEffortRule, RequestTransport } from '../database/schema/index.ts';
 import {
   aggregateChannelMembers,
   channelAvailableModels,
@@ -71,9 +71,12 @@ export async function planExecution(
   request: Request,
   cache: ChannelAffinity,
   userId: string,
+  transport: RequestTransport = 'http',
 ): Promise<ExecutionPlan> {
   const { channel: entry, model } = route;
   if (entry.type !== 'aggregate') {
+    if (transport === 'websocket' && entry.responsesWebsocketMode !== 'passthrough')
+      throw new GatewayError(400, 'websocket_not_enabled', 'Responses WebSocket is not enabled for this channel');
     const { upstreamModel, reasoningEffortRules } = route;
     return { entry, candidates: [{ channel: entry, upstreamModel, reasoningEffortRules }] };
   }
@@ -107,17 +110,25 @@ export async function planExecution(
     )
     .where(and(eq(aggregateChannelMembers.aggregateChannelId, entry.id), isNull(channels.deletedAt)))
     .orderBy(desc(aggregateChannelMembers.priority), channels.id);
-  // 订阅不支持的参数由适配器删除或改写，不影响路由。
+  // 订阅不支持的参数由适配器删除或改写，不影响路由；WebSocket 请求只挑选开启透传的成员。
   const compatible = rows.filter(
     ({ channel, account }) =>
-      channel.type === 'api' ||
-      (channel.type === 'subscription' &&
-        account !== null &&
-        subscriptions.supportsEndpoint(account.provider, endpoint)),
+      (transport !== 'websocket' || channel.responsesWebsocketMode === 'passthrough') &&
+      (channel.type === 'api' ||
+        (channel.type === 'subscription' &&
+          account !== null &&
+          subscriptions.supportsEndpoint(account.provider, endpoint) &&
+          (transport !== 'websocket' || subscriptions.supportsResponsesWebSocket(account.provider)))),
   );
   // 没有成员配置该组合时是请求不受支持；有成员配置但暂时停用时是渠道暂不可用。
   if (!compatible.length)
-    throw new GatewayError(400, 'aggregate_request_unsupported', 'No member supports the requested model and endpoint');
+    throw new GatewayError(
+      400,
+      transport === 'websocket' ? 'websocket_not_enabled' : 'aggregate_request_unsupported',
+      transport === 'websocket'
+        ? 'No aggregate member enables Responses WebSocket for this model'
+        : 'No member supports the requested model and endpoint',
+    );
   // 订阅账号的模型冷却按发往上游的模型名记录；并发名额在取出候选时占用。
   const available = compatible.filter(
     ({ channel, account, active, upstreamModel }) =>

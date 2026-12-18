@@ -5,7 +5,7 @@ import { KeyRound } from 'lucide-react';
 import { useState } from 'react';
 
 import { refreshCatalog } from '../lib/cache';
-import { channelTypeLabels } from '../lib/channels';
+import { channelTypeLabels, type ResponsesWebsocketMode, responsesWebsocketModeLabels } from '../lib/channels';
 import { type Endpoint, endpointProtocolNames, endpoints } from '../lib/endpoints';
 import { formError } from '../lib/format';
 import { percentToPpm, ppmToPercent } from '../lib/moderation';
@@ -83,6 +83,9 @@ export function ChannelForm({
   const [name, setName] = useState(initial?.name ?? '');
   const [type, setType] = useState(initial?.type ?? 'api');
   const [pricingMode, setPricingMode] = useState(initial?.pricingMode ?? 'unified');
+  const [responsesWebsocketMode, setResponsesWebsocketMode] = useState<ResponsesWebsocketMode>(
+    initial?.responsesWebsocketMode ?? 'off',
+  );
   const passthrough = type === 'aggregate' && pricingMode === 'passthrough';
   const [members, setMembers] = useState<CatalogData['channels'][number]['members']>(initial?.members ?? []);
   const [maximum, setMaximum] = useState(String(initial?.subscription?.maxConcurrent ?? 5));
@@ -158,6 +161,8 @@ export function ChannelForm({
   const fetching = fetchModels.isPending || fetchSubscriptionModels.isPending;
   const busy = task.isPending || fetching || startOAuth.isPending || renew.isPending || resetCreditBusy;
   const selectedEndpoints = type === 'aggregate' ? aggregateEndpoints : scopes;
+  const supportsResponsesWs =
+    (type === 'api' || (type === 'subscription' && provider === 'openai')) && scopes.includes('/v1/responses');
   const auditSummary =
     [Number(samplePercent) > 0 && `抽样 ${samplePercent}%`, Number(dailyFloor) > 0 && `每天保底 ${dailyFloor} 个会话`]
       .filter(Boolean)
@@ -182,6 +187,7 @@ export function ChannelForm({
           name,
           type,
           pricingMode: type === 'aggregate' ? pricingMode : 'unified',
+          responsesWebsocketMode: supportsResponsesWs ? responsesWebsocketMode : 'off',
           baseUrl: type === 'api' ? baseUrl : undefined,
           proxyUrl: type === 'aggregate' ? undefined : proxyInput,
           credential: type === 'api' ? credential || undefined : undefined,
@@ -237,7 +243,15 @@ export function ChannelForm({
                     disabled={busy}
                     onChange={(next) => {
                       setType(next);
-                      setScopes(next === 'subscription' ? data.subscriptionEndpoints[provider] : []);
+                      const nextScopes = next === 'subscription' ? data.subscriptionEndpoints[provider] : [];
+                      setScopes(nextScopes);
+                      if (
+                        !(
+                          (next === 'api' || (next === 'subscription' && provider === 'openai')) &&
+                          nextScopes.includes('/v1/responses')
+                        )
+                      )
+                        setResponsesWebsocketMode('off');
                       setDailyFloor(next === 'subscription' ? '1' : '0');
                       resetModels();
                     }}
@@ -289,6 +303,7 @@ export function ChannelForm({
                         setCallback('');
                         resetModels();
                         setScopes(data.subscriptionEndpoints[next]);
+                        if (next !== 'openai') setResponsesWebsocketMode('off');
                       }}
                     />
                   </Field.Root>
@@ -386,11 +401,32 @@ export function ChannelForm({
               ) : (
                 <EndpointFields
                   value={scopes}
-                  onChange={setScopes}
+                  onChange={(next) => {
+                    setScopes(next);
+                    if (!next.includes('/v1/responses')) setResponsesWebsocketMode('off');
+                  }}
                   options={type === 'subscription' ? data.subscriptionEndpoints[provider] : endpoints}
                 />
               )}
             </ChannelDisclosure>
+            {supportsResponsesWs && (
+              <Field.Root>
+                <Field.Label>Responses WebSocket</Field.Label>
+                <ViewSwitch
+                  label="Responses WebSocket"
+                  items={(['off', 'passthrough'] as const).map((value) => ({
+                    value,
+                    label: responsesWebsocketModeLabels[value],
+                  }))}
+                  value={responsesWebsocketMode}
+                  disabled={busy}
+                  onChange={setResponsesWebsocketMode}
+                />
+                <Field.HelperText>
+                  开启直通透传后，客户端可通过 GET /v1/responses 建立 WebSocket 长连接并直连上游。
+                </Field.HelperText>
+              </Field.Root>
+            )}
           </Stack>
         ),
         models: (

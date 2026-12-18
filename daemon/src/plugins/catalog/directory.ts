@@ -23,6 +23,7 @@ const channelColumns = {
   name: channels.name,
   type: channels.type,
   pricingMode: channels.pricingMode,
+  responsesWebsocketMode: channels.responsesWebsocketMode,
   baseUrl: channels.baseUrl,
   enabled: channels.enabled,
   isPublic: channels.isPublic,
@@ -127,6 +128,7 @@ export class ChannelDirectory {
           ...identity,
           type: 'subscription' as const,
           ...common,
+          responsesWebsocketMode: row.responsesWebsocketMode,
           subscription: {
             provider: account.provider,
             email: this.subscription.accountEmail(account.credentialEncrypted, account.provider),
@@ -160,6 +162,7 @@ export class ChannelDirectory {
         ...identity,
         type: 'api' as const,
         ...common,
+        responsesWebsocketMode: row.responsesWebsocketMode,
         baseUrl: row.baseUrl ?? '',
         maxConcurrent: row.maxConcurrent,
         activeRequests: this.concurrency.active(row.id),

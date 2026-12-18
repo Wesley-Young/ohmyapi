@@ -15,14 +15,14 @@ export class RequestLifecycle {
   clientDisconnected = false;
   private finalization?: Promise<void>;
   private stopResponse?: () => Promise<void>;
-  private readonly req: Request;
+  private readonly req: Pick<Request, 'signal'>;
   private readonly onComplete: () => void;
   private readonly disconnect = () => this.disconnectClient();
   private readonly onAbort = () => {
     void this.stopResponse?.();
   };
 
-  constructor(req: Request, onComplete: () => void) {
+  constructor(req: Pick<Request, 'signal'>, onComplete: () => void) {
     this.req = req;
     this.onComplete = onComplete;
     this.done = new Promise<void>((resolve) => {

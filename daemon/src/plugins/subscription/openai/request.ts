@@ -59,13 +59,15 @@ function isStandaloneFunctionCallOutput(item: Record<string, unknown>) {
   );
 }
 
-export function prepareBody(parsed: Record<string, unknown>, endpoint: Endpoint) {
+export function prepareBody(parsed: Record<string, unknown>, endpoint: Endpoint, options?: { websocket?: boolean }) {
   if (!providerSupports('openai', endpoint))
     throw new GatewayError(
       400,
       'subscription_endpoint_unsupported',
       'OpenAI subscriptions support Responses and compact only',
     );
+  if (options?.websocket && endpoint !== '/v1/responses')
+    throw new GatewayError(400, 'subscription_endpoint_unsupported', 'Responses WebSocket only supports /v1/responses');
   const body = structuredClone(parsed);
   if (body.service_tier == null) delete body.service_tier;
   else {
@@ -122,7 +124,8 @@ export function prepareBody(parsed: Record<string, unknown>, endpoint: Endpoint)
     return body;
   }
   body.store = false;
-  body.stream = true;
+  if (options?.websocket) delete body.stream;
+  else body.stream = true;
   for (const field of removedResponseFields) delete body[field];
   const instructions: string[] = [];
   for (const item of body.input as Record<string, unknown>[]) {

@@ -37,6 +37,10 @@ export type UsageEstimate = {
   searchSource: 'upstream' | 'observed' | 'request' | 'none';
 };
 
+export const requestTransports = ['http', 'websocket'] as const;
+export type RequestTransport = (typeof requestTransports)[number];
+export const requestTransport = pgEnum('request_transport', requestTransports);
+
 export const requestStatus = pgEnum('request_status', [
   'completed',
   'received',
@@ -60,6 +64,7 @@ export const requests = pgTable(
     modelId: uuid('model_id').references(() => models.id),
     requestedModel: text('requested_model').notNull(),
     endpoint: endpoint('endpoint').notNull(),
+    transport: requestTransport('transport').default('http').notNull(),
     channelId: uuid('channel_id').references(() => channels.id),
     subscriptionAccountId: uuid('subscription_account_id').references(() => subscriptionAccounts.id),
     status: requestStatus('status').default('received').notNull(),

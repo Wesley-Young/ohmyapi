@@ -25,7 +25,7 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, projectRoot, 'VITE_');
   const apiTarget = process.env.VITE_API_PROXY_TARGET ?? env.VITE_API_PROXY_TARGET ?? 'http://127.0.0.1:8000';
   // Keep the browser's Host so the backend can validate same-origin requests.
-  const proxy = { '/api': { target: apiTarget, changeOrigin: false }, '/v1': apiTarget };
+  const proxy = { '/api': { target: apiTarget, changeOrigin: false }, '/v1': { target: apiTarget, ws: true } };
 
   return {
     envDir: projectRoot,

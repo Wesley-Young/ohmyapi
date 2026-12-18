@@ -1,4 +1,10 @@
-import { GatewayError, protocolFor, type RequestTarget } from '@ohmyapi/protocols';
+import {
+  GatewayError,
+  protocolFor,
+  type RequestTarget,
+  responsesWebSocketBeta,
+  toWebSocketUrl,
+} from '@ohmyapi/protocols';
 
 import type { CredentialVault } from '../../core/vault.ts';
 import type { ChannelType, channels } from '../database/schema/catalog.ts';
@@ -37,12 +43,42 @@ type PreparedRequest = {
   usesModelOutputLimit?: boolean;
   onResponse?: (response: Response) => Promise<void>;
 };
+export type PrepareWebSocketTurnOptions = {
+  userId: string;
+  channel: typeof channels.$inferSelect;
+  request: Request;
+  endpoint: Endpoint;
+  target: RequestTarget;
+  foreignHistory: number;
+  parsed: Record<string, unknown>;
+  vault: CredentialVault;
+  signal: AbortSignal;
+  /** 本轮是否需要建立新的上游 WebSocket 握手；首轮为 true，复用长连接时为 false。 */
+  handshake: boolean;
+  reservation?: () => void;
+};
+
+export type PreparedWebSocketTurn = {
+  body: Record<string, unknown>;
+  billingBody?: Record<string, unknown>;
+  fastMultiplier?: number;
+  fastRequested?: boolean;
+  release?: () => void;
+  usesModelOutputLimit?: boolean;
+  /** handshake 为 true 时提供上游 WebSocket 地址和握手头。 */
+  url?: string;
+  headers?: Headers;
+  onHandshakeResponse?: (status: number, headers: Headers) => Promise<void>;
+};
+
 /** 订阅渠道由订阅模块实现，网关只依赖这一接口。 */
 export interface SubscriptionChannels {
   /** 为绑定订阅账号的渠道提供对应平台的适配器。 */
   adapterFor(channel: typeof channels.$inferSelect): Promise<ChannelAdapter>;
   /** 订阅平台是否支持该端点，用于聚合渠道选择成员。 */
   supportsEndpoint(provider: SubscriptionProvider, endpoint: Endpoint): boolean;
+  /** 订阅平台是否支持 OpenAI Responses WebSocket。 */
+  supportsResponsesWebSocket(provider: SubscriptionProvider): boolean;
   /** 订阅账号当前正在执行的请求数。 */
   activeRequests(accountId: string): number;
   /** 未达并发上限时同步占用订阅账号的一个名额，返回释放函数；已满或服务停止时返回 undefined。 */
@@ -51,6 +87,7 @@ export interface SubscriptionChannels {
 
 export interface ChannelAdapter {
   prepareRequest(options: PrepareRequestOptions): PreparedRequest | Promise<PreparedRequest>;
+  prepareWebSocketTurn?(options: PrepareWebSocketTurnOptions): PreparedWebSocketTurn | Promise<PreparedWebSocketTurn>;
   // 适配器负责将上游响应和用量交给统一的请求生命周期及计费收尾。
   forwardResponse(options: ForwardResponseOptions): Promise<Response>;
 }
@@ -67,6 +104,17 @@ const apiAdapter: ChannelAdapter = {
     headers.set('content-type', contentType ?? 'application/json');
     headers.set('accept', target.streaming ? 'text/event-stream' : 'application/json');
     return { url: upstream.url(channel.baseUrl, target), headers, body };
+  },
+  prepareWebSocketTurn({ channel, request, endpoint, target, parsed, vault, handshake }) {
+    if (!channel.baseUrl || !channel.credentialEncrypted)
+      throw new GatewayError(503, 'channel_unavailable', 'The API channel connection is not configured');
+    if (!handshake) return { body: parsed };
+    const { upstream } = protocolFor(endpoint);
+    const credential = vault.decrypt(channel.credentialEncrypted);
+    const headers = upstream.headers(request, credential);
+    headers.set('user-agent', 'ohmyapi');
+    if (!headers.get('openai-beta')) headers.set('openai-beta', responsesWebSocketBeta);
+    return { url: toWebSocketUrl(upstream.url(channel.baseUrl, target)), headers, body: parsed };
   },
   forwardResponse,
 };
