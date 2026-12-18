@@ -96,6 +96,14 @@ export function prepareBody(parsed: Record<string, unknown>, endpoint: Endpoint,
         // Codex 独立注入的外部上下文（如 ExternalMessage / fco_*）本身不带 call_id，
         // 不能把 item.id 提升为 call_id，否则上游会因找不到对应 function_call 返回 400。
         delete item.call_id;
+      } else if (
+        options?.websocket &&
+        typeof item.call_id === 'string' &&
+        item.call_id.length > 0 &&
+        item.call_id.length <= 64
+      ) {
+        // WebSocket 增量续链（previous_response_id）时，上游连接内保存的是原始 call_id（如 call_*），
+        // 必须原样保留以与上一轮的 function_call / custom_tool_call 配对。
       } else {
         const id = item.call_id ?? item.id;
         if (typeof id !== 'string' || !id) throw new GatewayError(400, 'invalid_request', 'Tool calls require call_id');
