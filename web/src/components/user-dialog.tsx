@@ -75,6 +75,56 @@ function ResetPassword({ userId }: { userId: string }) {
   );
 }
 
+function RenameUsername({ userId, value }: { userId: string; value: string }) {
+  const [draft, setDraft] = useState(value);
+  const task = useMutation(
+    trpc.admin.users.rename.mutationOptions({
+      onSuccess: async (updated) => {
+        setDraft(updated.username);
+        await refreshUser(userId);
+      },
+    }),
+  );
+  const error = formError(task.error);
+  const unchanged = draft.trim().toLowerCase() === value;
+  return (
+    <Section title="用户名">
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!task.isPending && !unchanged) task.mutate({ userId, username: draft });
+        }}
+      >
+        <Stack gap="4" maxW="400px">
+          <FormInput
+            label="登录用户名"
+            value={draft}
+            autoComplete="off"
+            required
+            minLength={3}
+            maxLength={64}
+            onChange={(event) => {
+              setDraft(event.target.value);
+              task.reset();
+            }}
+            error={error?.fields.username?.[0]}
+            helper="3–64 位小写字母、数字、点、下划线或连字符；会话和 API Key 不受影响"
+          />
+          <ErrorText>{error?.fields.username ? undefined : error?.message}</ErrorText>
+          {task.isSuccess && (
+            <Text role="status" fontSize="sm">
+              已保存
+            </Text>
+          )}
+          <PrimaryButton type="submit" size="sm" alignSelf="start" disabled={unchanged} loading={task.isPending}>
+            保存
+          </PrimaryButton>
+        </Stack>
+      </form>
+    </Section>
+  );
+}
+
 function ConcurrencyLimit({ userId, value, fallback }: { userId: string; value: number | null; fallback: number }) {
   const [draft, setDraft] = useState(value === null ? '' : String(value));
   const task = useMutation(
@@ -225,7 +275,7 @@ function Account({ user, onDeleted }: { user: AccountUser; onDeleted: () => void
 
 type UserTab = 'account' | 'groups' | 'grants' | 'blocks' | 'wallet';
 
-/** 管理单个用户：账号状态与角色、并发上限、钱包、密码、用户组、渠道授权与屏蔽、资金流水。 */
+/** 管理单个用户：账号状态与角色、用户名、并发上限、钱包、密码、用户组、渠道授权与屏蔽、资金流水。 */
 export function UserDialog({ userId, onClose }: { userId: string; onClose: () => void }) {
   const [page, setPage] = useState(0);
   const [tab, setTab] = useState<UserTab>('account');
@@ -377,6 +427,7 @@ export function UserDialog({ userId, onClose }: { userId: string; onClose: () =>
                         ]}
                       />
                       <Account user={user.data} onDeleted={onClose} />
+                      <RenameUsername userId={userId} value={user.data.username} />
                       <ConcurrencyLimit
                         userId={userId}
                         value={user.data.maxConcurrent}

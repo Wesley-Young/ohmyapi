@@ -3,12 +3,16 @@ import { queryClient, trpc } from './trpc';
 /** 用户的账号、钱包或授权变化后，刷新相关的管理与个人数据。 */
 export function refreshUser(userId: string) {
   return Promise.all([
+    queryClient.invalidateQueries(trpc.auth.me.queryFilter()),
     queryClient.invalidateQueries(trpc.admin.users.get.queryFilter({ userId })),
     queryClient.invalidateQueries(trpc.admin.users.list.pathFilter()),
     queryClient.invalidateQueries(trpc.admin.catalog.channelGrants.pathFilter()),
     queryClient.invalidateQueries(trpc.admin.groups.pathFilter()),
     queryClient.invalidateQueries(trpc.admin.wallet.get.queryFilter({ userId })),
     queryClient.invalidateQueries(trpc.admin.wallet.ledger.queryFilter({ userId })),
+    queryClient.invalidateQueries(trpc.admin.requests.pathFilter()),
+    queryClient.invalidateQueries(trpc.admin.stats.pathFilter()),
+    queryClient.invalidateQueries(trpc.admin.moderation.pathFilter()),
     queryClient.invalidateQueries(trpc.wallet.pathFilter()),
   ]);
 }

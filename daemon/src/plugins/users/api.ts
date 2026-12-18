@@ -52,6 +52,19 @@ const createBody = z
   })
   .meta({ id: 'CreateUser' });
 
+const updateBody = z
+  .object({
+    username: createUserInput.shape.username.optional().meta({
+      description: '新用户名，3–64 位小写字母、数字、点、下划线或连字符',
+      example: 'alice',
+    }),
+    status: z.enum(['active', 'disabled'], { error: '状态需为 active 或 disabled' }).optional().meta({
+      description: '用户状态，仅适用于普通用户；停用后登录会话立即失效，API Key 随即停止服务',
+    }),
+  })
+  .refine((body) => body.username !== undefined || body.status !== undefined, '请至少提供一项要修改的字段')
+  .meta({ id: 'UpdateUser' });
+
 const notFound = errorResponse('用户不存在或已删除');
 const unauthorized = errorResponse('缺少管理令牌，或令牌无效、已过期');
 const forbidden = errorResponse('令牌缺少所需权限');
@@ -161,34 +174,31 @@ export function userApi(users: UserService, auth: ApiAuth) {
         method: 'patch',
         path: '/admin/users/{userId}',
         tags: ['Users'],
-        summary: '启用或停用用户',
+        summary: '更新用户',
         description:
-          '适用于普通用户。停用后，用户的登录会话立即失效，API Key 随即停止服务；状态与当前相同时原样返回。需要权限 `users:write`。',
+          '修改用户名或启用、停用用户；至少提供一个字段。修改状态仅适用于普通用户，停用后用户的登录会话立即失效，API Key 随即停止服务；字段与当前相同时原样返回。需要权限 `users:write`。',
         security: write.security,
         middleware: [write.middleware] as const,
         request: {
           params: userIdParams,
-          body: jsonBody(
-            z
-              .object({ status: z.enum(['active', 'disabled'], { error: '状态需为 active 或 disabled' }) })
-              .meta({ id: 'UpdateUser' }),
-          ),
+          body: jsonBody(updateBody),
         },
         responses: {
           200: jsonResponse(userSchema, '更新后的用户'),
           400: errorResponse('参数无效'),
           401: unauthorized,
-          403: errorResponse('令牌缺少所需权限，或目标是管理员'),
+          403: errorResponse('令牌缺少所需权限，或尝试修改管理员的状态'),
           404: notFound,
+          409: errorResponse('用户名已存在'),
         },
       }),
       async (c) => {
-        const { userId } = c.req.valid('param');
-        const { status } = c.req.valid('json');
-        const user = await activeUser(users, userId);
-        if (user.status === status) return c.json(user, 200);
-        await users.manage(c.get('principal'), userId, status === 'active' ? 'enable' : 'disable');
-        return c.json(await activeUser(users, userId), 200);
+        const { id, username, role, status, maxConcurrent, allowOverdraft, createdAt } = await users.update(
+          c.get('principal'),
+          c.req.valid('param').userId,
+          c.req.valid('json'),
+        );
+        return c.json({ id, username, role, status, maxConcurrent, allowOverdraft, createdAt }, 200);
       },
     );
 }

@@ -2,6 +2,7 @@ import { adminProcedure } from '../../trpc/procedures.ts';
 import {
   createUserInput,
   listUsersInput,
+  renameUserInput,
   resetPasswordInput,
   setConcurrencyInput,
   setOverdraftInput,
@@ -20,6 +21,9 @@ export function userAdminRoutes(users: UserService) {
       .input(userIdInput)
       .mutation(({ ctx, input }) => users.manage(ctx.principal, input.userId, 'delete')),
     create: adminProcedure.input(createUserInput).mutation(({ ctx, input }) => users.create(ctx.principal, input)),
+    rename: adminProcedure
+      .input(renameUserInput)
+      .mutation(({ ctx, input }) => users.rename(ctx.principal, input.userId, input.username)),
     setRole: adminProcedure
       .input(setRoleInput)
       .mutation(({ ctx, input }) => users.setRole(ctx.principal, input.userId, input.role)),

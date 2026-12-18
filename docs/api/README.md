@@ -35,7 +35,7 @@ curl https://example.com/api/v1/me \
 | 权限            | 说明                         |
 | --------------- | ---------------------------- |
 | `users:read`    | 查看用户                     |
-| `users:write`   | 创建用户、启用或停用用户     |
+| `users:write`   | 创建用户、修改用户名、启用或停用用户 |
 | `wallet:read`   | 查看余额                     |
 | `wallet:write`  | 调整余额                     |
 | `channels:read` | 查看渠道、订阅额度和周期用量 |

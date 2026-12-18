@@ -7,11 +7,17 @@ import { createdCursor, decodeCursor, toCursorPage, toPage } from '../../core/pa
 import { recordAudit } from '../auth/audit.ts';
 import { generatePassword, hashPassword } from '../auth/password.ts';
 import { type AuthService, type Principal, publicUser } from '../auth/service.ts';
-import type { Database } from '../database/client.ts';
+import type { Database, Transaction } from '../database/client.ts';
 import { containsText, createdBefore, createdPosition, paginate } from '../database/query.ts';
 import { adminTokens, apiKeys, sessions, userGroupMembers, users, wallets } from '../database/schema/index.ts';
 import type { GroupService } from '../groups/service.ts';
 import { postLedgerEntry } from '../wallet/ledger.ts';
+
+function isUniqueViolation(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  if ('code' in error && error.code === '23505') return true;
+  return 'cause' in error && isUniqueViolation(error.cause);
+}
 
 export class UserService {
   static readonly token = serviceToken<UserService>('ohmyapi/users');
@@ -105,6 +111,81 @@ export class UserService {
       createdAt: user.createdAt.toISOString(),
       deleted: user.deletedAt !== null,
     };
+  }
+
+  /** 修改未删除用户的用户名；与当前相同时不修改。 */
+  async rename(principal: Principal, userId: string, username: string) {
+    return this.auth.authorized(principal, { admin: true }, async (tx, actor) => {
+      const [target] = await tx
+        .select()
+        .from(users)
+        .where(and(eq(users.id, userId), isNull(users.deletedAt)))
+        .for('update');
+      if (!target) throw new AppError('not_found', '用户不存在');
+      const updated = await this.applyRename(tx, actor.id, target, username);
+      return publicUser(updated);
+    });
+  }
+
+  /** 在同一事务内更新未删除用户的用户名和状态；修改状态仅适用于普通用户。 */
+  async update(principal: Principal, userId: string, patch: { username?: string; status?: 'active' | 'disabled' }) {
+    return this.auth.authorized(principal, { admin: true }, async (tx, actor) => {
+      const [target] = await tx
+        .select()
+        .from(users)
+        .where(and(eq(users.id, userId), isNull(users.deletedAt)))
+        .for('update');
+      if (!target) throw new AppError('not_found', '用户不存在');
+      if (patch.status !== undefined && target.role !== 'user')
+        throw new AppError('forbidden', '此操作仅适用于普通用户');
+      let current = target;
+      if (patch.username !== undefined) current = await this.applyRename(tx, actor.id, current, patch.username);
+      if (patch.status !== undefined && patch.status !== current.status) {
+        const [updated] = await tx.update(users).set({ status: patch.status }).where(eq(users.id, userId)).returning();
+        if (patch.status === 'disabled')
+          await tx
+            .update(sessions)
+            .set({ revokedAt: new Date() })
+            .where(and(eq(sessions.userId, userId), isNull(sessions.revokedAt)));
+        await recordAudit(tx, {
+          actorId: actor.id,
+          action: patch.status === 'active' ? 'user.enable' : 'user.disable',
+          targetType: 'user',
+          targetId: userId,
+          metadata: { username: updated.username },
+        });
+        current = updated;
+      }
+      return {
+        ...publicUser(current),
+        maxConcurrent: current.maxConcurrent,
+        allowOverdraft: current.allowOverdraft,
+        createdAt: current.createdAt.toISOString(),
+      };
+    });
+  }
+
+  private async applyRename(tx: Transaction, actorId: string, target: typeof users.$inferSelect, username: string) {
+    if (target.username === username) return target;
+    const [duplicate] = await tx
+      .select({ id: users.id })
+      .from(users)
+      .where(and(eq(users.username, username), isNull(users.deletedAt)));
+    if (duplicate) throw new AppError('conflict', '用户名已存在');
+    try {
+      const [updated] = await tx.update(users).set({ username }).where(eq(users.id, target.id)).returning();
+      await recordAudit(tx, {
+        actorId,
+        action: 'user.rename',
+        targetType: 'user',
+        targetId: target.id,
+        metadata: { previousUsername: target.username, username },
+      });
+      return updated;
+    } catch (error) {
+      if (isUniqueViolation(error)) throw new AppError('conflict', '用户名已存在', { cause: error });
+      throw error;
+    }
   }
 
   /** 设置用户的网关并发上限，覆盖全局配置；null 恢复使用全局配置。下一个请求起生效。 */

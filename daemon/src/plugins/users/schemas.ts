@@ -25,6 +25,7 @@ export const createUserInput = z.object({
     .optional(),
   allowOverdraft: z.boolean().default(false),
 });
+export const renameUserInput = userIdInput.extend({ username: usernameInput });
 export const setRoleInput = userIdInput.extend({ role: z.enum(['admin', 'user']) });
 export const setStatusInput = userIdInput.extend({ status: z.enum(['active', 'disabled']) });
 export const resetPasswordInput = userIdInput.extend({ password: passwordInput });
