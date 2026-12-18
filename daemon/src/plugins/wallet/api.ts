@@ -93,6 +93,50 @@ const ledgerQuery = z.object({
   limit: cursorLimitInput.meta({ description: '每页条数，1–100', example: 20 }),
 });
 
+const spendingRankingQuery = z
+  .object({
+    from: z.iso.datetime({ offset: true }).meta({
+      description: '起始时间（含），ISO 8601 带时区格式',
+      example: '2026-12-01T00:00:00+08:00',
+    }),
+    until: z.iso.datetime({ offset: true }).optional().meta({
+      description: '结束时间（不含），ISO 8601 带时区格式；留空时为当前时间，最大跨度 366 天',
+      example: '2026-12-19T00:00:00+08:00',
+    }),
+    limit: cursorLimitInput.meta({ description: '返回前 N 名，1–100，默认 20', example: 20 }),
+    role: z.enum(['user', 'admin'], { error: '角色需为 user 或 admin' }).optional().meta({
+      description: '只统计该角色的用户，如传 user 排除管理员',
+    }),
+    groupId: z.uuid('用户组标识无效').optional().meta({
+      description: '只统计该用户组内的当前成员',
+    }),
+  })
+  .refine(({ from, until }) => !until || Date.parse(from) < Date.parse(until), '开始时间必须早于结束时间');
+
+const spendingRankingEntrySchema = usageStatsSchema
+  .extend({
+    rank: z.number().int().positive().meta({ description: '排名，从 1 开始' }),
+    userId: z.uuid(),
+    username: z.string(),
+    role: z.enum(['admin', 'user']),
+    deleted: z.boolean().meta({ description: '该用户当前是否已删除' }),
+  })
+  .meta({ id: 'SpendingRankingEntry' });
+
+const spendingRankingSchema = z
+  .object({
+    currency: z.string().meta({ description: '显示用的货币单位', example: 'USD' }),
+    from: z.iso.datetime().meta({ description: '统计起始时间（含）' }),
+    until: z.iso.datetime().meta({ description: '统计结束时间（不含）' }),
+    total: usageStatsSchema
+      .extend({
+        userCount: z.number().int().meta({ description: '时间段内有消费的总用户数' }),
+      })
+      .meta({ description: '符合筛选条件的所有有消费用户的合计' }),
+    items: z.array(spendingRankingEntrySchema).meta({ description: '按已结算消费金额降序排列的前 N 名' }),
+  })
+  .meta({ id: 'SpendingRanking' });
+
 const adjustmentSchema = z
   .object({
     id: z.uuid(),
@@ -241,6 +285,53 @@ export function walletApi(wallet: WalletService, auth: ApiAuth) {
               createdAt: item.createdAt,
             })),
             nextCursor: page.nextCursor,
+          },
+          200,
+        );
+      },
+    )
+    .openapi(
+      createRoute({
+        method: 'get',
+        path: '/admin/wallet/spending-ranking',
+        tags: ['Wallet'],
+        summary: '用户消费排行',
+        description:
+          '统计指定时间段 `[from, until)` 内各用户的已结算消费并按消费金额降序返回前 N 名；仅包含有消费的用户，最大时间跨度 366 天。需要权限 `wallet:read`。',
+        security: read.security,
+        middleware: [read.middleware] as const,
+        request: { query: spendingRankingQuery },
+        responses: {
+          200: jsonResponse(spendingRankingSchema, '消费排行'),
+          400: errorResponse('参数或时间范围无效'),
+          401: unauthorized,
+          403: forbidden,
+          404: errorResponse('指定的用户组不存在'),
+        },
+      }),
+      async (c) => {
+        const result = await wallet.spendingRanking(c.req.valid('query'));
+        return c.json(
+          {
+            currency: result.currency,
+            from: result.from,
+            until: result.until,
+            total: {
+              userCount: result.total.userCount,
+              requestCount: result.total.requestCount,
+              tokens: result.total.tokens,
+              chargedAmount: result.total.chargedAmount,
+            },
+            items: result.items.map((item) => ({
+              rank: item.rank,
+              userId: item.userId,
+              username: item.username,
+              role: item.role,
+              deleted: item.deleted,
+              requestCount: item.requestCount,
+              tokens: item.tokens,
+              chargedAmount: item.chargedAmount,
+            })),
           },
           200,
         );

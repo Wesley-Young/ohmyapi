@@ -1,5 +1,5 @@
 import { serviceToken } from '@fraqjs/kernel';
-import { and, desc, eq, gte, lte, type SQL, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, lt, lte, type SQL, sql } from 'drizzle-orm';
 
 import { AppError } from '../../core/errors.ts';
 import { formatMoney, parseMoney } from '../../core/money.ts';
@@ -13,6 +13,8 @@ import {
   requestAttempts,
   requests,
   requestUsage,
+  userGroupMembers,
+  userGroups,
   users,
   walletLedger,
   wallets,
@@ -165,6 +167,83 @@ export class WalletService {
     if (sorted.length <= 11) return items;
     const rest = sorted.slice(10);
     return [...items.slice(0, 10), { userId: null, username: null, others: rest.length, ...sumStats(rest) }];
+  }
+
+  /** 指定时间段 `[from, until)` 内的用户消费排行；仅包含有已结算消费的用户，按消费金额降序。 */
+  async spendingRanking({
+    from,
+    until,
+    limit,
+    role,
+    groupId,
+  }: {
+    from: string;
+    until?: string;
+    limit: number;
+    role?: 'admin' | 'user';
+    groupId?: string;
+  }) {
+    const fromDate = new Date(from);
+    const untilDate = until ? new Date(until) : new Date();
+    if (fromDate.getTime() >= untilDate.getTime()) throw new AppError('bad_request', '开始时间必须早于结束时间');
+    if (untilDate.getTime() - fromDate.getTime() > 366 * 86_400_000)
+      throw new AppError('bad_request', '时间跨度不能超过 366 天');
+    if (groupId) {
+      const [group] = await this.db.select({ id: userGroups.id }).from(userGroups).where(eq(userGroups.id, groupId));
+      if (!group) throw new AppError('not_found', '用户组不存在');
+    }
+    const baseQuery = this.db
+      .select({
+        userId: requests.userId,
+        username: users.username,
+        role: users.role,
+        deletedAt: users.deletedAt,
+        ...usageStats(),
+      })
+      .from(requests)
+      .innerJoin(users, eq(users.id, requests.userId))
+      .leftJoin(requestUsage, eq(requestUsage.requestId, requests.id));
+    const scopedQuery = groupId
+      ? baseQuery.innerJoin(
+          userGroupMembers,
+          and(eq(userGroupMembers.userId, users.id), eq(userGroupMembers.groupId, groupId)),
+        )
+      : baseQuery;
+    const rows = await scopedQuery
+      .where(
+        and(
+          gte(requests.receivedAt, fromDate),
+          lt(requests.receivedAt, untilDate),
+          role ? eq(users.role, role) : undefined,
+        ),
+      )
+      .groupBy(requests.userId, users.username, users.role, users.deletedAt);
+    const spenders = rows
+      .filter((row) => BigInt(row.chargedMicros) > 0n)
+      .sort(
+        (a, b) =>
+          descending(a.chargedMicros, b.chargedMicros) ||
+          descending(a.requestCount, b.requestCount) ||
+          descending(a.tokens, b.tokens) ||
+          a.userId.localeCompare(b.userId),
+      );
+    return {
+      currency: this.currency,
+      from: fromDate.toISOString(),
+      until: untilDate.toISOString(),
+      total: {
+        userCount: spenders.length,
+        ...sumStats(spenders),
+      },
+      items: spenders.slice(0, limit).map(({ userId, username, role: userRole, deletedAt, ...stats }, index) => ({
+        rank: index + 1,
+        userId,
+        username,
+        role: userRole,
+        deleted: deletedAt !== null,
+        ...statsDto(stats),
+      })),
+    };
   }
 
   private async aggregateStats(userId?: string, range: StatsRange = '24h') {
