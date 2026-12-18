@@ -5,6 +5,7 @@ import { pageInput } from '../../core/pagination.ts';
 import { userIdInput } from '../users/schemas.ts';
 
 export const statsRangeInput = z.object({ range: z.enum(['24h', '30d']) });
+export const trendRangeInput = z.object({ range: z.enum(['7d', '30d']) });
 export const userLedgerInput = userIdInput.extend({ page: pageInput });
 export const adjustmentAmount = z.string().refine((value) => {
   try {
@@ -21,4 +22,5 @@ export const adjustWalletInput = userIdInput.extend({
 });
 
 export type StatsRange = z.infer<typeof statsRangeInput>['range'];
+export type TrendRange = z.infer<typeof trendRangeInput>['range'];
 export type AdjustWalletInput = z.infer<typeof adjustWalletInput>;

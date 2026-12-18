@@ -20,7 +20,7 @@ import {
   wallets,
 } from '../database/schema/index.ts';
 import { type LedgerEntry, ledgerAmounts, lockWallet, postLedgerEntry } from './ledger.ts';
-import type { AdjustWalletInput, StatsRange } from './schemas.ts';
+import type { AdjustWalletInput, StatsRange, TrendRange } from './schemas.ts';
 
 const ledgerDto = (entry: LedgerEntry) => ({
   id: entry.id,
@@ -112,7 +112,7 @@ export class WalletService {
   }
 
   /**
-   * 个人按消费排序；全站按请求数排行，前 10 名之后与未识别模型的请求合并为“其他”一行，合计仍与卡片一致。
+   * 个人按消费排序；全站按 Token 量排行，前 10 名之后与未识别模型的请求合并为“其他”一行，合计仍与卡片一致。
    * `others` 只在合并行上有值，表示其中已识别的模型数。
    */
   async models(userId: string | undefined, range: StatsRange) {
@@ -126,7 +126,9 @@ export class WalletService {
     const sorted = rows.sort((a, b) =>
       userId
         ? descending(a.chargedMicros, b.chargedMicros) || descending(a.requestCount, b.requestCount)
-        : descending(a.requestCount, b.requestCount) || descending(a.chargedMicros, b.chargedMicros),
+        : descending(a.tokens, b.tokens) ||
+          descending(a.requestCount, b.requestCount) ||
+          descending(a.chargedMicros, b.chargedMicros),
     );
     // Requests rejected before model resolution carry no model and are reported together.
     const items = sorted.map(({ modelId, name, ...stats }) => ({
@@ -256,13 +258,14 @@ export class WalletService {
   }
 
   /** 不传 `userId` 时统计全站。 */
-  async trend(userId?: string) {
+  async trend(userId?: string, range: TrendRange = '7d') {
     const now = new Date();
-    // Seven calendar days in Asia/Shanghai, including the current partial day.
+    // Calendar days in Asia/Shanghai, including the current partial day.
+    const totalDays = range === '30d' ? 30 : 7;
     const dayMs = 86_400_000;
     const offsetMs = 8 * 3_600_000;
     const today = new Date(now.getTime() + offsetMs).toISOString().slice(0, 10);
-    const start = new Date(`${today}T00:00:00+08:00`).getTime() - 6 * dayMs;
+    const start = new Date(`${today}T00:00:00+08:00`).getTime() - (totalDays - 1) * dayMs;
     const date = sql<string>`to_char(${requests.receivedAt} at time zone 'Asia/Shanghai', 'YYYY-MM-DD')`;
     const rows = await this.db
       .select({ date, ...usageStats() })
@@ -277,7 +280,7 @@ export class WalletService {
       )
       .groupBy(date);
     const byDate = new Map(rows.map((row) => [row.date, statsDto(row)]));
-    return Array.from({ length: 7 }, (_, index) => {
+    return Array.from({ length: totalDays }, (_, index) => {
       const date = new Date(start + index * dayMs + offsetMs).toISOString().slice(0, 10);
       return { date, ...(byDate.get(date) ?? { requestCount: '0', tokens: '0', chargedAmount: '0.000000' }) };
     });

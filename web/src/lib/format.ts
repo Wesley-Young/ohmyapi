@@ -58,6 +58,17 @@ export function currencySymbol(currency: string) {
 export const displayAmount = (value: string, currency: string | undefined) =>
   `${currency ? currencySymbol(currency) : ''}${displayMoney(value)}`;
 
+/** 带货币符号的两位小数金额，如 ¥241.16、<$0.01；货币未知时只显示数值。 */
+export function formatAmount(amount: string, currency: string | undefined) {
+  const symbol = currency ? currencySymbol(currency) : '';
+  const prefix = symbol && /[A-Za-z]$/.test(symbol) ? `${symbol} ` : symbol;
+  const value = Number(amount);
+  if (value > 0 && value < 0.005) return `<${prefix}0.01`;
+  const negative = value < 0;
+  const formatted = Math.abs(value).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return `${negative ? '-' : ''}${prefix}${formatted}`;
+}
+
 /** 金额字符串是否为零，如 "0.000000"。 */
 export const isZeroMoney = (value: string) => /^-?0(\.0*)?$/.test(value);
 

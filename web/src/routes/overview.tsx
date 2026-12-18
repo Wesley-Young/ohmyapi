@@ -117,11 +117,9 @@ export default function Overview() {
   const personalOptions = { enabled: personal, refetchOnMount: 'always', refetchInterval: 10000 } as const;
   const wallet = useQuery(trpc.wallet.get.queryOptions(undefined, personalOptions));
   const stats = useQuery(trpc.wallet.stats.queryOptions(undefined, personalOptions));
-  const trend = useQuery(trpc.wallet.trend.queryOptions(undefined, personalOptions));
   // 全站统计需要扫描时间窗口内的所有请求，刷新频率低于个人统计。
   const platformOptions = { enabled: !personal, refetchOnMount: 'always', refetchInterval: 60_000 } as const;
   const platform = useQuery(trpc.admin.stats.queryOptions(undefined, platformOptions));
-  const platformTrend = useQuery(trpc.admin.trend.queryOptions(undefined, platformOptions));
   return (
     <Stack gap="7">
       <Title
@@ -193,12 +191,7 @@ export default function Overview() {
               </Grid>
             )
           )}
-          <ErrorText>{formError(trend.error)?.message}</ErrorText>
-          {trend.isPending ? (
-            <Loading />
-          ) : (
-            trend.data && <UsageTrend days={trend.data} currency={wallet.data?.currency} />
-          )}
+          <UsageTrend currency={wallet.data?.currency} />
           <ModelUsage currency={wallet.data?.currency} />
         </>
       ) : (
@@ -228,12 +221,7 @@ export default function Overview() {
               </Grid>
             )
           )}
-          <ErrorText>{formError(platformTrend.error)?.message}</ErrorText>
-          {platformTrend.isPending ? (
-            <Loading />
-          ) : (
-            platformTrend.data && <UsageTrend days={platformTrend.data} currency={platform.data?.currency} />
-          )}
+          <UsageTrend scope="platform" currency={platform.data?.currency} />
           <ModelUsage scope="platform" currency={platform.data?.currency} />
           <UserUsage currency={platform.data?.currency} />
         </>

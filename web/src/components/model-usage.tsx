@@ -25,10 +25,10 @@ function share(value: bigint, total: bigint) {
 
 type Row = RouterOutputs['wallet']['models'][number];
 type Scope = 'self' | 'platform';
-// 个人关心钱花在哪个模型，占比按消费；全站看调用量排行，占比按请求数。
+// 个人关心钱花在哪个模型，占比按消费；全站按 Token 量排行，占比按 Token 量。
 const shareOf: Record<Scope, (row: Row) => bigint> = {
   self: (row) => micros(row.chargedAmount),
-  platform: (row) => BigInt(row.requestCount),
+  platform: (row) => BigInt(row.tokens),
 };
 const columns: { key: string; label: string; value: (row: Row, total: bigint, scope: Scope) => string }[] = [
   { key: 'requests', label: '请求数', value: (row) => formatCount(row.requestCount) },
@@ -78,7 +78,7 @@ export default function ModelUsage({ currency, scope = 'self' }: { currency?: st
                           ? `${column.label}（${currency}）`
                           : column.key === 'share'
                             ? scope === 'platform'
-                              ? '请求占比'
+                              ? 'Token 占比'
                               : '消费占比'
                             : column.label}
                       </Table.ColumnHeader>
