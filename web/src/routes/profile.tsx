@@ -5,12 +5,19 @@ import { useState } from 'react';
 import { AdminTokens } from '../components/admin-tokens';
 import { ChangePasswordDialog } from '../components/change-password';
 import { ErrorText, Panel, Title } from '../components/ui';
+import { ViewSwitch } from '../components/view-switch';
 import { useAuth } from '../lib/auth';
+import { type ColorModePreference, pickColorModeLabels, useColorMode } from '../lib/color-mode';
 import { formError } from '../lib/format';
 import { setSession, trpc } from '../lib/trpc';
 
+const colorModePreferences: readonly ColorModePreference[] = ['system', 'light', 'dark'];
+
 export default function Profile() {
   const { data: user } = useAuth();
+  const { preference, setPreference } = useColorMode();
+  const [colorModeLabels] = useState(pickColorModeLabels);
+  const colorModeOptions = colorModePreferences.map((value) => ({ value, label: colorModeLabels[value] }));
   const [changingPassword, setChangingPassword] = useState(false);
   const logout = useMutation(trpc.auth.logout.mutationOptions({ onSuccess: () => setSession(null) }));
   if (!user) return null;
@@ -22,7 +29,7 @@ export default function Profile() {
         <Panel>
           <Stack gap="6">
             <Stack gap="2">
-              <Text fontSize="sm" color="gray.500">
+              <Text fontSize="sm" color="fg.muted">
                 用户名
               </Text>
               <Text fontWeight="500" overflowWrap="anywhere">
@@ -30,10 +37,16 @@ export default function Profile() {
               </Text>
             </Stack>
             <Stack gap="2" align="start">
-              <Text fontSize="sm" color="gray.500">
+              <Text fontSize="sm" color="fg.muted">
                 账号角色
               </Text>
               <Badge>{user.role === 'admin' ? '管理员' : '用户'}</Badge>
+            </Stack>
+            <Stack gap="2" align="start">
+              <Text fontSize="sm" color="fg.muted">
+                外观
+              </Text>
+              <ViewSwitch label="外观" items={colorModeOptions} value={preference} onChange={setPreference} />
             </Stack>
           </Stack>
         </Panel>

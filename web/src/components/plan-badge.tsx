@@ -12,7 +12,7 @@ const tierStyles: Record<Tier, BadgeProps> = {
   free: { colorPalette: 'gray' },
   standard: { colorPalette: 'blue' },
   premium: { colorPalette: 'purple' },
-  luxury: { bg: '#FBF3DB', color: '#8A6A12' },
+  luxury: { bg: { base: '#FBF3DB', _dark: 'rgba(245, 185, 66, 0.16)' }, color: { base: '#8A6A12', _dark: '#F5C754' } },
   flagship: { bgImage: 'linear-gradient(135deg, #FFF1B8, #FFD45C 55%, #F2B419)', color: '#4A3200', gap: '1' },
   organization: { colorPalette: 'teal' },
 };

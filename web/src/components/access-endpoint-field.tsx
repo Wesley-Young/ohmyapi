@@ -19,7 +19,7 @@ export function AccessEndpointField({
   if (options.length < 2) {
     return (
       value.description && (
-        <Text color="gray.600" fontSize="sm" whiteSpace="pre-line">
+        <Text color="fg.muted" fontSize="sm" whiteSpace="pre-line">
           {value.description}
         </Text>
       )
@@ -45,7 +45,7 @@ export function AccessEndpointField({
         <NativeSelect.Indicator />
       </NativeSelect.Root>
       {value.description && (
-        <Field.HelperText color="gray.600" whiteSpace="pre-line">
+        <Field.HelperText color="fg.muted" whiteSpace="pre-line">
           {value.description}
         </Field.HelperText>
       )}

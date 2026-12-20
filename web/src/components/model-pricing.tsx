@@ -75,7 +75,7 @@ export function ModelPricing({
           <Heading as="h3" fontSize="md">
             定价规则
           </Heading>
-          <Text fontSize="xs" color="gray.500">
+          <Text fontSize="xs" color="fg.muted">
             {hasImages ? '按实际出图张数计费' : 'Token 单价按每百万计'}
           </Text>
         </HStack>
@@ -129,7 +129,7 @@ export function ModelPricing({
         </HStack>
       </HStack>
       {copyLunaPrice && !lunaModelId && (
-        <Text fontSize="sm" color="gray.500">
+        <Text fontSize="sm" color="fg.muted">
           请先为 gpt-5.6-luna 定价。
         </Text>
       )}
@@ -170,7 +170,7 @@ export function ModelPricing({
                       >
                         {r.label}
                       </NameAction>
-                      <Text fontSize="xs" color="gray.500">
+                      <Text fontSize="xs" color="fg.muted">
                         {conditionText(r)}
                       </Text>
                     </Table.Cell>
@@ -225,7 +225,7 @@ export function ModelPricing({
             </Table.Root>
           </Box>
           {!currentRules.length && (
-            <Text color="gray.500" fontSize="sm">
+            <Text color="fg.muted" fontSize="sm">
               请添加默认价格及所需条件规则。
             </Text>
           )}

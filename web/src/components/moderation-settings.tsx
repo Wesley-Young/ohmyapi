@@ -61,7 +61,7 @@ export function ModerationSettings({ settings, onClose }: { settings: Settings; 
                   name: channel.enabled ? channel.name : `${channel.name}（已禁用）`,
                 }))}
               />
-              <Text fontSize="sm" color="gray.500">
+              <Text fontSize="sm" color="fg.muted">
                 {channels.length
                   ? '通过所选决策接口审核；不选择渠道时停用审计。'
                   : `没有支持 ${endpoint} 端点的 API 渠道，请先添加。`}

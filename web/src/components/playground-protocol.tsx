@@ -24,7 +24,7 @@ export function PlaygroundProtocol({
           variant="ghost"
           size="sm"
           borderRadius="full"
-          color="gray.600"
+          color="fg.muted"
           flexShrink="1"
           minW="0"
           disabled={disabled}
@@ -45,7 +45,7 @@ export function PlaygroundProtocol({
                 if (endpoint) onChange(endpoint);
               }}
             >
-              <Menu.ItemGroupLabel fontSize="xs" color="gray.500">
+              <Menu.ItemGroupLabel fontSize="xs" color="fg.muted">
                 协议
               </Menu.ItemGroupLabel>
               {endpoints.map((endpoint) => (

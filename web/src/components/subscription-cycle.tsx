@@ -98,12 +98,12 @@ export function SubscriptionCycleDialog({ channelId, onClose }: { channelId: str
               <Text fontSize="2xl" fontWeight="600" fontVariantNumeric="tabular-nums">
                 {formatUsd(data.amount)}
               </Text>
-              <Text fontSize="sm" color="gray.500">
+              <Text fontSize="sm" color="fg.muted">
                 {formatCount(data.requests)} 个请求
               </Text>
             </HStack>
             {data.usedPercent !== null && (
-              <Text fontSize="sm" color="gray.600">
+              <Text fontSize="sm" color="fg.muted">
                 {data.projectedAmount !== null
                   ? `按已用 ${Math.round(data.usedPercent)}% 推算，整个周期约 ${formatUsd(data.projectedAmount)}`
                   : '已用不足 5%，暂不推算整个周期的额度'}
@@ -118,7 +118,7 @@ export function SubscriptionCycleDialog({ channelId, onClose }: { channelId: str
             <ErrorText>{formError(query.error)?.message}</ErrorText>
           </Stack>
           {(data.fallback.requests > 0 || data.unconfirmed.requests > 0 || data.unpricedRequests > 0) && (
-            <Stack gap="1" fontSize="sm" color="gray.600">
+            <Stack gap="1" fontSize="sm" color="fg.muted">
               {data.fallback.requests > 0 && (
                 <Text>
                   其中 {formatUsd(data.fallback.amount)}（{formatCount(data.fallback.requests)}{' '}
@@ -154,7 +154,7 @@ export function SubscriptionCycleDialog({ channelId, onClose }: { channelId: str
                 <Table.Body>
                   {data.models.map((row) => (
                     <Table.Row key={row.modelId ?? 'unknown'}>
-                      <Table.Cell color={row.name ? undefined : 'gray.500'}>
+                      <Table.Cell color={row.name ? undefined : 'fg.muted'}>
                         {row.name ? <ModelLabel model={row.name} /> : '未识别模型'}
                       </Table.Cell>
                       {[
@@ -172,12 +172,12 @@ export function SubscriptionCycleDialog({ channelId, onClose }: { channelId: str
               </Table.Root>
             </Box>
           ) : (
-            <Text fontSize="sm" color="gray.500">
+            <Text fontSize="sm" color="fg.muted">
               本周期暂无请求
             </Text>
           )}
           {data.provider === 'antigravity' && (
-            <Text fontSize="sm" color="gray.500">
+            <Text fontSize="sm" color="fg.muted">
               Antigravity 的 5h 和 7d 额度为 Gemini 模型共用的额度池。Claude、GPT-OSS
               等第三方模型使用另一个额度池，不计入已用比例，但其请求费用仍计入上方合计。
             </Text>

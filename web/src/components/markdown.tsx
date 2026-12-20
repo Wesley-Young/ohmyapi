@@ -69,20 +69,20 @@ export const Markdown = memo(function Markdown({ content, streaming }: { content
         '& li:has(> input[type=checkbox])': { listStyleType: 'none', ms: -5 },
         '& li > input[type=checkbox]': { me: 2, verticalAlign: 'middle' },
         '& strong': { fontWeight: 600 },
-        '& blockquote': { borderStartWidth: '3px', borderColor: 'gray.200', ps: 4, color: 'gray.600' },
-        '& hr': { my: 6, borderColor: 'gray.200' },
+        '& blockquote': { borderStartWidth: '3px', borderColor: 'border', ps: 4, color: 'fg.muted' },
+        '& hr': { my: 6, borderColor: 'border' },
         '& code': {
           fontFamily: 'mono',
           fontSize: '0.875em',
-          bg: 'gray.100',
+          bg: 'bg.muted',
           borderRadius: 'sm',
           px: '1',
           py: '0.5',
         },
         '& pre': {
-          bg: 'gray.50',
+          bg: 'bg.subtle',
           borderWidth: '1px',
-          borderColor: 'gray.200',
+          borderColor: 'border',
           borderRadius: 'lg',
           px: 4,
           py: 3,
@@ -91,13 +91,13 @@ export const Markdown = memo(function Markdown({ content, streaming }: { content
         },
         '& pre code': { bg: 'transparent', p: 0, fontSize: 'xs', whiteSpace: 'pre', overflowWrap: 'normal' },
         '& table': { borderCollapse: 'collapse', fontSize: 'sm', w: 'max-content' },
-        '& th, & td': { borderWidth: '1px', borderColor: 'gray.200', px: 3, py: 1.5 },
-        '& th': { bg: 'gray.50', fontWeight: 600 },
+        '& th, & td': { borderWidth: '1px', borderColor: 'border', px: 3, py: 1.5 },
+        '& th': { bg: 'bg.subtle', fontWeight: 600 },
         '& .katex': { fontSize: '1.1em' },
         // 长公式在自身区域内横向滚动，页面不出现横向溢出。
         '& .katex-display': { overflowX: 'auto', overflowY: 'hidden', py: 1 },
         '& .katex-display > .katex': { whiteSpace: 'nowrap' },
-        '& .katex-error': { color: 'red.600' },
+        '& .katex-error': { color: 'fg.error' },
       }}
     >
       <ReactMarkdown remarkPlugins={remarkPlugins} rehypePlugins={rehypePlugins} components={components}>

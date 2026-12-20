@@ -55,7 +55,7 @@ function EndpointFields({
         <Checkbox.Root
           key={endpoint}
           borderWidth="1px"
-          borderColor="gray.200"
+          borderColor="border"
           borderRadius="lg"
           px="3"
           py="2"
@@ -286,7 +286,7 @@ export function ChannelForm({
                       <ProviderIcon provider={provider} />
                       <Text fontWeight="500">{subscriptionProviderLabels[provider]}</Text>
                       {initial.subscription.email && (
-                        <Text fontSize="sm" overflowWrap="anywhere" minW="0" color="gray.600">
+                        <Text fontSize="sm" overflowWrap="anywhere" minW="0" color="fg.muted">
                           {initial.subscription.email}
                         </Text>
                       )}
@@ -413,7 +413,7 @@ export function ChannelForm({
                     </Badge>
                   ))}
                   {!selectedEndpoints.length && (
-                    <Text fontSize="sm" color="gray.500">
+                    <Text fontSize="sm" color="fg.muted">
                       请先选择提供端点的子渠道。
                     </Text>
                   )}

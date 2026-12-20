@@ -142,22 +142,22 @@ export function PricingPreview({
           </Stack>
         </form>
         {result && (
-          <Stack gap="3" borderTopWidth="1px" borderColor="gray.200" pt="4" role="status">
+          <Stack gap="3" borderTopWidth="1px" borderColor="border" pt="4" role="status">
             <HStack justify="space-between" align="baseline" gap="4" flexWrap="wrap">
-              <Text fontSize="sm" color="gray.500">
+              <Text fontSize="sm" color="fg.muted">
                 预计费用（不扣费）
               </Text>
               <Text fontSize="xl" fontWeight="600" fontVariantNumeric="tabular-nums">
                 {displayRange(result.total, result.maximum.total)} {result.currency}
               </Text>
             </HStack>
-            <Text fontSize="sm" color="gray.600" overflowWrap="anywhere">
+            <Text fontSize="sm" color="fg.muted" overflowWrap="anywhere">
               命中「{result.ruleLabel}」（{kinds[result.ruleKind]}），倍率{' '}
               {displayMultiplier(result.multiplier, result.maximum.multiplier)}
               {!byImage && `，上下文 ${formatCount(result.contextTokens)} Token`}
             </Text>
             {result.pricingMode === 'passthrough' && (
-              <Text fontSize="xs" color="gray.500">
+              <Text fontSize="xs" color="fg.muted">
                 透传倍率按全部成员配置计算费用区间，实际扣费取决于路由成员。
               </Text>
             )}
@@ -169,7 +169,7 @@ export function PricingPreview({
                     return (
                       <Table.Row key={item.category}>
                         <Table.Cell>{categories[item.category]}</Table.Cell>
-                        <Table.Cell textAlign="end" color="gray.600">
+                        <Table.Cell textAlign="end" color="fg.muted">
                           {formatCount(item.tokens)} {unit.quantity} × {item.price ? displayMoney(item.price) : '—'} /{' '}
                           {unit.price}
                         </Table.Cell>
@@ -186,7 +186,7 @@ export function PricingPreview({
                 </Table.Body>
               </Table.Root>
             </Box>
-            <Text color="gray.500" fontSize="xs">
+            <Text color="fg.muted" fontSize="xs">
               各项精确相加并应用倍率后，整次请求向上舍入到六位小数。
             </Text>
           </Stack>

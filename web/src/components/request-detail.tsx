@@ -26,19 +26,19 @@ import { ErrorText, Loading, PrimaryButton } from './ui';
 type Detail = RouterOutputs['requestDetail'];
 
 const requestStatuses = {
-  received: { label: '处理中', color: 'gray.400' },
-  reserved: { label: '已受理', color: 'gray.400' },
+  received: { label: '处理中', color: 'fg.subtle' },
+  reserved: { label: '已受理', color: 'fg.subtle' },
   forwarding: { label: '转发中', color: 'blue.500' },
   settling: { label: '结算中', color: 'blue.500' },
   settled: { label: '已结算', color: 'green.500' },
-  released: { label: '已释放', color: 'gray.300' },
+  released: { label: '已释放', color: 'fg.subtle' },
   rejected: { label: '已拒绝', color: 'red.500' },
   needs_review: { label: '待核对', color: 'orange.400' },
-  completed: { label: '历史未计费', color: 'gray.300' },
+  completed: { label: '历史未计费', color: 'fg.subtle' },
 } satisfies Record<Detail['status'], { label: string; color: string }>;
 
 const attemptStatuses = {
-  prepared: { label: '准备中', color: 'gray.300' },
+  prepared: { label: '准备中', color: 'fg.subtle' },
   forwarding: { label: '转发中', color: 'blue.500' },
   completed: { label: '已完成', color: 'green.500' },
   failed: { label: '失败', color: 'red.500' },
@@ -65,10 +65,10 @@ function Notice({ tone, children }: { tone: 'red' | 'orange'; children: ReactNod
       px="3.5"
       py="2.5"
       borderRadius="lg"
-      bg={`${tone}.50`}
+      bg={tone === 'red' ? 'bg.error' : 'bg.warning'}
       borderWidth="1px"
-      borderColor={`${tone}.200`}
-      color={`${tone}.700`}
+      borderColor={`${tone}.muted`}
+      color={`${tone}.fg`}
       fontSize="sm"
     >
       <Box pt="0.5" flexShrink="0">
@@ -92,7 +92,7 @@ function CopyValue({ label, value, display }: { label: string; value: string; di
           tabIndex={0}
           fontFamily="mono"
           fontSize="xs"
-          color="gray.500"
+          color="fg.muted"
           truncate
           borderRadius="sm"
           _focusVisible={{ outline: `2px solid ${brandColor}`, outlineOffset: '2px' }}
@@ -103,7 +103,7 @@ function CopyValue({ label, value, display }: { label: string; value: string; di
       <IconButton
         variant="ghost"
         size="2xs"
-        color="gray.400"
+        color="fg.subtle"
         _hover={{ color: textColor }}
         aria-label={copied ? `已复制${label}` : `复制${label}`}
         title={copied ? '已复制' : `复制${label}`}
@@ -151,7 +151,7 @@ function MetricsStrip({ detail, summary }: { detail: Detail; summary?: RequestIt
         value: (
           <>
             {values.rate.value}
-            <Text as="span" ms="1" fontSize="xs" fontWeight="400" color="gray.500">
+            <Text as="span" ms="1" fontSize="xs" fontWeight="400" color="fg.muted">
               tok/s
             </Text>
           </>
@@ -182,11 +182,11 @@ function MetricsStrip({ detail, summary }: { detail: Detail; summary?: RequestIt
   }
   if (!items.length) return null;
   return (
-    <Box bg="gray.50" borderWidth="1px" borderColor="gray.200" borderRadius="lg" px="4" py="3">
+    <Box bg="bg.subtle" borderWidth="1px" borderColor="border" borderRadius="lg" px="4" py="3">
       <Flex flexWrap="wrap" columnGap="7" rowGap="3">
         {items.map((item) => (
           <Stack key={item.label} gap="0.5" minW="0">
-            <Text fontSize="xs" color="gray.500">
+            <Text fontSize="xs" color="fg.muted">
               {item.label}
             </Text>
             <Text fontSize="sm" fontWeight="500" color={textColor} fontVariantNumeric="tabular-nums">
@@ -204,7 +204,7 @@ function Attempts({ attempts }: { attempts: Detail['attempts'] }) {
   return (
     <Stack as="ol" gap="3" listStyleType="none" position="relative">
       {attempts.length > 1 && (
-        <Box position="absolute" left="4px" top="2" bottom="2" borderLeftWidth="1px" borderColor="gray.200" />
+        <Box position="absolute" left="4px" top="2" bottom="2" borderLeftWidth="1px" borderColor="border" />
       )}
       {attempts.map((attempt) => {
         const status = attemptStatuses[attempt.status];
@@ -220,7 +220,7 @@ function Attempts({ attempts }: { attempts: Detail['attempts'] }) {
             <Stack gap="0.5" minW="0" flex="1">
               <HStack gap="2" minW="0" fontSize="sm">
                 <Box
-                  color="gray.500"
+                  color="fg.muted"
                   flexShrink="0"
                   role="img"
                   aria-label={attempt.channelType === 'api' ? 'API 渠道' : '订阅渠道'}
@@ -231,7 +231,7 @@ function Attempts({ attempts }: { attempts: Detail['attempts'] }) {
                   {attempt.channelName}
                 </Text>
                 {attempt.upstreamModel && (
-                  <Text fontSize="xs" fontFamily="mono" color="gray.500" truncate>
+                  <Text fontSize="xs" fontFamily="mono" color="fg.muted" truncate>
                     → {attempt.upstreamModel}
                   </Text>
                 )}
@@ -240,17 +240,17 @@ function Attempts({ attempts }: { attempts: Detail['attempts'] }) {
                   ms="auto"
                   flexShrink="0"
                   fontSize="xs"
-                  color="gray.500"
+                  color="fg.muted"
                   fontVariantNumeric="tabular-nums"
                 >
                   {attempt.httpStatus !== null && (
-                    <Text color={attempt.httpStatus >= 400 ? 'red.600' : 'gray.600'}>HTTP {attempt.httpStatus}</Text>
+                    <Text color={attempt.httpStatus >= 400 ? 'fg.error' : 'fg.muted'}>HTTP {attempt.httpStatus}</Text>
                   )}
                   {seconds !== null && <Text>{formatSeconds(Math.max(0, seconds))}</Text>}
                 </HStack>
               </HStack>
               {attempt.status === 'failed' && attempt.errorCode && (
-                <Text fontSize="xs" color="gray.500" fontFamily="mono" overflowWrap="anywhere">
+                <Text fontSize="xs" color="fg.muted" fontFamily="mono" overflowWrap="anywhere">
                   {attempt.errorCode}
                 </Text>
               )}
@@ -280,21 +280,21 @@ function PreviewItemsTable({
 
   return (
     <Stack gap="2">
-      <Box bg="white" borderWidth="1px" borderColor="gray.200" borderRadius="lg" overflow="hidden">
+      <Box bg="bg.panel" borderWidth="1px" borderColor="border" borderRadius="lg" overflow="hidden">
         <Box overflowX="auto">
           <Table.Root size="sm" whiteSpace="nowrap" fontVariantNumeric="tabular-nums">
             <Table.Header>
-              <Table.Row bg="gray.50">
-                <Table.ColumnHeader fontSize="xs" fontWeight="500" color="gray.500" py="2" px="3.5">
+              <Table.Row bg="bg.subtle">
+                <Table.ColumnHeader fontSize="xs" fontWeight="500" color="fg.muted" py="2" px="3.5">
                   类别
                 </Table.ColumnHeader>
-                <Table.ColumnHeader fontSize="xs" fontWeight="500" color="gray.500" py="2" px="3.5" textAlign="end">
+                <Table.ColumnHeader fontSize="xs" fontWeight="500" color="fg.muted" py="2" px="3.5" textAlign="end">
                   用量
                 </Table.ColumnHeader>
-                <Table.ColumnHeader fontSize="xs" fontWeight="500" color="gray.500" py="2" px="3.5" textAlign="end">
+                <Table.ColumnHeader fontSize="xs" fontWeight="500" color="fg.muted" py="2" px="3.5" textAlign="end">
                   单价
                 </Table.ColumnHeader>
-                <Table.ColumnHeader fontSize="xs" fontWeight="500" color="gray.500" py="2" px="3.5" textAlign="end">
+                <Table.ColumnHeader fontSize="xs" fontWeight="500" color="fg.muted" py="2" px="3.5" textAlign="end">
                   金额
                 </Table.ColumnHeader>
               </Table.Row>
@@ -303,30 +303,30 @@ function PreviewItemsTable({
               {visibleItems.map((item) => {
                 const zeroAmount = isZeroMoney(item.amount);
                 return (
-                  <Table.Row key={item.category} bg="white">
+                  <Table.Row key={item.category} bg="bg.panel">
                     <Table.Cell py="2.5" px="3.5" color={textColor}>
                       {priceCategories[item.category] ?? item.category}
                     </Table.Cell>
                     <Table.Cell py="2.5" px="3.5" textAlign="end">
                       {formatCount(item.tokens)} {priceUnits[item.unit].quantity}
                     </Table.Cell>
-                    <Table.Cell py="2.5" px="3.5" textAlign="end" color="gray.600">
+                    <Table.Cell py="2.5" px="3.5" textAlign="end" color="fg.muted">
                       {item.price === null ? (
-                        <Text as="span" color="gray.400">
+                        <Text as="span" color="fg.subtle">
                           —
                         </Text>
                       ) : (
                         `${symbol}${displayMoney(item.price)} / ${priceUnits[item.unit].price}`
                       )}
                     </Table.Cell>
-                    <Table.Cell py="2.5" px="3.5" textAlign="end" color={zeroAmount ? 'gray.400' : textColor}>
+                    <Table.Cell py="2.5" px="3.5" textAlign="end" color={zeroAmount ? 'fg.subtle' : textColor}>
                       {symbol}
                       {displayMoney(item.amount)}
                     </Table.Cell>
                   </Table.Row>
                 );
               })}
-              <Table.Row bg="gray.50" fontWeight="600" _last={{ '& td': { borderBottomWidth: '0' } }}>
+              <Table.Row bg="bg.subtle" fontWeight="600" _last={{ '& td': { borderBottomWidth: '0' } }}>
                 <Table.Cell py="2.5" px="3.5" color={textColor}>
                   合计
                 </Table.Cell>
@@ -335,7 +335,7 @@ function PreviewItemsTable({
                 <Table.Cell py="2.5" px="3.5" textAlign="end" color={textColor}>
                   {symbol}
                   {displayMoney(preview.total)}{' '}
-                  <Text as="span" fontSize="xs" fontWeight="400" color="gray.500">
+                  <Text as="span" fontSize="xs" fontWeight="400" color="fg.muted">
                     {currency}
                   </Text>
                 </Table.Cell>
@@ -350,7 +350,7 @@ function PreviewItemsTable({
           variant="ghost"
           size="xs"
           alignSelf="start"
-          color="gray.500"
+          color="fg.muted"
           px="1"
           h="auto"
           py="1"
@@ -381,20 +381,20 @@ function LedgerSection({
         justify="space-between"
         align="center"
         borderTopWidth="1px"
-        borderColor="gray.100"
+        borderColor="border.muted"
         pt="4"
         fontSize="sm"
-        color="gray.500"
+        color="fg.muted"
       >
         <Text fontWeight="500">关联流水</Text>
-        <Text fontSize="xs" color="gray.400">
+        <Text fontSize="xs" color="fg.subtle">
           无关联流水
         </Text>
       </Flex>
     );
   }
   return (
-    <Stack as="section" gap="3" borderTopWidth="1px" borderColor="gray.100" pt="4">
+    <Stack as="section" gap="3" borderTopWidth="1px" borderColor="border.muted" pt="4">
       <Button
         type="button"
         variant="plain"
@@ -410,27 +410,27 @@ function LedgerSection({
           {open ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronRight size={14} aria-hidden="true" />}
           <span>关联流水</span>
         </HStack>
-        <Text as="span" fontSize="xs" fontWeight="400" color="gray.500" fontVariantNumeric="tabular-nums">
+        <Text as="span" fontSize="xs" fontWeight="400" color="fg.muted" fontVariantNumeric="tabular-nums">
           {ledger.length} 条记录
         </Text>
       </Button>
       {open && (
-        <Box bg="white" borderWidth="1px" borderColor="gray.200" borderRadius="lg" overflow="hidden">
+        <Box bg="bg.panel" borderWidth="1px" borderColor="border" borderRadius="lg" overflow="hidden">
           <Box overflowX="auto">
             <Table.Root size="sm" whiteSpace="nowrap" fontVariantNumeric="tabular-nums">
               <Table.Header>
-                <Table.Row bg="gray.50">
-                  <Table.ColumnHeader fontSize="xs" fontWeight="500" color="gray.500" py="2" px="3.5">
+                <Table.Row bg="bg.subtle">
+                  <Table.ColumnHeader fontSize="xs" fontWeight="500" color="fg.muted" py="2" px="3.5">
                     类型
                   </Table.ColumnHeader>
-                  <Table.ColumnHeader fontSize="xs" fontWeight="500" color="gray.500" py="2" px="3.5">
+                  <Table.ColumnHeader fontSize="xs" fontWeight="500" color="fg.muted" py="2" px="3.5">
                     时间
                   </Table.ColumnHeader>
-                  <Table.ColumnHeader fontSize="xs" fontWeight="500" color="gray.500" py="2" px="3.5" textAlign="end">
+                  <Table.ColumnHeader fontSize="xs" fontWeight="500" color="fg.muted" py="2" px="3.5" textAlign="end">
                     余额变化
                   </Table.ColumnHeader>
                   {ledgerHolds && (
-                    <Table.ColumnHeader fontSize="xs" fontWeight="500" color="gray.500" py="2" px="3.5" textAlign="end">
+                    <Table.ColumnHeader fontSize="xs" fontWeight="500" color="fg.muted" py="2" px="3.5" textAlign="end">
                       冻结变化
                     </Table.ColumnHeader>
                   )}
@@ -438,25 +438,25 @@ function LedgerSection({
               </Table.Header>
               <Table.Body>
                 {ledger.map((entry) => (
-                  <Table.Row key={entry.id} bg="white" _last={{ '& td': { borderBottomWidth: '0' } }}>
+                  <Table.Row key={entry.id} bg="bg.panel" _last={{ '& td': { borderBottomWidth: '0' } }}>
                     <Table.Cell py="2.5" px="3.5" whiteSpace="normal" minW="120px">
                       <Stack gap="0.5">
                         <Text color={textColor}>{ledgerKinds[entry.kind]}</Text>
                         {(entry.kind === 'correction' || entry.kind === 'adjustment') && entry.reason && (
-                          <Text fontSize="xs" color="gray.500" overflowWrap="anywhere">
+                          <Text fontSize="xs" color="fg.muted" overflowWrap="anywhere">
                             {entry.reason}
                           </Text>
                         )}
                       </Stack>
                     </Table.Cell>
-                    <Table.Cell py="2.5" px="3.5" color="gray.600">
+                    <Table.Cell py="2.5" px="3.5" color="fg.muted">
                       {localDate(entry.createdAt)}
                     </Table.Cell>
                     <Table.Cell py="2.5" px="3.5" textAlign="end" color={textColor}>
                       {displayMoney(entry.amount)}
                     </Table.Cell>
                     {ledgerHolds && (
-                      <Table.Cell py="2.5" px="3.5" textAlign="end" color="gray.600">
+                      <Table.Cell py="2.5" px="3.5" textAlign="end" color="fg.muted">
                         {displayMoney(entry.reservedAmount)}
                       </Table.Cell>
                     )}
@@ -531,7 +531,7 @@ export function RequestDetail({
               px={{ base: '4', sm: '6' }}
               py="4"
               borderBottomWidth="1px"
-              borderColor="gray.100"
+              borderColor="border.muted"
               alignItems="start"
               gap="4"
               flex="none"
@@ -542,10 +542,10 @@ export function RequestDetail({
                     <Dialog.Title fontSize="lg" fontWeight="600" color={textColor} overflowWrap="anywhere">
                       <ModelLabel model={r.model} size={18} />
                     </Dialog.Title>
-                    <HStack flexWrap="wrap" columnGap="3" rowGap="1" fontSize="xs" color="gray.500">
+                    <HStack flexWrap="wrap" columnGap="3" rowGap="1" fontSize="xs" color="fg.muted">
                       <HStack gap="1.5">
                         <StatusDot color={status.color} ring="transparent" />
-                        <Text color="gray.700" fontWeight="500">
+                        <Text color="fg.muted" fontWeight="500">
                           {status.label}
                         </Text>
                       </HStack>
@@ -557,7 +557,7 @@ export function RequestDetail({
                               as="span"
                               display="inline-flex"
                               alignItems="center"
-                              color="gray.400"
+                              color="fg.subtle"
                               role="img"
                               aria-label={requestTransportLabels[r.transport]}
                             >
@@ -572,7 +572,7 @@ export function RequestDetail({
                     </HStack>
                   </Stack>
                   <Stack gap="0.5" align={{ base: 'start', sm: 'end' }} flexShrink="0">
-                    <Text fontSize="xs" color="gray.500">
+                    <Text fontSize="xs" color="fg.muted">
                       扣费金额
                     </Text>
                     <Text
@@ -587,7 +587,7 @@ export function RequestDetail({
                       {r.charged === null ? '—' : `${symbol}${displayMoney(r.charged)}`}
                     </Text>
                     {(!isZeroMoney(r.held) || !isZeroMoney(r.reserved)) && (
-                      <Text fontSize="xs" color="gray.500" fontVariantNumeric="tabular-nums">
+                      <Text fontSize="xs" color="fg.muted" fontVariantNumeric="tabular-nums">
                         {!isZeroMoney(r.held) && `冻结 ${symbol}${displayMoney(r.held)}`}
                         {!isZeroMoney(r.held) && !isZeroMoney(r.reserved) && ' · '}
                         {!isZeroMoney(r.reserved) && `原预占 ${symbol}${displayMoney(r.reserved)}`}
@@ -623,11 +623,11 @@ export function RequestDetail({
                           px="3.5"
                           py="2.5"
                           borderRadius="lg"
-                          bg="orange.50"
+                          bg="bg.warning"
                           borderWidth="1px"
-                          borderColor="orange.200"
+                          borderColor="orange.muted"
                         >
-                          <HStack gap="2" color="orange.800" fontSize="sm">
+                          <HStack gap="2" color="orange.fg" fontSize="sm">
                             <CircleAlert size={15} aria-hidden="true" style={{ flexShrink: 0 }} />
                             <Text fontWeight="500">该请求等待核对费用</Text>
                           </HStack>
@@ -658,7 +658,7 @@ export function RequestDetail({
                             </Text>
                           )}
                           {(r.errorCode || r.httpStatus !== null) && (
-                            <Text fontSize="xs" color="red.600" fontFamily="mono" overflowWrap="anywhere">
+                            <Text fontSize="xs" color="fg.error" fontFamily="mono" overflowWrap="anywhere">
                               {r.errorCode} {r.httpStatus !== null && `(HTTP ${r.httpStatus})`}
                             </Text>
                           )}
@@ -672,7 +672,7 @@ export function RequestDetail({
                           <Heading as="h3" fontSize="sm" fontWeight="600" color={textColor}>
                             转发路径
                           </Heading>
-                          <Box bg="white" borderWidth="1px" borderColor="gray.200" borderRadius="lg" px="4" py="3">
+                          <Box bg="bg.panel" borderWidth="1px" borderColor="border" borderRadius="lg" px="4" py="3">
                             <Stack gap="3">
                               {r.attempts.length > 0 && <Attempts attempts={r.attempts} />}
                               {(r.upstreamRequestId || r.subscriptionAccountId) && (
@@ -682,9 +682,9 @@ export function RequestDetail({
                                   rowGap="1.5"
                                   pt={r.attempts.length > 0 ? '2.5' : '0'}
                                   borderTopWidth={r.attempts.length > 0 ? '1px' : '0'}
-                                  borderColor="gray.100"
+                                  borderColor="border.muted"
                                   fontSize="xs"
-                                  color="gray.500"
+                                  color="fg.muted"
                                 >
                                   {r.upstreamRequestId && (
                                     <HStack gap="1.5" minW="0">
@@ -734,7 +734,7 @@ export function RequestDetail({
 
                           {r.preview && (
                             <>
-                              <HStack flexWrap="wrap" columnGap="4" rowGap="1" fontSize="xs" color="gray.500">
+                              <HStack flexWrap="wrap" columnGap="4" rowGap="1" fontSize="xs" color="fg.muted">
                                 <Text>
                                   规则{' '}
                                   <Text as="span" color={textColor} fontWeight="500">
@@ -777,12 +777,12 @@ export function RequestDetail({
                           )}
 
                           {r.pricing?.source === 'administrator_amount' && (
-                            <Text fontSize="sm" color="gray.700">
+                            <Text fontSize="sm" color="fg.muted">
                               已按管理员核对费用结算，依据：{String(r.pricing.reason)}
                             </Text>
                           )}
                           {r.pricing?.source === 'no_usage_reported' && (
-                            <Text fontSize="sm" color="gray.700">
+                            <Text fontSize="sm" color="fg.muted">
                               上游未报告用量，已按 0 结算。
                             </Text>
                           )}

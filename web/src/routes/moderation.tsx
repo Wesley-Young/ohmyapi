@@ -94,19 +94,19 @@ export default function Moderation() {
         <Loading />
       ) : items.length ? (
         <Stack gap="4">
-          <Box borderWidth="1px" borderColor="gray.200" borderRadius="xl" bg="white" overflow="hidden">
+          <Box borderWidth="1px" borderColor="border" borderRadius="xl" bg="bg.panel" overflow="hidden">
             <Grid
               display={{ base: 'none', lg: 'grid' }}
               templateColumns={moderationOuterColumns}
               columnGap={{ base: '3', xl: '5' }}
               px={{ base: '3.5', xl: '4' }}
               py="2"
-              bg="gray.50"
+              bg="bg.subtle"
               borderBottomWidth="1px"
-              borderColor="gray.200"
+              borderColor="border"
               fontSize="xs"
               fontWeight="500"
-              color="gray.500"
+              color="fg.muted"
               aria-hidden="true"
             >
               <Text>用户</Text>
@@ -128,13 +128,13 @@ export default function Moderation() {
                     key={item.id}
                     as="article"
                     aria-label={`${item.user.username} ${item.requestedModel}`}
-                    bg="white"
+                    bg="bg.panel"
                     borderTopWidth="1px"
-                    borderColor="gray.100"
+                    borderColor="border.muted"
                     _first={{ borderTopWidth: '0' }}
                     transition="background-color 0.15s ease"
                     css={{ '@media (prefers-reduced-motion: reduce)': { transition: 'none' } }}
-                    _hover={{ bg: 'gray.50' }}
+                    _hover={{ bg: 'bg.subtle' }}
                   >
                     <Grid
                       templateColumns={moderationOuterColumns}
@@ -162,7 +162,7 @@ export default function Moderation() {
                             {item.user.username}
                           </Text>
                         </NameAction>
-                        <Text fontSize="xs" color="gray.500" fontVariantNumeric="tabular-nums" truncate>
+                        <Text fontSize="xs" color="fg.muted" fontVariantNumeric="tabular-nums" truncate>
                           {localDateTime(item.lastSeenAt)}
                         </Text>
                       </Stack>
@@ -184,7 +184,7 @@ export default function Moderation() {
                             color={textColor}
                             css={{ '& > span': { truncate: true } }}
                           />
-                          <Text fontSize="xs" color="gray.500" truncate title={channelText}>
+                          <Text fontSize="xs" color="fg.muted" truncate title={channelText}>
                             {channelText}
                           </Text>
                         </Stack>
@@ -196,7 +196,7 @@ export default function Moderation() {
                         </HStack>
 
                         <HStack justify={{ base: 'start', lg: 'end' }} gap="1.5" minW="0">
-                          <Text as="span" display={{ base: 'inline', lg: 'none' }} fontSize="xs" color="gray.500">
+                          <Text as="span" display={{ base: 'inline', lg: 'none' }} fontSize="xs" color="fg.muted">
                             请求数
                           </Text>
                           <Text fontSize="sm" fontWeight="500" color={textColor} fontVariantNumeric="tabular-nums">
@@ -236,7 +236,7 @@ export default function Moderation() {
           <PageControls page={page} hasMore={list.data?.hasMore ?? false} pending={list.isFetching} onPage={setPage} />
         </Stack>
       ) : (
-        <Text py="8" color="gray.500" fontSize="sm">
+        <Text py="8" color="fg.muted" fontSize="sm">
           {filter === 'alerts' ? '暂无待确认的预警' : '暂无审计记录'}
         </Text>
       )}

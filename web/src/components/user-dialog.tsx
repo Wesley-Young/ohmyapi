@@ -189,7 +189,7 @@ function Account({ user, onDeleted }: { user: AccountUser; onDeleted: () => void
   );
   return (
     <Section title="账号操作">
-      <Stack gap="4" separator={<Separator borderColor="gray.100" />}>
+      <Stack gap="4" separator={<Separator borderColor="border.muted" />}>
         {user.role === 'user' && (
           <SettingRow
             title="状态"
@@ -396,11 +396,11 @@ export function UserDialog({ userId, onClose }: { userId: string; onClose: () =>
                       fontSize={{ base: 'xs', sm: 'sm' }}
                       whiteSpace="nowrap"
                       flexShrink="0"
-                      _selected={{ color: 'gray.900', '--indicator-color': brandColor }}
+                      _selected={{ color: 'fg', '--indicator-color': brandColor }}
                     >
                       {label}
                       {count !== undefined && count > 0 && (
-                        <Text as="span" fontSize="xs" color="gray.500" fontVariantNumeric="tabular-nums">
+                        <Text as="span" fontSize="xs" color="fg.muted" fontVariantNumeric="tabular-nums">
                           {count}
                         </Text>
                       )}

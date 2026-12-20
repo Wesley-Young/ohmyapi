@@ -27,12 +27,12 @@ export function VerdictBadge({ item }: { item: Item }) {
 function TextBlock({ label, text }: { label: string; text: string }) {
   return (
     <Stack gap="1.5">
-      <Text fontSize="xs" fontWeight="600" color="gray.500">
+      <Text fontSize="xs" fontWeight="600" color="fg.muted">
         {label}
       </Text>
       <Box
         borderWidth="1px"
-        borderColor="gray.200"
+        borderColor="border"
         borderRadius="lg"
         px="3"
         py="2"

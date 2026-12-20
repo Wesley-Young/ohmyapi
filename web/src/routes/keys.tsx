@@ -73,7 +73,7 @@ function ExportMenu({
         <Menu.Positioner>
           <Menu.Content minW="160px" borderRadius="xl">
             <Menu.ItemGroup>
-              <Menu.ItemGroupLabel fontSize="xs" color="gray.500">
+              <Menu.ItemGroupLabel fontSize="xs" color="fg.muted">
                 导出到
               </Menu.ItemGroupLabel>
               {exportTargets.map((target) => (
@@ -167,19 +167,19 @@ export default function Keys() {
         data.data && (
           <>
             {data.data.items.length ? (
-              <Box borderWidth="1px" borderColor="gray.200" borderRadius="xl" bg="white" overflow="hidden">
+              <Box borderWidth="1px" borderColor="border" borderRadius="xl" bg="bg.panel" overflow="hidden">
                 <Grid
                   display={{ base: 'none', lg: 'grid' }}
                   templateColumns={keyOuterColumns}
                   columnGap={{ base: '3', xl: '5' }}
                   px={{ base: '3.5', xl: '4' }}
                   py="2"
-                  bg="gray.50"
+                  bg="bg.subtle"
                   borderBottomWidth="1px"
-                  borderColor="gray.200"
+                  borderColor="border"
                   fontSize="xs"
                   fontWeight="500"
-                  color="gray.500"
+                  color="fg.muted"
                   aria-hidden="true"
                 >
                   <Text>名称</Text>
@@ -210,13 +210,13 @@ export default function Keys() {
                         key={key.id}
                         as="article"
                         aria-label={key.name}
-                        bg={inactive ? 'gray.50' : 'white'}
+                        bg={inactive ? 'bg.subtle' : 'bg.panel'}
                         borderTopWidth="1px"
-                        borderColor="gray.100"
+                        borderColor="border.muted"
                         _first={{ borderTopWidth: '0' }}
                         transition="background-color 0.15s ease"
                         css={{ '@media (prefers-reduced-motion: reduce)': { transition: 'none' } }}
-                        _hover={{ bg: inactive ? undefined : 'gray.50' }}
+                        _hover={{ bg: inactive ? undefined : 'bg.subtle' }}
                       >
                         <Grid
                           templateColumns={keyOuterColumns}
@@ -229,7 +229,7 @@ export default function Keys() {
                         >
                           <Stack gridArea="identity" gap="0.5" minW="0">
                             {key.revokedAt ? (
-                              <Text fontSize="sm" fontWeight="600" color="gray.500" truncate>
+                              <Text fontSize="sm" fontWeight="600" color="fg.muted" truncate>
                                 {key.name}
                               </Text>
                             ) : (
@@ -238,7 +238,7 @@ export default function Keys() {
                                 alignSelf="start"
                                 fontSize="sm"
                                 fontWeight="600"
-                                color={inactive ? 'gray.500' : textColor}
+                                color={inactive ? 'fg.muted' : textColor}
                                 disabled={deletion.isPending}
                                 onClick={() => {
                                   close();
@@ -251,7 +251,7 @@ export default function Keys() {
                               </NameAction>
                             )}
                             <HStack gap="1" minW="0">
-                              <Text as="span" fontFamily="mono" fontSize="xs" color="gray.500" truncate>
+                              <Text as="span" fontFamily="mono" fontSize="xs" color="fg.muted" truncate>
                                 {key.token.slice(0, 12)}…
                               </Text>
                               <IconButton
@@ -259,7 +259,7 @@ export default function Keys() {
                                 size="2xs"
                                 minW="5"
                                 h="5"
-                                color="gray.500"
+                                color="fg.muted"
                                 aria-label={
                                   copiedId === key.id ? `已复制「${key.name}」的 Key` : `复制「${key.name}」的 Key`
                                 }
@@ -293,13 +293,13 @@ export default function Keys() {
                             minW="0"
                           >
                             <HStack gap="2" minW="0">
-                              <Text as="span" display={{ base: 'inline', lg: 'none' }} fontSize="xs" color="gray.500">
+                              <Text as="span" display={{ base: 'inline', lg: 'none' }} fontSize="xs" color="fg.muted">
                                 渠道
                               </Text>
                               {key.channelId && <ChannelVendorIcon vendor={vendors.data?.get(key.channelId)} />}
                               <Text
                                 fontSize="sm"
-                                color={key.channelName ? (inactive ? 'gray.500' : textColor) : 'gray.500'}
+                                color={key.channelName ? (inactive ? 'fg.muted' : textColor) : 'fg.muted'}
                                 truncate
                                 title={key.channelName ?? '未绑定'}
                               >
@@ -314,19 +314,19 @@ export default function Keys() {
 
                             <Stack gap="0.5" minW="0">
                               <HStack gap="1.5" minW="0">
-                                <Text as="span" display={{ base: 'inline', lg: 'none' }} fontSize="xs" color="gray.500">
+                                <Text as="span" display={{ base: 'inline', lg: 'none' }} fontSize="xs" color="fg.muted">
                                   状态
                                 </Text>
                                 <Text
                                   fontSize="sm"
-                                  color={inactive ? 'gray.500' : !key.channelId ? 'orange.600' : textColor}
+                                  color={inactive ? 'fg.muted' : !key.channelId ? 'fg.warning' : textColor}
                                 >
                                   {statusLabel}
                                 </Text>
                               </HStack>
                               <Text
                                 fontSize="xs"
-                                color="gray.400"
+                                color="fg.subtle"
                                 fontVariantNumeric="tabular-nums"
                                 truncate
                                 title={`有效期：${expiryLabel}`}
@@ -336,13 +336,13 @@ export default function Keys() {
                             </Stack>
 
                             <HStack justify={{ base: 'start', lg: 'end' }} gap="1.5" minW="0">
-                              <Text as="span" display={{ base: 'inline', lg: 'none' }} fontSize="xs" color="gray.500">
+                              <Text as="span" display={{ base: 'inline', lg: 'none' }} fontSize="xs" color="fg.muted">
                                 24h
                               </Text>
                               <Text
                                 fontSize="sm"
                                 fontWeight="500"
-                                color={inactive ? 'gray.500' : textColor}
+                                color={inactive ? 'fg.muted' : textColor}
                                 fontVariantNumeric="tabular-nums"
                                 whiteSpace="nowrap"
                               >
@@ -351,13 +351,13 @@ export default function Keys() {
                             </HStack>
 
                             <HStack justify={{ base: 'start', lg: 'end' }} gap="1.5" minW="0">
-                              <Text as="span" display={{ base: 'inline', lg: 'none' }} fontSize="xs" color="gray.500">
+                              <Text as="span" display={{ base: 'inline', lg: 'none' }} fontSize="xs" color="fg.muted">
                                 30d
                               </Text>
                               <Text
                                 fontSize="sm"
                                 fontWeight="500"
-                                color={inactive ? 'gray.500' : textColor}
+                                color={inactive ? 'fg.muted' : textColor}
                                 fontVariantNumeric="tabular-nums"
                                 whiteSpace="nowrap"
                               >
@@ -388,7 +388,7 @@ export default function Keys() {
                             <IconButton
                               variant="ghost"
                               size="sm"
-                              color="red.600"
+                              color="fg.error"
                               aria-label={`删除 Key「${key.name}」`}
                               disabled={deletion.isPending}
                               loading={deletion.isPending && deletion.variables?.keyId === key.id}
@@ -404,7 +404,7 @@ export default function Keys() {
                 </Box>
               </Box>
             ) : (
-              <Text color="gray.500" py="8" fontSize="sm">
+              <Text color="fg.muted" py="8" fontSize="sm">
                 暂无 Key
               </Text>
             )}

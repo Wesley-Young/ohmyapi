@@ -43,19 +43,19 @@ export function AdminTokens() {
       {tokens.isPending ? (
         <Loading />
       ) : tokens.data?.length ? (
-        <Box borderWidth="1px" borderColor="gray.200" borderRadius="xl" bg="white" overflow="hidden">
+        <Box borderWidth="1px" borderColor="border" borderRadius="xl" bg="bg.panel" overflow="hidden">
           <Grid
             display={{ base: 'none', lg: 'grid' }}
             templateColumns={tokenOuterColumns}
             columnGap={{ base: '3', xl: '5' }}
             px={{ base: '3.5', xl: '4' }}
             py="2"
-            bg="gray.50"
+            bg="bg.subtle"
             borderBottomWidth="1px"
-            borderColor="gray.200"
+            borderColor="border"
             fontSize="xs"
             fontWeight="500"
-            color="gray.500"
+            color="fg.muted"
             aria-hidden="true"
           >
             <Text>名称</Text>
@@ -74,13 +74,13 @@ export function AdminTokens() {
                   key={token.id}
                   as="article"
                   aria-label={token.name}
-                  bg={expired ? 'gray.50' : 'white'}
+                  bg={expired ? 'bg.subtle' : 'bg.panel'}
                   borderTopWidth="1px"
-                  borderColor="gray.100"
+                  borderColor="border.muted"
                   _first={{ borderTopWidth: '0' }}
                   transition="background-color 0.15s ease"
                   css={{ '@media (prefers-reduced-motion: reduce)': { transition: 'none' } }}
-                  _hover={{ bg: expired ? undefined : 'gray.50' }}
+                  _hover={{ bg: expired ? undefined : 'bg.subtle' }}
                 >
                   <Grid
                     templateColumns={tokenOuterColumns}
@@ -92,10 +92,10 @@ export function AdminTokens() {
                     alignItems="center"
                   >
                     <Stack gridArea="identity" gap="0.5" minW="0">
-                      <Text fontSize="sm" fontWeight="600" color={expired ? 'gray.500' : textColor} truncate>
+                      <Text fontSize="sm" fontWeight="600" color={expired ? 'fg.muted' : textColor} truncate>
                         {token.name}
                       </Text>
-                      <Text fontFamily="mono" fontSize="xs" color="gray.500" truncate>
+                      <Text fontFamily="mono" fontSize="xs" color="fg.muted" truncate>
                         oma_admin_…{token.hint}
                       </Text>
                     </Stack>
@@ -109,7 +109,7 @@ export function AdminTokens() {
                       minW="0"
                     >
                       <HStack gap="1.5" flexWrap="wrap" minW="0">
-                        <Text as="span" display={{ base: 'inline', lg: 'none' }} fontSize="xs" color="gray.500">
+                        <Text as="span" display={{ base: 'inline', lg: 'none' }} fontSize="xs" color="fg.muted">
                           权限
                         </Text>
                         {adminScopes
@@ -122,12 +122,12 @@ export function AdminTokens() {
                       </HStack>
 
                       <HStack gap="1.5" flexWrap="wrap" minW="0">
-                        <Text as="span" display={{ base: 'inline', lg: 'none' }} fontSize="xs" color="gray.500">
+                        <Text as="span" display={{ base: 'inline', lg: 'none' }} fontSize="xs" color="fg.muted">
                           有效期
                         </Text>
                         <Text
                           fontSize="sm"
-                          color={expired ? 'gray.500' : textColor}
+                          color={expired ? 'fg.muted' : textColor}
                           fontVariantNumeric="tabular-nums"
                           truncate
                         >
@@ -141,10 +141,10 @@ export function AdminTokens() {
                       </HStack>
 
                       <HStack gap="1.5" minW="0">
-                        <Text as="span" display={{ base: 'inline', lg: 'none' }} fontSize="xs" color="gray.500">
+                        <Text as="span" display={{ base: 'inline', lg: 'none' }} fontSize="xs" color="fg.muted">
                           最近使用
                         </Text>
-                        <Text fontSize="sm" color="gray.500" fontVariantNumeric="tabular-nums" truncate>
+                        <Text fontSize="sm" color="fg.muted" fontVariantNumeric="tabular-nums" truncate>
                           {token.lastUsedAt ? localDate(token.lastUsedAt) : '从未使用'}
                         </Text>
                       </HStack>
@@ -167,7 +167,7 @@ export function AdminTokens() {
           </Box>
         </Box>
       ) : (
-        <Text color="gray.500" fontSize="sm">
+        <Text color="fg.muted" fontSize="sm">
           暂无令牌
         </Text>
       )}

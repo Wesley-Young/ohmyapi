@@ -156,7 +156,7 @@ export default function Playground() {
           <Button
             size="sm"
             variant="ghost"
-            color="gray.500"
+            color="fg.muted"
             disabled={busy || !messages.length}
             onClick={() => {
               setMessages([]);
@@ -172,7 +172,7 @@ export default function Playground() {
           <Button
             size="sm"
             variant="ghost"
-            color="gray.500"
+            color="fg.muted"
             disabled={imageState.busy || (!imageState.turns.length && !imageState.draftSources.length)}
             onClick={() => imageSession.clear()}
           >
@@ -227,7 +227,7 @@ export default function Playground() {
                   py="8"
                   textAlign="center"
                 >
-                  <Text color="gray.500" fontSize="sm">
+                  <Text color="fg.muted" fontSize="sm">
                     {ready ? '试一试「给我讲个程序员冷笑话」' : '请先选择渠道和模型'}
                   </Text>
                 </Flex>
@@ -236,12 +236,12 @@ export default function Playground() {
                   {messages.map((message, index) => (
                     <Stack key={message.id} gap="2" align={message.role === 'user' ? 'end' : 'start'} minW="0">
                       {message.role !== 'user' && (
-                        <Text fontSize="xs" color="gray.500" fontWeight="500" overflowWrap="anywhere">
+                        <Text fontSize="xs" color="fg.muted" fontWeight="500" overflowWrap="anywhere">
                           {message.metadata?.model ?? 'AI'}
                         </Text>
                       )}
                       <Box
-                        bg={message.role === 'user' ? 'gray.100' : 'white'}
+                        bg={message.role === 'user' ? 'bg.muted' : 'bg.panel'}
                         px={message.role === 'user' ? 5 : 0}
                         py={message.role === 'user' ? 3 : 0}
                         borderRadius="2xl"
@@ -254,7 +254,7 @@ export default function Playground() {
                         ) : messageText(message) ? (
                           <Markdown content={messageText(message)} streaming={busy && index === messages.length - 1} />
                         ) : (
-                          <Text color="gray.500" fontSize="sm" lineHeight="1.9">
+                          <Text color="fg.muted" fontSize="sm" lineHeight="1.9">
                             {busy ? '等待回复…' : '未返回文字内容'}
                           </Text>
                         )}
@@ -269,7 +269,7 @@ export default function Playground() {
                               columnGap="3"
                               rowGap="1"
                               fontSize="xs"
-                              color="gray.500"
+                              color="fg.muted"
                             >
                               {usageFields.map(([field, label]) => {
                                 const count = message.metadata?.usage?.[field];
@@ -288,7 +288,7 @@ export default function Playground() {
                             <IconButton
                               variant="ghost"
                               size="xs"
-                              color="gray.500"
+                              color="fg.muted"
                               aria-label="重试"
                               disabled={!ready}
                               onClick={() => {
@@ -304,7 +304,7 @@ export default function Playground() {
                     </Stack>
                   ))}
                   {busy && (
-                    <Text role="status" color="gray.500" fontSize="xs">
+                    <Text role="status" color="fg.muted" fontSize="xs">
                       {status === 'submitted' ? '正在连接…' : '正在生成…'}
                     </Text>
                   )}
@@ -329,21 +329,21 @@ export default function Playground() {
             overflowY="auto"
           >
             {(options.error || error || (!options.isPending && !chatChannels.length)) && (
-              <Box overflowWrap="anywhere" bg="white" borderRadius="lg" p="3" pointerEvents="auto">
+              <Box overflowWrap="anywhere" bg="bg.panel" borderRadius="lg" p="3" pointerEvents="auto">
                 <ErrorText>{formError(options.error)?.message ?? error?.message}</ErrorText>
                 {!options.isPending && !options.error && !chatChannels.length && (
-                  <Text fontSize="sm" color="gray.500">
+                  <Text fontSize="sm" color="fg.muted">
                     当前账号暂无可用的对话模型，请联系管理员开通渠道。
                   </Text>
                 )}
               </Box>
             )}
             <Box
-              bg="white"
+              bg="bg.panel"
               pointerEvents="auto"
               flexShrink="0"
               borderWidth="1px"
-              borderColor="gray.200"
+              borderColor="border"
               borderRadius="24px"
               boxShadow="0 4px 24px rgba(0, 0, 0, 0.06)"
               p={{ base: 3, md: 4 }}
@@ -441,10 +441,10 @@ export default function Playground() {
             </Box>
             <Text
               fontSize="xs"
-              color="gray.500"
+              color="fg.muted"
               textAlign="center"
               px="2"
-              bg="white"
+              bg="bg.panel"
               borderRadius="md"
               alignSelf="center"
               pointerEvents="auto"

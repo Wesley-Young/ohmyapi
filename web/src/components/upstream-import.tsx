@@ -94,7 +94,7 @@ export function UpstreamImport({
       aria-label="导入上游模型"
       gap="3"
       borderWidth="1px"
-      borderColor="gray.200"
+      borderColor="border"
       borderRadius="lg"
       p="4"
     >
@@ -102,7 +102,7 @@ export function UpstreamImport({
         <Text fontSize="sm" fontWeight="500">
           导入上游模型
         </Text>
-        <Text fontSize="xs" color="gray.500">
+        <Text fontSize="xs" color="fg.muted">
           上游返回 {result.names.length} 个模型，{fresh.length} 个未添加
           {result.ignored ? `，忽略 ${result.ignored} 个无效条目` : ''}
           {result.unavailable ? `，跳过 ${result.unavailable} 个不可选模型` : ''}。<b>对外名称决定计费使用的模型。</b>
@@ -138,14 +138,14 @@ export function UpstreamImport({
           全不选
         </Button>
       </HStack>
-      <Box maxH="360px" overflowY="auto" borderTopWidth="1px" borderColor="gray.100" pt="3">
+      <Box maxH="360px" overflowY="auto" borderTopWidth="1px" borderColor="border.muted" pt="3">
         <Grid
           templateColumns={rowColumns}
           columnGap="3"
           mb="2"
           display={{ base: 'none', sm: 'grid' }}
           fontSize="xs"
-          color="gray.500"
+          color="fg.muted"
           aria-hidden="true"
         >
           <Box w="4" />
@@ -179,7 +179,7 @@ export function UpstreamImport({
                 <ModelLabel model={upstream} />
               </Text>
               {added ? (
-                <Text gridArea="target" fontSize="sm" color="gray.500" overflowWrap="anywhere">
+                <Text gridArea="target" fontSize="sm" color="fg.muted" overflowWrap="anywhere">
                   已添加为 {added.join('、')}
                 </Text>
               ) : (
@@ -212,7 +212,7 @@ export function UpstreamImport({
           );
         })}
         {!visible.length && (
-          <Text py="4" textAlign="center" fontSize="sm" color="gray.500">
+          <Text py="4" textAlign="center" fontSize="sm" color="fg.muted">
             没有匹配的模型
           </Text>
         )}

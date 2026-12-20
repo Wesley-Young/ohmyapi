@@ -97,7 +97,7 @@ export function ChannelUsersDialog({
                   </Checkbox.Root>
                 ))}
                 {!data.data.items.length && (
-                  <Text color="gray.500" fontSize="sm">
+                  <Text color="fg.muted" fontSize="sm">
                     没有匹配的用户
                   </Text>
                 )}
@@ -118,7 +118,7 @@ export function ChannelUsersDialog({
             取消
           </Button>
           {changes.length > 0 && (
-            <Text fontSize="sm" color="gray.500" role="status">
+            <Text fontSize="sm" color="fg.muted" role="status">
               已修改 {changes.length} 个用户
             </Text>
           )}
@@ -184,11 +184,11 @@ function UserChannelChecklist({
         current && (
           <>
             <Flex justify="space-between" align="center" gap="3" flexWrap="wrap">
-              <Text fontSize="sm" color="gray.500">
+              <Text fontSize="sm" color="fg.muted">
                 {hint}
               </Text>
               {channels.length > 0 && (
-                <Text fontSize="xs" color="gray.500" fontVariantNumeric="tabular-nums">
+                <Text fontSize="xs" color="fg.muted" fontVariantNumeric="tabular-nums">
                   {countLabel} {selected.length} / {channels.length}
                 </Text>
               )}
@@ -207,11 +207,11 @@ function UserChannelChecklist({
               />
             )}
             {channels.length === 0 ? (
-              <Text color="gray.500" fontSize="sm">
+              <Text color="fg.muted" fontSize="sm">
                 {empty}
               </Text>
             ) : visible.length === 0 ? (
-              <Text color="gray.500" fontSize="sm">
+              <Text color="fg.muted" fontSize="sm">
                 没有匹配的渠道
               </Text>
             ) : (
@@ -233,10 +233,10 @@ function UserChannelChecklist({
                       borderWidth="1px"
                       borderRadius="lg"
                       cursor={pending ? 'not-allowed' : 'pointer'}
-                      bg={checked ? 'gray.50' : 'white'}
-                      borderColor={checked ? 'gray.400' : 'gray.200'}
+                      bg={checked ? 'bg.subtle' : 'bg.panel'}
+                      borderColor={checked ? 'border.emphasized' : 'border'}
                       transition="background-color 0.15s ease, border-color 0.15s ease"
-                      _hover={pending ? undefined : { bg: 'gray.50', borderColor: checked ? 'gray.400' : 'gray.300' }}
+                      _hover={pending ? undefined : { bg: 'bg.subtle', borderColor: 'border.emphasized' }}
                       css={{ '@media (prefers-reduced-motion: reduce)': { transition: 'none' } }}
                       onCheckedChange={(e) => {
                         onEdit();
@@ -294,7 +294,7 @@ function UserChannelChecklist({
                   </Button>
                 )}
                 {saved && !hasChanges && (
-                  <Text role="status" fontSize="sm" color="gray.600">
+                  <Text role="status" fontSize="sm" color="fg.muted">
                     {savedText}
                   </Text>
                 )}

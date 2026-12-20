@@ -276,7 +276,7 @@ export function PlaygroundImage({
           align="center"
           justify="center"
           gap="2"
-          bg="rgba(255, 255, 255, 0.94)"
+          bg={{ base: 'rgba(255, 255, 255, 0.94)', _dark: 'rgba(15, 15, 17, 0.94)' }}
           borderWidth="2px"
           borderStyle="dashed"
           borderColor={brandColor}
@@ -285,13 +285,13 @@ export function PlaygroundImage({
           textAlign="center"
           px="6"
         >
-          <Flex w="12" h="12" align="center" justify="center" borderRadius="full" bg="gray.100" color={brandColor}>
+          <Flex w="12" h="12" align="center" justify="center" borderRadius="full" bg="bg.muted" color={brandColor}>
             <Upload size={22} aria-hidden="true" />
           </Flex>
-          <Text fontSize="md" fontWeight="600" color="#171717">
+          <Text fontSize="md" fontWeight="600" color="fg">
             松开以添加图片进行编辑
           </Text>
-          <Text fontSize="xs" color="gray.500">
+          <Text fontSize="xs" color="fg.muted">
             支持 PNG、JPEG、WebP、GIF，单次最多 {MAX_IMAGE_SOURCES} 张，总大小不超过 24 MB
           </Text>
         </Flex>
@@ -317,7 +317,7 @@ export function PlaygroundImage({
             <Loading />
           ) : !turns.length ? (
             <Flex flex="1" direction="column" align="center" justify="center" gap="4" px="4" py="8" textAlign="center">
-              <Text color="gray.500" fontSize="sm">
+              <Text color="fg.muted" fontSize="sm">
                 {ready
                   ? '输入描述生成图片，或上传、拖放图片进行编辑'
                   : !optionsError && !channels.length
@@ -343,7 +343,7 @@ export function PlaygroundImage({
               {turns.map((turn) => (
                 <Stack key={turn.id} gap="4">
                   <Stack gap="2" align="end" minW="0">
-                    <Box bg="gray.100" px="5" py="3" borderRadius="2xl" maxW="85%">
+                    <Box bg="bg.muted" px="5" py="3" borderRadius="2xl" maxW="85%">
                       <Stack gap="2.5">
                         {turn.sources.length > 0 && (
                           <HStack gap="2" flexWrap="wrap">
@@ -358,10 +358,10 @@ export function PlaygroundImage({
                                 borderRadius="lg"
                                 overflow="hidden"
                                 borderWidth="1px"
-                                borderColor="gray.200"
-                                bg="white"
+                                borderColor="border"
+                                bg="bg.panel"
                                 cursor="zoom-in"
-                                _hover={{ borderColor: 'gray.400' }}
+                                _hover={{ borderColor: 'border.emphasized' }}
                                 _focusVisible={{ outline: `2px solid ${brandColor}`, outlineOffset: '2px' }}
                                 aria-label={`查看原图 ${source.name}`}
                                 onClick={() =>
@@ -382,7 +382,7 @@ export function PlaygroundImage({
 
                   <Stack gap="2.5" align="start" minW="0">
                     <HStack gap="2" flexWrap="wrap">
-                      <Text fontSize="xs" color="gray.500" fontWeight="500" overflowWrap="anywhere">
+                      <Text fontSize="xs" color="fg.muted" fontWeight="500" overflowWrap="anywhere">
                         {turn.modelName}
                       </Text>
                       <Badge size="xs" variant="subtle" colorPalette="gray">
@@ -404,9 +404,9 @@ export function PlaygroundImage({
                       <Flex
                         w={{ base: 'full', sm: '280px' }}
                         h="220px"
-                        bg="gray.50"
+                        bg="bg.subtle"
                         borderWidth="1px"
-                        borderColor="gray.200"
+                        borderColor="border"
                         borderRadius="xl"
                         direction="column"
                         align="center"
@@ -414,8 +414,8 @@ export function PlaygroundImage({
                         gap="2.5"
                         role="status"
                       >
-                        <Spinner size="sm" color="gray.500" />
-                        <Text fontSize="xs" color="gray.500">
+                        <Spinner size="sm" color="fg.muted" />
+                        <Text fontSize="xs" color="fg.muted">
                           {turn.operation === 'edit' ? '正在编辑图片…' : '正在生成图片…'}
                         </Text>
                       </Flex>
@@ -433,10 +433,10 @@ export function PlaygroundImage({
                             <Box
                               key={image.id}
                               borderWidth="1px"
-                              borderColor="gray.200"
+                              borderColor="border"
                               borderRadius="xl"
                               overflow="hidden"
-                              bg="gray.50"
+                              bg="bg.subtle"
                             >
                               <Button
                                 type="button"
@@ -448,7 +448,7 @@ export function PlaygroundImage({
                                 w="full"
                                 borderRadius="none"
                                 cursor="zoom-in"
-                                bg="gray.50"
+                                bg="bg.subtle"
                                 _focusVisible={{ outline: `2px solid ${brandColor}`, outlineOffset: '-2px' }}
                                 aria-label={`放大查看图片 ${imageIndex + 1}`}
                                 onClick={() =>
@@ -470,9 +470,9 @@ export function PlaygroundImage({
                               </Button>
                               <HStack
                                 justify="space-between"
-                                bg="white"
+                                bg="bg.panel"
                                 borderTopWidth="1px"
-                                borderColor="gray.100"
+                                borderColor="border.muted"
                                 px="3"
                                 py="1.5"
                                 gap="2"
@@ -481,7 +481,7 @@ export function PlaygroundImage({
                                   type="button"
                                   size="xs"
                                   variant="ghost"
-                                  color="gray.700"
+                                  color="fg.muted"
                                   disabled={busy}
                                   onClick={() => startEditingImage(image)}
                                 >
@@ -492,7 +492,7 @@ export function PlaygroundImage({
                                   <IconButton
                                     variant="ghost"
                                     size="xs"
-                                    color="gray.500"
+                                    color="fg.muted"
                                     aria-label="查看大图"
                                     onClick={() =>
                                       setPreview({
@@ -508,7 +508,7 @@ export function PlaygroundImage({
                                   <IconButton
                                     variant="ghost"
                                     size="xs"
-                                    color="gray.500"
+                                    color="fg.muted"
                                     aria-label="下载图片"
                                     onClick={() => void downloadGeneratedImage(image)}
                                   >
@@ -522,7 +522,7 @@ export function PlaygroundImage({
                         {turn.images.length === 1 &&
                           turn.images[0].revisedPrompt &&
                           turn.images[0].revisedPrompt !== turn.prompt && (
-                            <Text fontSize="xs" color="gray.500" maxW="680px">
+                            <Text fontSize="xs" color="fg.muted" maxW="680px">
                               修订提示词：{turn.images[0].revisedPrompt}
                             </Text>
                           )}
@@ -539,7 +539,7 @@ export function PlaygroundImage({
                             columnGap="3"
                             rowGap="1"
                             fontSize="xs"
-                            color="gray.500"
+                            color="fg.muted"
                           >
                             <HStack gap="1">
                               <Box as="dt">出图</Box>
@@ -568,7 +568,7 @@ export function PlaygroundImage({
                         <IconButton
                           variant="ghost"
                           size="xs"
-                          color="gray.500"
+                          color="fg.muted"
                           aria-label={turn.operation === 'edit' ? '重新编辑' : '重新生成'}
                           disabled={busy || !ready}
                           onClick={() => retryTurn(turn)}
@@ -602,21 +602,21 @@ export function PlaygroundImage({
         overflowY="auto"
       >
         {(Boolean(optionsError) || uploadError || (!loadingOptions && !channels.length)) && (
-          <Box overflowWrap="anywhere" bg="white" borderRadius="lg" p="3" pointerEvents="auto">
+          <Box overflowWrap="anywhere" bg="bg.panel" borderRadius="lg" p="3" pointerEvents="auto">
             <ErrorText>{formError(optionsError)?.message ?? uploadError}</ErrorText>
             {!loadingOptions && !optionsError && !channels.length && (
-              <Text fontSize="sm" color="gray.500">
+              <Text fontSize="sm" color="fg.muted">
                 当前账号暂无可用的生图模型，请联系管理员开通渠道。
               </Text>
             )}
           </Box>
         )}
         <Box
-          bg="white"
+          bg="bg.panel"
           pointerEvents="auto"
           flexShrink="0"
           borderWidth="1px"
-          borderColor="gray.200"
+          borderColor="border"
           borderRadius="24px"
           boxShadow="0 4px 24px rgba(0, 0, 0, 0.06)"
           p={{ base: 3, md: 4 }}
@@ -629,13 +629,13 @@ export function PlaygroundImage({
           >
             <Stack gap="2">
               {draftSources.length > 0 && (
-                <Stack gap="2" pb="2.5" borderBottomWidth="1px" borderColor="gray.100">
+                <Stack gap="2" pb="2.5" borderBottomWidth="1px" borderColor="border.muted">
                   <HStack justify="space-between" gap="2">
                     <HStack gap="2">
                       <Badge size="xs" variant="subtle" colorPalette="purple">
                         编辑模式
                       </Badge>
-                      <Text fontSize="xs" color="gray.500">
+                      <Text fontSize="xs" color="fg.muted">
                         已选 {draftSources.length} 张原图
                       </Text>
                     </HStack>
@@ -643,7 +643,7 @@ export function PlaygroundImage({
                       type="button"
                       size="2xs"
                       variant="ghost"
-                      color="gray.500"
+                      color="fg.muted"
                       disabled={busy}
                       onClick={() => {
                         setUploadError(undefined);
@@ -666,8 +666,8 @@ export function PlaygroundImage({
                           borderRadius="lg"
                           overflow="hidden"
                           borderWidth="1px"
-                          borderColor="gray.200"
-                          bg="gray.50"
+                          borderColor="border"
+                          bg="bg.subtle"
                           cursor="zoom-in"
                           _focusVisible={{ outline: `2px solid ${brandColor}`, outlineOffset: '2px' }}
                           aria-label={`预览待编辑图片 ${source.name}`}
@@ -678,9 +678,9 @@ export function PlaygroundImage({
                         <IconButton
                           variant="solid"
                           size="2xs"
-                          bg="gray.800"
-                          color="white"
-                          _hover={{ bg: 'gray.900' }}
+                          bg="bg.inverted"
+                          color="fg.inverted"
+                          _hover={{ opacity: 0.85 }}
                           borderRadius="full"
                           minW="18px"
                           h="18px"
@@ -703,8 +703,8 @@ export function PlaygroundImage({
                         type="button"
                         variant="outline"
                         borderStyle="dashed"
-                        borderColor="gray.300"
-                        color="gray.500"
+                        borderColor="border.emphasized"
+                        color="fg.muted"
                         w="56px"
                         h="56px"
                         p="0"
@@ -754,7 +754,7 @@ export function PlaygroundImage({
                   variant="ghost"
                   size="sm"
                   borderRadius="full"
-                  color="gray.600"
+                  color="fg.muted"
                   aria-label="上传图片进行编辑"
                   title="上传图片进行编辑"
                   disabled={busy || loadingOptions || draftSources.length >= MAX_IMAGE_SOURCES}
@@ -785,7 +785,7 @@ export function PlaygroundImage({
                       variant="ghost"
                       size="sm"
                       borderRadius="full"
-                      color={activeParams.length ? '#171717' : 'gray.600'}
+                      color={activeParams.length ? 'fg' : 'fg.muted'}
                       flexShrink="1"
                       minW="0"
                       disabled={busy || loadingOptions}
@@ -801,15 +801,15 @@ export function PlaygroundImage({
                       <Popover.Content
                         w="min(320px, calc(100vw - 24px))"
                         borderRadius="2xl"
-                        bg="white"
-                        borderColor="gray.200"
+                        bg="bg.panel"
+                        borderColor="border"
                         boxShadow="0 8px 32px rgba(0, 0, 0, 0.12)"
                         p="4"
                         pointerEvents="auto"
                       >
                         <Stack gap="4">
                           <Stack gap="1.5">
-                            <Text fontSize="xs" fontWeight="500" color="gray.500">
+                            <Text fontSize="xs" fontWeight="500" color="fg.muted">
                               生成数量
                             </Text>
                             <ViewSwitch
@@ -820,7 +820,7 @@ export function PlaygroundImage({
                             />
                           </Stack>
                           <Stack gap="1.5">
-                            <Text fontSize="xs" fontWeight="500" color="gray.500">
+                            <Text fontSize="xs" fontWeight="500" color="fg.muted">
                               尺寸
                             </Text>
                             <Flex gap="1.5" wrap="wrap">
@@ -831,8 +831,8 @@ export function PlaygroundImage({
                                   size="xs"
                                   borderRadius="full"
                                   variant={size === option.value ? 'solid' : 'outline'}
-                                  bg={size === option.value ? '#171717' : undefined}
-                                  color={size === option.value ? 'white' : 'gray.700'}
+                                  bg={size === option.value ? 'bg.inverted' : undefined}
+                                  color={size === option.value ? 'fg.inverted' : 'fg.muted'}
                                   onClick={() => setSize(option.value)}
                                 >
                                   {option.label}
@@ -841,7 +841,7 @@ export function PlaygroundImage({
                             </Flex>
                           </Stack>
                           <Stack gap="1.5">
-                            <Text fontSize="xs" fontWeight="500" color="gray.500">
+                            <Text fontSize="xs" fontWeight="500" color="fg.muted">
                               质量
                             </Text>
                             <ViewSwitch
@@ -893,10 +893,10 @@ export function PlaygroundImage({
         </Box>
         <Text
           fontSize="xs"
-          color="gray.500"
+          color="fg.muted"
           textAlign="center"
           px="2"
-          bg="white"
+          bg="bg.panel"
           borderRadius="md"
           alignSelf="center"
           pointerEvents="auto"
@@ -923,7 +923,7 @@ export function PlaygroundImage({
               <Dialog.Body>
                 {preview && (
                   <Stack gap="3">
-                    <Flex justify="center" bg="gray.50" borderRadius="xl" p="2" overflow="hidden">
+                    <Flex justify="center" bg="bg.subtle" borderRadius="xl" p="2" overflow="hidden">
                       <Image
                         src={preview.src}
                         alt={preview.subtitle ?? preview.title}
@@ -932,7 +932,7 @@ export function PlaygroundImage({
                       />
                     </Flex>
                     {preview.subtitle && (
-                      <Text fontSize="xs" color="gray.500" whiteSpace="pre-wrap">
+                      <Text fontSize="xs" color="fg.muted" whiteSpace="pre-wrap">
                         {preview.subtitle}
                       </Text>
                     )}

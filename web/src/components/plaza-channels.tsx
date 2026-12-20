@@ -63,7 +63,7 @@ function ChannelPrices({ channel, symbol }: { channel: Channel; symbol: string }
                 endpoints={offer.endpoints}
               />
               {offer.multiplier !== offer.maxMultiplier && (
-                <Text fontSize="xs" color="gray.500">
+                <Text fontSize="xs" color="fg.muted">
                   价格区间已包含渠道倍率，实际价格取决于本次请求的适用倍率。
                 </Text>
               )}
@@ -90,7 +90,7 @@ export function PlazaChannels({
   const selected = channels.find((channel) => channel.id === selectedId) ?? channels[0];
   if (!selected)
     return (
-      <Text color="gray.500" fontSize="sm">
+      <Text color="fg.muted" fontSize="sm">
         暂无可用渠道。
       </Text>
     );
@@ -106,13 +106,13 @@ export function PlazaChannels({
         gap="3"
         minW="0"
         borderWidth="1px"
-        borderColor="gray.200"
+        borderColor="border"
         borderRadius="xl"
         p="2"
       >
         <Heading as="h2" size="sm" px="3" pt="1">
           可用渠道{' '}
-          <Text as="span" color="gray.500" fontWeight="400">
+          <Text as="span" color="fg.muted" fontWeight="400">
             ({channels.length})
           </Text>
         </Heading>
@@ -143,8 +143,8 @@ export function PlazaChannels({
               whiteSpace="normal"
               textAlign="start"
               aria-pressed={channel.id === selected.id}
-              _pressed={{ bg: 'gray.100' }}
-              bg={channel.id === selected.id ? 'gray.100' : undefined}
+              _pressed={{ bg: 'bg.muted' }}
+              bg={channel.id === selected.id ? 'bg.muted' : undefined}
               onClick={() => setSelectedId(channel.id)}
             >
               <HStack as="span" minW="0" gap="2">
@@ -153,14 +153,14 @@ export function PlazaChannels({
                   {channel.name}
                 </Text>
               </HStack>
-              <Text as="span" color="gray.600" fontVariantNumeric="tabular-nums" textAlign="end">
+              <Text as="span" color="fg.muted" fontVariantNumeric="tabular-nums" textAlign="end">
                 {displayMultiplier(channel.multiplier, channel.maxMultiplier)}
               </Text>
             </Button>
           ))}
         </Stack>
       </Stack>
-      <Box minW="0" borderWidth="1px" borderColor="gray.200" borderRadius="xl" p={{ base: '5', md: '6' }}>
+      <Box minW="0" borderWidth="1px" borderColor="border" borderRadius="xl" p={{ base: '5', md: '6' }}>
         <ChannelPrices key={selected.id} channel={selected} symbol={symbol} />
       </Box>
     </Grid>

@@ -57,19 +57,19 @@ export default function Groups() {
       ) : (
         data.data &&
         (data.data.length ? (
-          <Box borderWidth="1px" borderColor="gray.200" borderRadius="xl" bg="white" overflow="hidden">
+          <Box borderWidth="1px" borderColor="border" borderRadius="xl" bg="bg.panel" overflow="hidden">
             <Grid
               display={{ base: 'none', md: 'grid' }}
               templateColumns={groupOuterColumns}
               columnGap={{ base: '3', xl: '5' }}
               px={{ base: '3.5', xl: '4' }}
               py="2"
-              bg="gray.50"
+              bg="bg.subtle"
               borderBottomWidth="1px"
-              borderColor="gray.200"
+              borderColor="border"
               fontSize="xs"
               fontWeight="500"
-              color="gray.500"
+              color="fg.muted"
               aria-hidden="true"
             >
               <Text>名称</Text>
@@ -85,13 +85,13 @@ export default function Groups() {
                   key={group.id}
                   as="article"
                   aria-label={group.name}
-                  bg="white"
+                  bg="bg.panel"
                   borderTopWidth="1px"
-                  borderColor="gray.100"
+                  borderColor="border.muted"
                   _first={{ borderTopWidth: '0' }}
                   transition="background-color 0.15s ease"
                   css={{ '@media (prefers-reduced-motion: reduce)': { transition: 'none' } }}
-                  _hover={{ bg: 'gray.50' }}
+                  _hover={{ bg: 'bg.subtle' }}
                 >
                   <Grid
                     templateColumns={groupOuterColumns}
@@ -124,7 +124,7 @@ export default function Groups() {
                       minW="0"
                     >
                       <HStack justify={{ base: 'start', md: 'end' }} gap="1.5" minW="0">
-                        <Text as="span" display={{ base: 'inline', md: 'none' }} fontSize="xs" color="gray.500">
+                        <Text as="span" display={{ base: 'inline', md: 'none' }} fontSize="xs" color="fg.muted">
                           成员
                         </Text>
                         <Text fontSize="sm" fontWeight="500" color={textColor} fontVariantNumeric="tabular-nums">
@@ -133,10 +133,10 @@ export default function Groups() {
                       </HStack>
 
                       <HStack gap="1.5" minW="0">
-                        <Text as="span" display={{ base: 'inline', md: 'none' }} fontSize="xs" color="gray.500">
+                        <Text as="span" display={{ base: 'inline', md: 'none' }} fontSize="xs" color="fg.muted">
                           创建
                         </Text>
-                        <Text fontSize="sm" color="gray.500" fontVariantNumeric="tabular-nums" truncate>
+                        <Text fontSize="sm" color="fg.muted" fontVariantNumeric="tabular-nums" truncate>
                           {localDate(group.createdAt)}
                         </Text>
                       </HStack>
@@ -174,7 +174,7 @@ export default function Groups() {
             </Box>
           </Box>
         ) : (
-          <Text py="8" color="gray.500" fontSize="sm">
+          <Text py="8" color="fg.muted" fontSize="sm">
             暂无用户组
           </Text>
         ))

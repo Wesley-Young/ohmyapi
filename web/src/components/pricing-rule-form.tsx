@@ -138,13 +138,13 @@ export function RuleForm({
                   helper="HH:mm，允许 24:00；早于开始时间表示跨午夜"
                 />
               </Grid>
-              <Text fontSize="xs" color="gray.500">
+              <Text fontSize="xs" color="fg.muted">
                 Asia/Shanghai；跨午夜按所选星期的开始日计算。
               </Text>
             </>
           )}
           {!byImage && (
-            <Text fontSize="sm" color="gray.500">
+            <Text fontSize="sm" color="fg.muted">
               Token
               单价按每百万，搜索单价按每千次调用，最多六位小数。缓存价格留空表示未配置，搜索价格留空使用模型默认值，填写
               0 表示免费。

@@ -88,7 +88,7 @@ export default function ModelUsage({ currency, scope = 'self' }: { currency?: st
                 <Table.Body>
                   {usage.data.map((row) => (
                     <Table.Row key={row.modelId ?? (row.others === null ? 'unknown' : 'others')}>
-                      <Table.Cell color={row.name ? undefined : 'gray.500'}>
+                      <Table.Cell color={row.name ? undefined : 'fg.muted'}>
                         {row.name ? (
                           <ModelLabel model={row.name} />
                         ) : row.others === null ? (
@@ -110,7 +110,7 @@ export default function ModelUsage({ currency, scope = 'self' }: { currency?: st
               </Table.Root>
             </Box>
           ) : (
-            <Text color="gray.500" py="4" fontSize="sm">
+            <Text color="fg.muted" py="4" fontSize="sm">
               暂无请求
             </Text>
           ))

@@ -39,17 +39,17 @@ export function AggregateMembers({
         子渠道
       </Text>
       <Stack gap="3">
-        <Text fontSize="sm" color="gray.500">
+        <Text fontSize="sm" color="fg.muted">
           模型和端点取全部子渠道的并集；优先级越大越优先调用该渠道，同优先级内按权重分流。
         </Text>
         {selected.length > 0 && (
-          <Box borderWidth="1px" borderColor="gray.200" borderRadius="lg" px="3">
+          <Box borderWidth="1px" borderColor="border" borderRadius="lg" px="3">
             <Grid
               templateColumns={memberColumns}
               columnGap="2"
               py="2"
               fontSize="xs"
-              color="gray.500"
+              color="fg.muted"
               aria-hidden="true"
             >
               <Text>渠道</Text>
@@ -67,11 +67,11 @@ export function AggregateMembers({
                   alignItems="center"
                   py="2"
                   borderTopWidth="1px"
-                  borderColor="gray.100"
+                  borderColor="border.muted"
                 >
                   <HStack gap="2" minW="0">
                     <ChannelIcon channel={channel} />
-                    <Text fontSize="sm" truncate title={channel.name} color={channel.enabled ? undefined : 'gray.500'}>
+                    <Text fontSize="sm" truncate title={channel.name} color={channel.enabled ? undefined : 'fg.muted'}>
                       {channel.name}
                     </Text>
                     <Badge flexShrink="0">{displayMultiplier(channel.multiplier)}</Badge>
@@ -105,7 +105,7 @@ export function AggregateMembers({
                     aria-label={`移除${channel.name}`}
                     size="xs"
                     variant="ghost"
-                    color="gray.500"
+                    color="fg.muted"
                     onClick={() => onChange(value.filter((entry) => entry.channelId !== channel.id))}
                   >
                     <X size={14} aria-hidden="true" />
@@ -139,13 +139,13 @@ export function AggregateMembers({
                   return (
                     items.length > 0 && (
                       <Menu.ItemGroup key={type}>
-                        <Menu.ItemGroupLabel fontSize="xs" fontWeight="500" color="gray.500">
+                        <Menu.ItemGroupLabel fontSize="xs" fontWeight="500" color="fg.muted">
                           {channelTypeLabels[type]}
                         </Menu.ItemGroupLabel>
                         {items.map((channel) => (
                           <Menu.Item key={channel.id} value={channel.id} gap="2" borderRadius="lg">
                             <ChannelIcon channel={channel} />
-                            <Text truncate color={channel.enabled ? undefined : 'gray.500'}>
+                            <Text truncate color={channel.enabled ? undefined : 'fg.muted'}>
                               {channel.name}
                             </Text>
                             {!channel.isPublic && (
@@ -153,7 +153,7 @@ export function AggregateMembers({
                                 as="span"
                                 display="inline-flex"
                                 flexShrink="0"
-                                color="gray.400"
+                                color="fg.subtle"
                                 role="img"
                                 aria-label="非公开"
                               >
@@ -173,12 +173,12 @@ export function AggregateMembers({
             </Menu.Positioner>
           </Menu.Root>
         ) : (
-          <Text fontSize="sm" color="gray.500">
+          <Text fontSize="sm" color="fg.muted">
             请先创建 API 或订阅渠道。
           </Text>
         )}
         {selected.some(({ channel }) => !channel.isPublic) && (
-          <Text fontSize="sm" color="gray.600">
+          <Text fontSize="sm" color="fg.muted">
             获准使用此聚合渠道的用户，也可以通过它调用所选非公开子渠道。
           </Text>
         )}

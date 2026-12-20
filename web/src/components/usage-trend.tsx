@@ -163,7 +163,7 @@ export default function UsageTrend({ currency, scope = 'self' }: { currency?: st
                       transform="translateY(50%)"
                       fontSize="11px"
                       lineHeight="1"
-                      color="gray.400"
+                      color="fg.subtle"
                       fontVariantNumeric="tabular-nums"
                       whiteSpace="nowrap"
                     >
@@ -183,7 +183,7 @@ export default function UsageTrend({ currency, scope = 'self' }: { currency?: st
                       right="0"
                       bottom={`${percent}%`}
                       borderBottomWidth="1px"
-                      borderColor={index === 0 ? 'gray.200' : 'gray.100'}
+                      borderColor={index === 0 ? 'border' : 'border.muted'}
                     />
                   ))}
                 </Box>
@@ -223,7 +223,7 @@ export default function UsageTrend({ currency, scope = 'self' }: { currency?: st
                             bottom="0"
                             left={`${activePercentX}%`}
                             w="1px"
-                            bg="gray.200"
+                            bg="border"
                             transform="translateX(-50%)"
                             pointerEvents="none"
                           />
@@ -237,7 +237,7 @@ export default function UsageTrend({ currency, scope = 'self' }: { currency?: st
                             borderRadius="full"
                             bg={brandColor}
                             borderWidth="2px"
-                            borderColor="white"
+                            borderColor="bg.panel"
                             boxShadow="0 0 0 1px rgba(99, 91, 255, 0.25)"
                             pointerEvents="none"
                           />
@@ -289,7 +289,7 @@ export default function UsageTrend({ currency, scope = 'self' }: { currency?: st
                             right={isLast ? '0' : undefined}
                             transform={isFirst || isLast ? undefined : 'translateX(-50%)'}
                             fontSize="xs"
-                            color="gray.500"
+                            color="fg.muted"
                             fontVariantNumeric="tabular-nums"
                             whiteSpace="nowrap"
                           >
@@ -345,7 +345,7 @@ export default function UsageTrend({ currency, scope = 'self' }: { currency?: st
                               position="absolute"
                               insetX={{ base: 0.5, sm: 1.5 }}
                               insetY="0"
-                              bg={isActive ? 'gray.50' : 'transparent'}
+                              bg={isActive ? 'bg.subtle' : 'transparent'}
                               borderTopRadius="md"
                               transition="background-color 150ms ease"
                               _motionReduce={{ transition: 'none' }}
@@ -367,7 +367,7 @@ export default function UsageTrend({ currency, scope = 'self' }: { currency?: st
                           <Stack gap="0.5" pt="2.5" pb="0.5" w="full" align="center">
                             <Text
                               fontSize="xs"
-                              color={isActive ? textColor : 'gray.500'}
+                              color={isActive ? textColor : 'fg.muted'}
                               fontWeight={isActive ? '500' : '400'}
                               fontVariantNumeric="tabular-nums"
                               transition="color 150ms ease"
@@ -379,7 +379,7 @@ export default function UsageTrend({ currency, scope = 'self' }: { currency?: st
                               display={{ base: 'none', sm: 'block' }}
                               fontSize="xs"
                               fontVariantNumeric="tabular-nums"
-                              color={isActive ? textColor : 'gray.600'}
+                              color={isActive ? textColor : 'fg.muted'}
                               fontWeight={isActive ? '600' : '500'}
                               whiteSpace="nowrap"
                               transition="color 150ms ease"
@@ -408,9 +408,9 @@ export default function UsageTrend({ currency, scope = 'self' }: { currency?: st
                       base: openRightOnMobile ? '4px' : 'auto',
                       sm: openLeftOnDesktop ? `calc(${100 - activePercentX}% + ${tooltipOffsetPx}px)` : 'auto',
                     }}
-                    bg="white"
+                    bg="bg.panel"
                     borderWidth="1px"
-                    borderColor="gray.200"
+                    borderColor="border"
                     borderRadius="lg"
                     px="3"
                     py="2.5"
@@ -442,11 +442,11 @@ export default function UsageTrend({ currency, scope = 'self' }: { currency?: st
                               w="1.5"
                               h="1.5"
                               borderRadius="full"
-                              bg={item.primary ? brandColor : 'gray.300'}
+                              bg={item.primary ? brandColor : 'border.emphasized'}
                               flexShrink="0"
                             />
                             <Text
-                              color={item.primary ? textColor : 'gray.500'}
+                              color={item.primary ? textColor : 'fg.muted'}
                               fontWeight={item.primary ? '500' : '400'}
                             >
                               {item.label}
@@ -454,7 +454,7 @@ export default function UsageTrend({ currency, scope = 'self' }: { currency?: st
                           </HStack>
                           <Text
                             fontVariantNumeric="tabular-nums"
-                            color={item.primary ? textColor : 'gray.700'}
+                            color={item.primary ? textColor : 'fg.muted'}
                             fontWeight={item.primary ? '600' : '400'}
                             whiteSpace="nowrap"
                           >

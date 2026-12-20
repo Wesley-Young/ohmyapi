@@ -56,7 +56,7 @@ export default function ModelPlaza() {
   return (
     <Stack gap="7" minW="0">
       <Title action={<ViewSwitch label="浏览方式" items={views} value={view} onChange={setView} />}>模型广场</Title>
-      <Text fontSize="sm" color="gray.500">
+      <Text fontSize="sm" color="fg.muted">
         {view === 'models'
           ? '展示默认规则下的最低配置价格，已包含渠道倍率。实际价格以命中的计费规则和倍率为准。'
           : '展示所选渠道的默认价格，已包含渠道倍率。'}
@@ -106,9 +106,9 @@ export default function ModelPlaza() {
                     {model.channels.map((channel) => (
                       <Box
                         key={channel.id}
-                        bg="white"
+                        bg="bg.panel"
                         borderWidth="1px"
-                        borderColor="gray.200"
+                        borderColor="border"
                         borderRadius="lg"
                         overflow="hidden"
                       >
@@ -120,7 +120,7 @@ export default function ModelPlaza() {
                           px="4"
                           py="2.5"
                           borderBottomWidth="1px"
-                          borderColor="gray.100"
+                          borderColor="border.muted"
                         >
                           <HStack gap="2" minW="0">
                             <ChannelVendorIcon vendor={vendors.data?.get(channel.id)} />
@@ -133,7 +133,7 @@ export default function ModelPlaza() {
                               <PlazaProtocols endpoints={['/v1/images']} size="xs" />
                             )}
                             <HStack gap="1.5" fontSize="xs">
-                              <Text as="span" color="gray.500">
+                              <Text as="span" color="fg.muted">
                                 倍率
                               </Text>
                               <Text
@@ -152,11 +152,11 @@ export default function ModelPlaza() {
                           <Text
                             px="4"
                             py="2"
-                            bg="gray.50"
+                            bg="bg.subtle"
                             borderBottomWidth="1px"
-                            borderColor="gray.100"
+                            borderColor="border.muted"
                             fontSize="xs"
-                            color="gray.500"
+                            color="fg.muted"
                           >
                             价格区间已包含渠道倍率，实际价格取决于本次请求的适用倍率。
                           </Text>
@@ -170,7 +170,7 @@ export default function ModelPlaza() {
             )}
           </PlazaPriceTables>
         ) : (
-          <Text py="8" color="gray.500" fontSize="sm">
+          <Text py="8" color="fg.muted" fontSize="sm">
             {available.length
               ? '没有匹配的模型。'
               : admin && publicOnly

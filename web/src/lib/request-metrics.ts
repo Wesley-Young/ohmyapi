@@ -27,9 +27,9 @@ function outputRate(r: RequestItem) {
 }
 
 function totalTone(seconds: number, tokens: number) {
-  if (tokens < 100 || seconds <= 0) return seconds < 10 ? 'green.700' : seconds < 30 ? 'yellow.700' : 'red.600';
+  if (tokens < 100 || seconds <= 0) return seconds < 10 ? 'green.fg' : seconds < 30 ? 'yellow.fg' : 'fg.error';
   const throughput = tokens / seconds;
-  return throughput >= 30 ? 'green.700' : throughput >= 15 ? 'yellow.700' : 'red.600';
+  return throughput >= 30 ? 'green.fg' : throughput >= 15 ? 'yellow.fg' : 'fg.error';
 }
 
 export function requestMetrics(r: RequestItem) {
@@ -44,11 +44,11 @@ export function requestMetrics(r: RequestItem) {
     rate: { value: rate === undefined ? '—' : formatCount(Math.round(rate)) },
     first: {
       value: first?.toFixed(1) ?? '—',
-      color: first === null ? 'gray.500' : first < 5 ? 'green.700' : first < 10 ? 'yellow.700' : 'red.600',
+      color: first === null ? 'fg.muted' : first < 5 ? 'green.fg' : first < 10 ? 'yellow.fg' : 'fg.error',
     },
     total: {
       value: total?.toFixed(1) ?? '—',
-      color: total === null ? 'gray.500' : totalTone(total, Number(r.usage?.outputTokens ?? 0)),
+      color: total === null ? 'fg.muted' : totalTone(total, Number(r.usage?.outputTokens ?? 0)),
     },
   };
 }

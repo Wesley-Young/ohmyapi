@@ -135,17 +135,17 @@ export function GroupMembersPanel({
         data.data &&
         (data.data.items.length ? (
           <>
-            <Box borderWidth="1px" borderColor="gray.200" borderRadius="xl" bg="white" overflow="hidden">
+            <Box borderWidth="1px" borderColor="border" borderRadius="xl" bg="bg.panel" overflow="hidden">
               <HStack
                 justify="space-between"
                 px="3.5"
                 py="2"
-                bg="gray.50"
+                bg="bg.subtle"
                 borderBottomWidth="1px"
-                borderColor="gray.200"
+                borderColor="border"
                 fontSize="xs"
                 fontWeight="500"
-                color="gray.500"
+                color="fg.muted"
                 aria-hidden="true"
               >
                 <Text>用户</Text>
@@ -163,13 +163,13 @@ export function GroupMembersPanel({
                       gap="3"
                       px="3.5"
                       py="2"
-                      bg={active ? 'white' : 'gray.50'}
+                      bg={active ? 'bg.panel' : 'bg.subtle'}
                       borderTopWidth="1px"
-                      borderColor="gray.100"
+                      borderColor="border.muted"
                       _first={{ borderTopWidth: '0' }}
                       transition="background-color 0.15s ease"
                       css={{ '@media (prefers-reduced-motion: reduce)': { transition: 'none' } }}
-                      _hover={{ bg: 'gray.50' }}
+                      _hover={{ bg: 'bg.subtle' }}
                     >
                       <Checkbox.Root
                         size="sm"
@@ -196,12 +196,15 @@ export function GroupMembersPanel({
                         <Checkbox.Control />
                         <Checkbox.Label flex="1" minW="0">
                           <HStack as="span" gap="2" minW="0" flexWrap="wrap">
-                            <StatusDot color={active ? 'green.500' : 'gray.300'} ring={active ? 'white' : 'gray.50'} />
+                            <StatusDot
+                              color={active ? 'green.500' : 'fg.subtle'}
+                              ring={active ? 'bg.panel' : 'bg.subtle'}
+                            />
                             <Text
                               as="span"
                               fontSize="sm"
                               fontWeight={checked ? '500' : '400'}
-                              color={active ? textColor : 'gray.500'}
+                              color={active ? textColor : 'fg.muted'}
                               truncate
                               title={user.username}
                             >
@@ -229,7 +232,7 @@ export function GroupMembersPanel({
                         <IconButton
                           size="xs"
                           variant="ghost"
-                          color="gray.500"
+                          color="fg.muted"
                           aria-label={`查看用户「${user.username}」`}
                           onClick={() => onViewUser(user.id)}
                         >
@@ -253,17 +256,17 @@ export function GroupMembersPanel({
             px="4"
             py="5"
             borderWidth="1px"
-            borderColor="gray.200"
+            borderColor="border"
             borderRadius="xl"
-            bg="gray.50"
+            bg="bg.subtle"
           >
-            <Text color="gray.500" fontSize="sm">
+            <Text color="fg.muted" fontSize="sm">
               暂无成员
             </Text>
             <Button
               size="xs"
               variant="outline"
-              bg="white"
+              bg="bg.panel"
               onClick={() => {
                 setScope('all');
                 setPage(0);
@@ -273,14 +276,14 @@ export function GroupMembersPanel({
             </Button>
           </HStack>
         ) : (
-          <Text py="6" color="gray.500" fontSize="sm">
+          <Text py="6" color="fg.muted" fontSize="sm">
             没有匹配的用户
           </Text>
         ))
       )}
 
       {adding && (
-        <Box p="3" bg="gray.50" borderWidth="1px" borderColor="gray.200" borderRadius="lg">
+        <Box p="3" bg="bg.subtle" borderWidth="1px" borderColor="border" borderRadius="lg">
           <SyncCheckbox checked={sync} disabled={task.isPending} onChange={setSync}>
             {sync && shared.data && (
               <HStack gap="1.5" flexWrap="wrap">
@@ -294,7 +297,7 @@ export function GroupMembersPanel({
                   </Badge>
                 ))}
                 {!shared.data.length && (
-                  <Text fontSize="xs" color="gray.500">
+                  <Text fontSize="xs" color="fg.muted">
                     现有成员没有共有的渠道授权或屏蔽
                   </Text>
                 )}
@@ -327,13 +330,13 @@ export function GroupMembersPanel({
               >
                 还原
               </Button>
-              <Text fontSize="xs" color="gray.500" role="status" fontVariantNumeric="tabular-nums">
+              <Text fontSize="xs" color="fg.muted" role="status" fontVariantNumeric="tabular-nums">
                 已修改 {changes.length} 个用户
               </Text>
             </>
           )}
           {task.isSuccess && !changes.length && (
-            <Text role="status" fontSize="sm" color="gray.600">
+            <Text role="status" fontSize="sm" color="fg.muted">
               {task.data.syncedChannels ? `已保存，同步了 ${task.data.syncedChannels} 个渠道` : '成员已保存'}
             </Text>
           )}
@@ -385,11 +388,11 @@ export function UserGroups({ userId }: { userId: string }) {
         current.data && (
           <>
             <Flex justify="space-between" align="center" gap="3" flexWrap="wrap">
-              <Text fontSize="sm" color="gray.500">
+              <Text fontSize="sm" color="fg.muted">
                 勾选该用户所属的用户组。
               </Text>
               {groups.data.length > 0 && (
-                <Text fontSize="xs" color="gray.500" fontVariantNumeric="tabular-nums">
+                <Text fontSize="xs" color="fg.muted" fontVariantNumeric="tabular-nums">
                   已加入 {selected.length} / {groups.data.length}
                 </Text>
               )}
@@ -408,11 +411,11 @@ export function UserGroups({ userId }: { userId: string }) {
               />
             )}
             {groups.data.length === 0 ? (
-              <Text color="gray.500" fontSize="sm">
+              <Text color="fg.muted" fontSize="sm">
                 暂无用户组
               </Text>
             ) : visible.length === 0 ? (
-              <Text color="gray.500" fontSize="sm">
+              <Text color="fg.muted" fontSize="sm">
                 没有匹配的用户组
               </Text>
             ) : (
@@ -434,12 +437,10 @@ export function UserGroups({ userId }: { userId: string }) {
                       borderWidth="1px"
                       borderRadius="lg"
                       cursor={task.isPending ? 'not-allowed' : 'pointer'}
-                      bg={checked ? 'gray.50' : 'white'}
-                      borderColor={checked ? 'gray.400' : 'gray.200'}
+                      bg={checked ? 'bg.subtle' : 'bg.panel'}
+                      borderColor={checked ? 'border.emphasized' : 'border'}
                       transition="background-color 0.15s ease, border-color 0.15s ease"
-                      _hover={
-                        task.isPending ? undefined : { bg: 'gray.50', borderColor: checked ? 'gray.400' : 'gray.300' }
-                      }
+                      _hover={task.isPending ? undefined : { bg: 'bg.subtle', borderColor: 'border.emphasized' }}
                       css={{ '@media (prefers-reduced-motion: reduce)': { transition: 'none' } }}
                       onCheckedChange={(event) => {
                         task.reset();
@@ -464,7 +465,7 @@ export function UserGroups({ userId }: { userId: string }) {
                           <Text
                             as="span"
                             fontSize="xs"
-                            color="gray.400"
+                            color="fg.subtle"
                             fontVariantNumeric="tabular-nums"
                             flexShrink="0"
                           >
@@ -478,9 +479,9 @@ export function UserGroups({ userId }: { userId: string }) {
               </Grid>
             )}
             {hasChanges && joining && (
-              <Box p="3" bg="gray.50" borderWidth="1px" borderColor="gray.200" borderRadius="lg">
+              <Box p="3" bg="bg.subtle" borderWidth="1px" borderColor="border" borderRadius="lg">
                 <SyncCheckbox checked={sync} disabled={task.isPending} onChange={setSync}>
-                  <Text fontSize="xs" color="gray.500">
+                  <Text fontSize="xs" color="fg.muted">
                     同步新加入的组中现有成员共有的渠道授权和屏蔽
                   </Text>
                 </SyncCheckbox>
@@ -510,7 +511,7 @@ export function UserGroups({ userId }: { userId: string }) {
                   </Button>
                 )}
                 {task.isSuccess && !hasChanges && (
-                  <Text role="status" fontSize="sm" color="gray.600">
+                  <Text role="status" fontSize="sm" color="fg.muted">
                     {task.data.syncedChannels ? `已保存，同步了 ${task.data.syncedChannels} 个渠道` : '用户组已保存'}
                   </Text>
                 )}

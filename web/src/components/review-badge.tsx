@@ -49,7 +49,7 @@ export function ReviewDot({ count }: { count: number }) {
       borderRadius="full"
       bg="red.500"
       borderWidth="2px"
-      borderColor="white"
+      borderColor="bg"
       aria-hidden="true"
     />
   );

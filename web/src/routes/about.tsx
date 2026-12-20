@@ -18,7 +18,7 @@ export default function About() {
       <Stack gap="7">
         <Stack gap="4">
           <Logo fontSize="32px" />
-          <Text color="gray.600">Simple yet capable AI gateway, yours to extend.</Text>
+          <Text color="fg.muted">Simple yet capable AI gateway, yours to extend.</Text>
         </Stack>
         <Stack gap="3" align="start" fontSize="sm">
           <HStack columnGap="4" rowGap="1" wrap="wrap">
@@ -31,7 +31,7 @@ export default function About() {
                 href={`${repository}/commit/${version.commit}`}
                 target="_blank"
                 rel="noreferrer"
-                color="gray.500"
+                color="fg.muted"
                 textDecoration="none"
                 _hover={{ color: brandColor }}
               >
@@ -43,7 +43,7 @@ export default function About() {
               </Link>
             )}
           </HStack>
-          <Link asChild color="gray.500" textDecoration="none" _hover={{ color: brandColor }}>
+          <Link asChild color="fg.muted" textDecoration="none" _hover={{ color: brandColor }}>
             <RouterLink to={back.to}>
               <ArrowLeft size={14} strokeWidth={1.6} aria-hidden="true" />
               {back.label}

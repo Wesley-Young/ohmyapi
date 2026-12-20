@@ -11,7 +11,7 @@ export function StatusDot({ color, ring }: { color: string; ring: string }) {
 /** 渠道类型图标，右下角的状态点表示健康状态。 */
 export function ChannelIcon({
   channel: c,
-  ring = 'white',
+  ring = 'bg.panel',
   status: statusOverride,
 }: {
   channel: CatalogChannel;
@@ -22,7 +22,7 @@ export function ChannelIcon({
   return (
     <Box
       position="relative"
-      color="gray.500"
+      color="fg.muted"
       display="flex"
       flexShrink="0"
       role="img"

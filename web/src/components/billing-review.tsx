@@ -90,7 +90,7 @@ function BulkBillingDialog({
             />
           )}
           {!!p?.manual && (
-            <Text fontSize="sm" color="gray.500">
+            <Text fontSize="sm" color="fg.muted">
               缓存用量未知或无法计价的请求保持待核对。
             </Text>
           )}
@@ -254,7 +254,7 @@ function CorrectionForm({ r, close }: { r: Detail; close: () => void }) {
         }}
       >
         <Stack gap="5">
-          <Text fontSize="sm" color="gray.500">
+          <Text fontSize="sm" color="fg.muted">
             当前累计扣费 {r.charged} {r.currency}。减少费用会退款，增加费用会补扣，原流水保留。
           </Text>
           <FormInput

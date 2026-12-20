@@ -75,7 +75,7 @@ function RequestListMenu({
                   <Menu.RadioItem value={item}>
                     <Menu.ItemText>{requestSections[item]}</Menu.ItemText>
                     {item === 'review' && (
-                      <Text as="span" ms="auto" fontSize="xs" color="gray.600" fontVariantNumeric="tabular-nums">
+                      <Text as="span" ms="auto" fontSize="xs" color="fg.muted" fontVariantNumeric="tabular-nums">
                         {reviews}
                       </Text>
                     )}
@@ -204,7 +204,7 @@ function RequestList({
     <Stack gap="7">
       {admin && reviewing && (
         <HStack gap="3" flexWrap="wrap">
-          <Text fontSize="sm" color="gray.600">
+          <Text fontSize="sm" color="fg.muted">
             已选 {selectedIds.length} / 100
           </Text>
           <BulkBilling
@@ -221,7 +221,7 @@ function RequestList({
             </Button>
           )}
           {resolved && (
-            <Text fontSize="sm" color="gray.600" role="status">
+            <Text fontSize="sm" color="fg.muted" role="status">
               已按用量结算 {resolved.usage} 个，按 0 结算 {resolved.zero} 个
               {resolved.manual > 0 && `，${resolved.manual} 个需逐条核对`}
             </Text>
@@ -305,7 +305,7 @@ function RequestList({
               }
             />
             {!data.data.items.length && (
-              <Text fontSize="sm" color="gray.500">
+              <Text fontSize="sm" color="fg.muted">
                 {filters.range !== 'all' || filters.model || filters.userId || filters.channelId || filters.apiKeyId
                   ? '没有符合筛选条件的请求'
                   : '暂无请求'}

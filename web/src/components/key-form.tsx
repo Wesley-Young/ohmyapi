@@ -118,12 +118,12 @@ export function KeyForm({
               options={channelOptions}
             />
             {channelId && (
-              <Text fontSize="sm" color="gray.500">
+              <Text fontSize="sm" color="fg.muted">
                 支持端点：{selectedChannel?.endpoints.join(', ') ?? '—'}
               </Text>
             )}
             {!channels.isPending && !channels.data?.length && (
-              <Text fontSize="sm" color="gray.500">
+              <Text fontSize="sm" color="fg.muted">
                 暂无可用渠道，请联系管理员配置渠道和授权。
               </Text>
             )}
@@ -168,7 +168,7 @@ export function KeyForm({
                 </Checkbox.Root>
               ))}
               {!models.length && (
-                <Text fontSize="sm" color="gray.500">
+                <Text fontSize="sm" color="fg.muted">
                   请选择包含模型的渠道
                 </Text>
               )}

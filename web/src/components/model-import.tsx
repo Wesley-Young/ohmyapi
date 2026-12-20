@@ -155,7 +155,7 @@ export function ModelImport({
             <Badge colorPalette="gray" variant={step === 2 ? 'solid' : 'subtle'}>
               2 预览定价与预设
             </Badge>
-            <Text fontSize="sm" color="gray.500">
+            <Text fontSize="sm" color="fg.muted">
               已选 {selected.length} / 100
             </Text>
           </HStack>
@@ -182,7 +182,7 @@ export function ModelImport({
                 />
               </Grid>
               <HStack justify="space-between" flexWrap="wrap" gap="2">
-                <Text fontSize="xs" color="gray.500">
+                <Text fontSize="xs" color="fg.muted">
                   每个模型可选择一个供应商，同名模型会更新配置。
                 </Text>
                 <HStack>
@@ -198,7 +198,7 @@ export function ModelImport({
                 </HStack>
               </HStack>
               {selection === undefined && defaultSources.size > 100 && (
-                <Text fontSize="xs" color="gray.500">
+                <Text fontSize="xs" color="fg.muted">
                   匹配 {defaultSources.size} 个未定价模型，本轮默认选中前 100 个。
                 </Text>
               )}
@@ -219,7 +219,7 @@ export function ModelImport({
                 </Stack>
               ) : (
                 <>
-                  <Box maxH="380px" overflow="auto" borderWidth="1px" borderColor="gray.200" borderRadius="lg">
+                  <Box maxH="380px" overflow="auto" borderWidth="1px" borderColor="border" borderRadius="lg">
                     <Table.Root size="sm" whiteSpace="nowrap" stickyHeader>
                       <Table.Header>
                         <Table.Row>
@@ -257,7 +257,7 @@ export function ModelImport({
                                     <ModelLabel model={model.name} />
                                   </Text>
                                   {model.displayName !== model.name && (
-                                    <Text fontSize="xs" color="gray.500">
+                                    <Text fontSize="xs" color="fg.muted">
                                       {model.displayName}
                                     </Text>
                                   )}
@@ -283,13 +283,13 @@ export function ModelImport({
                       </Table.Body>
                     </Table.Root>
                     {!visible.length && (
-                      <Text p="6" textAlign="center" fontSize="sm" color="gray.500">
+                      <Text p="6" textAlign="center" fontSize="sm" color="fg.muted">
                         没有匹配的模型
                       </Text>
                     )}
                   </Box>
                   <HStack justify="space-between" flexWrap="wrap" gap="3">
-                    <Text fontSize="sm" color="gray.500">
+                    <Text fontSize="sm" color="fg.muted">
                       共 {filtered.length} 个模型来源
                     </Text>
                     <PageControls page={page} hasMore={(page + 1) * pageSize < filtered.length} onPage={setPage} />
@@ -299,7 +299,7 @@ export function ModelImport({
             </>
           ) : (
             <>
-              <Stack gap="2" fontSize="sm" color="gray.500">
+              <Stack gap="2" fontSize="sm" color="fg.muted">
                 {selected.some((item) => item.source.outputKind === 'text') && (
                   <>
                     <Text>文本模型的基础价格按每百万 Token 计。缺失的缓存单价保留为空。</Text>
@@ -333,7 +333,7 @@ export function ModelImport({
                   <Box
                     key={selection.source.key}
                     borderWidth="1px"
-                    borderColor="gray.200"
+                    borderColor="border"
                     borderRadius="lg"
                     p="4"
                     minW="0"

@@ -37,10 +37,10 @@ const formatPercent = (used: number | null | undefined) =>
 
 function QuotaMeter({ value, color, label }: { value: number | null; color: string; label: string }) {
   return value === null ? (
-    <Box h="1" bg="gray.100" borderRadius="full" />
+    <Box h="1" bg="bg.muted" borderRadius="full" />
   ) : (
     <Progress.Root value={Math.min(value, 100)} aria-label={label}>
-      <Progress.Track h="1" bg="gray.100" borderRadius="full">
+      <Progress.Track h="1" bg="bg.muted" borderRadius="full">
         <Progress.Range bg={color} borderRadius="full" />
       </Progress.Track>
     </Progress.Root>
@@ -78,7 +78,7 @@ function QuotaWindow({
     <Stack gap="1.5" minW="0">
       <HStack justify="space-between" gap="1.5" minH="5" whiteSpace="nowrap">
         <HStack gap="1.5" minW="0">
-          <Text as="span" display={{ base: 'inline', lg: 'none' }} fontSize="xs" color="gray.500">
+          <Text as="span" display={{ base: 'inline', lg: 'none' }} fontSize="xs" color="fg.muted">
             {label}
           </Text>
           <Tooltip content={description}>
@@ -89,7 +89,7 @@ function QuotaWindow({
               fontSize="sm"
               fontWeight="500"
               fontVariantNumeric="tabular-nums"
-              color={used == null ? 'gray.400' : used >= 75 ? color : textColor}
+              color={used == null ? 'fg.subtle' : used >= 75 ? color : textColor}
               borderRadius="sm"
             >
               {percent}
@@ -100,7 +100,7 @@ function QuotaWindow({
         {(resetCountdown || extra) && (
           <HStack gap="1" flexShrink="0">
             {resetCountdown && (
-              <Text as="span" fontSize="xs" color="gray.400" fontVariantNumeric="tabular-nums">
+              <Text as="span" fontSize="xs" color="fg.subtle" fontVariantNumeric="tabular-nums">
                 {resetCountdown}
               </Text>
             )}
@@ -177,8 +177,8 @@ export function SubscriptionQuota({
             size="2xs"
             minW="5"
             h="5"
-            color={failed ? 'red.600' : 'gray.400'}
-            _hover={{ color: failed ? 'red.700' : 'gray.700' }}
+            color={failed ? 'fg.error' : 'fg.subtle'}
+            _hover={{ color: failed ? 'red.fg' : 'fg' }}
             disabled={!canFetch || query.isFetching || refresh.isPending}
             loading={refresh.isPending}
             onClick={() => refresh.mutate({ channelId })}
@@ -196,7 +196,7 @@ export function SubscriptionQuota({
             px="1"
             fontSize="xs"
             fontWeight="500"
-            color="gray.500"
+            color="fg.muted"
             fontVariantNumeric="tabular-nums"
             aria-label={`本周期等效 API 费用约 ${formatUsd(cycle.data.amount)}，查看明细`}
             title={

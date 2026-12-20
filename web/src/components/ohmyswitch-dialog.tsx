@@ -201,7 +201,7 @@ function ExportForm({
         ) : (
           <Stack gap="1.5" fontSize="sm">
             <Text fontWeight="500">端点</Text>
-            <Text fontFamily="mono" color="gray.700" overflowWrap="anywhere">
+            <Text fontFamily="mono" color="fg.muted" overflowWrap="anywhere">
               {endpoint}
             </Text>
           </Stack>
@@ -248,7 +248,7 @@ function ExportForm({
               </Select.Content>
             </Select.Positioner>
           </Select.Root>
-          <Field.HelperText color="gray.600">选定后，同一站点上厂商相同且端点有交集的供应商会被更新</Field.HelperText>
+          <Field.HelperText color="fg.muted">选定后，同一站点上厂商相同且端点有交集的供应商会被更新</Field.HelperText>
         </Field.Root>
         <Stack gap="1.5" fontSize="sm">
           <Text fontWeight="500">模型</Text>
@@ -292,7 +292,7 @@ function ExportForm({
                   type="button"
                   variant="ghost"
                   minW="8"
-                  color="gray.600"
+                  color="fg.muted"
                   disabled={refreshing}
                   title="选择终端"
                   aria-label={`选择终端，当前为 ${shellLabel}`}
@@ -304,7 +304,7 @@ function ExportForm({
                 <Menu.Positioner>
                   <Menu.Content minW="180px" borderRadius="xl">
                     <Menu.ItemGroup>
-                      <Menu.ItemGroupLabel fontSize="xs" color="gray.500">
+                      <Menu.ItemGroupLabel fontSize="xs" color="fg.muted">
                         复制命令用于
                       </Menu.ItemGroupLabel>
                       {omsShells.map((item) => (

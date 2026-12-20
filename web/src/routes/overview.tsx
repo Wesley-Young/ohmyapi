@@ -69,7 +69,7 @@ function StatCard({
       <Stack gap="3">
         <HStack justify="space-between" gap="3" flexWrap="wrap">
           <HStack gap="2">
-            <Text fontSize="sm" color="gray.500">
+            <Text fontSize="sm" color="fg.muted">
               {label}
             </Text>
             {badge && (
@@ -89,7 +89,7 @@ function StatCard({
         >
           {value}
           {unit && (
-            <Text as="span" fontSize="sm" fontWeight="400" color="gray.500">
+            <Text as="span" fontSize="sm" fontWeight="400" color="fg.muted">
               {' '}
               {unit}
             </Text>
@@ -161,7 +161,7 @@ export default function Overview() {
                         p="0"
                         fontSize="sm"
                         fontWeight="500"
-                        color="gray.600"
+                        color="fg.muted"
                         _hover={{ color: brandColor }}
                         _focusVisible={{ outline: `2px solid ${brandColor}`, outlineOffset: '2px' }}
                         onClick={() => setViewingLedger(true)}

@@ -75,19 +75,19 @@ function ChannelTable({
 }) {
   const text = channelSections[kind];
   return (
-    <Box borderWidth="1px" borderColor="gray.200" borderRadius="xl" bg="white" overflow="hidden">
+    <Box borderWidth="1px" borderColor="border" borderRadius="xl" bg="bg.panel" overflow="hidden">
       <Grid
         display={{ base: 'none', sm: 'grid' }}
         templateColumns={groupChannelColumns}
         columnGap="3"
         px="3.5"
         py="2"
-        bg="gray.50"
+        bg="bg.subtle"
         borderBottomWidth="1px"
-        borderColor="gray.200"
+        borderColor="border"
         fontSize="xs"
         fontWeight="500"
-        color="gray.500"
+        color="fg.muted"
         aria-hidden="true"
       >
         <Text>渠道</Text>
@@ -181,7 +181,7 @@ function GroupChannelsTab({
 
   return (
     <Stack gap="4">
-      <Text fontSize="sm" color="gray.500">
+      <Text fontSize="sm" color="fg.muted">
         {text.hint}
       </Text>
       <ErrorText>{formError(query.error)?.message}</ErrorText>
@@ -190,14 +190,14 @@ function GroupChannelsTab({
       ) : (
         data &&
         (items.length === 0 ? (
-          <Text py="6" color="gray.500" fontSize="sm">
+          <Text py="6" color="fg.muted" fontSize="sm">
             {text.empty}
           </Text>
         ) : (
           <>
             {data.memberCount === 0 && (
-              <Box px="3.5" py="2.5" bg="gray.50" borderWidth="1px" borderColor="gray.200" borderRadius="lg">
-                <Text fontSize="xs" color="gray.600">
+              <Box px="3.5" py="2.5" bg="bg.subtle" borderWidth="1px" borderColor="border" borderRadius="lg">
+                <Text fontSize="xs" color="fg.muted">
                   {text.emptyMembers}
                 </Text>
               </Box>
@@ -221,7 +221,7 @@ function GroupChannelsTab({
             </Flex>
 
             {filtered.length === 0 ? (
-              <Text py="6" color="gray.500" fontSize="sm">
+              <Text py="6" color="fg.muted" fontSize="sm">
                 没有匹配的渠道
               </Text>
             ) : (
@@ -246,7 +246,7 @@ function GroupChannelsTab({
                         h="auto"
                         p="0"
                         gap="1"
-                        color="gray.500"
+                        color="fg.muted"
                         aria-expanded={showSubExpanded}
                         onClick={() => setSubChannelsOpen((open) => !open)}
                       >
@@ -261,7 +261,7 @@ function GroupChannelsTab({
                         </Box>
                         <Text as="span" fontSize="xs" fontWeight="500" color={textColor}>
                           聚合子渠道{' '}
-                          <Text as="span" color="gray.500" fontWeight="400" fontVariantNumeric="tabular-nums">
+                          <Text as="span" color="fg.muted" fontWeight="400" fontVariantNumeric="tabular-nums">
                             ({subChannels.length})
                           </Text>
                         </Text>
@@ -370,7 +370,7 @@ export function GroupDialog({ groupId, onClose }: { groupId: string; onClose: ()
                     <Badge colorPalette="gray" fontVariantNumeric="tabular-nums">
                       {group.data.memberCount} 人
                     </Badge>
-                    <Text fontSize="xs" color="gray.500" fontVariantNumeric="tabular-nums">
+                    <Text fontSize="xs" color="fg.muted" fontVariantNumeric="tabular-nums">
                       创建于 {localDate(group.data.createdAt)}
                     </Text>
                   </HStack>
@@ -416,11 +416,11 @@ export function GroupDialog({ groupId, onClose }: { groupId: string; onClose: ()
                       fontSize={{ base: 'xs', sm: 'sm' }}
                       whiteSpace="nowrap"
                       flexShrink="0"
-                      _selected={{ color: 'gray.900', '--indicator-color': brandColor }}
+                      _selected={{ color: 'fg', '--indicator-color': brandColor }}
                     >
                       {label}
                       {count !== undefined && count > 0 && (
-                        <Text as="span" fontSize="xs" color="gray.500" fontVariantNumeric="tabular-nums">
+                        <Text as="span" fontSize="xs" color="fg.muted" fontVariantNumeric="tabular-nums">
                           {count}
                         </Text>
                       )}

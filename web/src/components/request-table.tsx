@@ -38,12 +38,12 @@ function RequestRow({
     <HStack
       gap="0"
       borderTopWidth="1px"
-      borderColor="gray.100"
+      borderColor="border.muted"
       _first={{ borderTopWidth: '0' }}
-      bg={hasIssue ? 'red.50' : 'white'}
+      bg={hasIssue ? 'bg.error' : 'bg.panel'}
       transition="background-color 0.15s ease"
       css={{ '@media (prefers-reduced-motion: reduce)': { transition: 'none' } }}
-      _hover={{ bg: hasIssue ? 'red.100' : 'gray.50' }}
+      _hover={{ bg: hasIssue ? 'red.subtle' : 'bg.subtle' }}
     >
       {selection && (
         <Box ps="2" w="8" flexShrink="0">
@@ -79,7 +79,7 @@ function RequestRow({
               display="inline-flex"
               alignItems="center"
               flexShrink="0"
-              color="gray.400"
+              color="fg.subtle"
               title={requestTransportLabels[r.transport]}
               role="img"
               aria-label={requestTransportLabels[r.transport]}
@@ -113,7 +113,7 @@ function RequestRow({
               data-column={group}
               textAlign="end"
               truncate
-              color={color ?? (metric.value === '—' || metric.value === '0' ? 'gray.500' : undefined)}
+              color={color ?? (metric.value === '—' || metric.value === '0' ? 'fg.muted' : undefined)}
             >
               {metric.value}
             </Text>
@@ -200,8 +200,8 @@ export function RequestTable({
             <Heading as="h2" fontSize="sm" fontWeight="600" color={textColor}>
               {day}
             </Heading>
-            <Box borderWidth="1px" borderColor="gray.200" borderRadius="xl" bg="white" overflow="hidden">
-              <HStack gap="0" bg="gray.50" borderBottomWidth="1px" borderColor="gray.200">
+            <Box borderWidth="1px" borderColor="border" borderRadius="xl" bg="bg.panel" overflow="hidden">
+              <HStack gap="0" bg="bg.subtle" borderBottomWidth="1px" borderColor="border">
                 {selectRow && (
                   <Box ps="2" w="8" flexShrink="0">
                     {index === 0 && selectPage}
@@ -213,7 +213,7 @@ export function RequestTable({
                   minW="0"
                   py="2"
                   fontWeight="500"
-                  color="gray.500"
+                  color="fg.muted"
                   css={{ '& > p': { fontSize: 'xs' } }}
                 >
                   <Text data-column="time">时间</Text>

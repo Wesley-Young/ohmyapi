@@ -37,7 +37,7 @@ export function SubscriptionAccount({
   if (!subscription.expiresAt) return null;
   return (
     <Stack gap="3">
-      <Text fontSize="sm" color="gray.500">
+      <Text fontSize="sm" color="fg.muted">
         访问令牌有效期至 {localDateTime(subscription.expiresAt)}，到期前将自动刷新
       </Text>
       <Button
@@ -139,7 +139,7 @@ export function SubscriptionAccess({
               <Link href={oauthUrl} target="_blank" rel="noreferrer" color={brandColor}>
                 打开 {subscriptionProviderLabels[provider]} 授权页面
               </Link>
-              <Text fontSize="sm" color="gray.500">
+              <Text fontSize="sm" color="fg.muted">
                 授权后将跳转到 {subscriptionAccessHints[provider].callback}
                 ，即使页面提示无法访问，也请复制地址栏的完整 URL 并粘贴到下方。
               </Text>

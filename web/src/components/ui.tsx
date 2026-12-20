@@ -66,7 +66,7 @@ export function NameAction(props: ButtonProps) {
 /** Footer link to the about page for signed-out pages. */
 export function AboutLink() {
   return (
-    <Link asChild fontSize="sm" color="gray.500" textDecoration="none" _hover={{ color: brandColor }}>
+    <Link asChild fontSize="sm" color="fg.muted" textDecoration="none" _hover={{ color: brandColor }}>
       <RouterLink to="/about">关于</RouterLink>
     </Link>
   );
@@ -104,14 +104,14 @@ export const pinnedColumn = {
   position: 'sticky',
   right: '0',
   zIndex: '1',
-  bg: 'white',
+  bg: 'bg.panel',
   borderLeftWidth: '1px',
-  borderLeftColor: 'gray.100',
+  borderLeftColor: 'border.muted',
 } as const;
 
 export function Panel({ children }: { children: ReactNode }) {
   return (
-    <Box borderWidth="1px" borderColor="gray.200" borderRadius="xl" p={{ base: 5, md: 6 }}>
+    <Box bg="bg.panel" borderWidth="1px" borderColor="border" borderRadius="xl" p={{ base: 5, md: 6 }}>
       {children}
     </Box>
   );
@@ -129,14 +129,14 @@ export function Section({
   children: ReactNode;
 }) {
   return (
-    <Stack as="section" gap="4" pt="6" borderTopWidth="1px" borderColor="gray.100">
+    <Stack as="section" gap="4" pt="6" borderTopWidth="1px" borderColor="border.muted">
       <HStack justify="space-between" align="start" gap="3" flexWrap="wrap">
         <Stack gap="1" minW="0">
           <Heading as="h3" fontSize="md" fontWeight="600">
             {title}
           </Heading>
           {hint && (
-            <Text fontSize="sm" color="gray.500">
+            <Text fontSize="sm" color="fg.muted">
               {hint}
             </Text>
           )}
@@ -153,10 +153,10 @@ export function Facts({ items }: { items: { label: string; value: ReactNode }[] 
     <DataList.Root orientation="vertical" flexDirection="row" flexWrap="wrap" columnGap="10" rowGap="4">
       {items.map(({ label, value }) => (
         <DataList.Item key={label} gap="1.5">
-          <DataList.ItemLabel fontSize="sm" color="gray.500">
+          <DataList.ItemLabel fontSize="sm" color="fg.muted">
             {label}
           </DataList.ItemLabel>
-          <DataList.ItemValue minH="6" alignItems="center" fontSize="sm" fontWeight="500" color="#171717">
+          <DataList.ItemValue minH="6" alignItems="center" fontSize="sm" fontWeight="500" color={textColor}>
             {value}
           </DataList.ItemValue>
         </DataList.Item>
@@ -179,7 +179,7 @@ export function Metric({
 }) {
   return (
     <Stack gap="1" minW="0" {...props}>
-      <HStack gap="1.5" minH="5" fontSize="xs" color="gray.500" whiteSpace="nowrap">
+      <HStack gap="1.5" minH="5" fontSize="xs" color="fg.muted" whiteSpace="nowrap">
         <Text truncate>{label}</Text>
         {extra}
       </HStack>
@@ -196,10 +196,10 @@ export function Metric({
       </HStack>
       {meter &&
         (meter.value === null ? (
-          <Box h="1" bg="gray.100" borderRadius="full" />
+          <Box h="1" bg="bg.muted" borderRadius="full" />
         ) : (
           <Progress.Root value={Math.min(meter.value, 100)} aria-label={meter.label}>
-            <Progress.Track h="1" bg="gray.100" borderRadius="full">
+            <Progress.Track h="1" bg="bg.muted" borderRadius="full">
               <Progress.Range bg={meter.color} borderRadius="full" />
             </Progress.Track>
           </Progress.Root>
@@ -221,7 +221,7 @@ export function SettingRow({ title, hint, action }: { title: string; hint?: stri
           {title}
         </Text>
         {hint && (
-          <Text fontSize="sm" color="gray.500">
+          <Text fontSize="sm" color="fg.muted">
             {hint}
           </Text>
         )}
@@ -259,7 +259,7 @@ export function FormInput({
 }
 export function ErrorText({ children }: { children?: ReactNode }) {
   return children ? (
-    <Text role="alert" color="red.600" fontSize="sm">
+    <Text role="alert" color="fg.error" fontSize="sm">
       {children}
     </Text>
   ) : null;
@@ -267,7 +267,7 @@ export function ErrorText({ children }: { children?: ReactNode }) {
 export function Loading() {
   return (
     <Flex py="10" justify="center" role="status" aria-label="加载中">
-      <Spinner size="sm" color="gray.500" />
+      <Spinner size="sm" color="fg.muted" />
     </Flex>
   );
 }
@@ -293,7 +293,7 @@ export function PageControls({
       >
         上一页
       </Button>
-      <Text fontSize="sm" color="gray.500">
+      <Text fontSize="sm" color="fg.muted">
         第 {page + 1} 页
       </Text>
       <Button type="button" variant="outline" size="sm" disabled={pending || !hasMore} onClick={() => onPage(page + 1)}>
@@ -356,7 +356,7 @@ export function ConfirmAction({
             <IconButton
               aria-label={label}
               variant={danger ? 'ghost' : 'outline'}
-              color={danger ? 'red.600' : undefined}
+              color={danger ? 'fg.error' : undefined}
               size={size}
               disabled={disabled}
             >
@@ -365,7 +365,7 @@ export function ConfirmAction({
           ) : (
             <Button
               variant={danger ? 'ghost' : 'outline'}
-              color={danger ? 'red.600' : undefined}
+              color={danger ? 'fg.error' : undefined}
               size={size}
               disabled={disabled}
             >
@@ -383,7 +383,7 @@ export function ConfirmAction({
             </Dialog.Header>
             <Dialog.Body>
               <Stack gap="4">
-                <Text color="gray.600">{description}</Text>
+                <Text color="fg.muted">{description}</Text>
                 <ErrorText>{formError(task.error)?.message}</ErrorText>
               </Stack>
             </Dialog.Body>
@@ -482,7 +482,7 @@ export function Attribute({ label, children }: { label: string; children: ReactN
         aria-label={label}
         display="inline-flex"
         flexShrink="0"
-        color="gray.400"
+        color="fg.subtle"
         borderRadius="sm"
         _focusVisible={{ outline: `2px solid ${brandColor}`, outlineOffset: '2px' }}
       >

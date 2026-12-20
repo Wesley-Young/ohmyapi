@@ -77,13 +77,20 @@ export function PlaygroundSelector({
             maxH="min(65dvh, var(--available-height, 65dvh))"
             minH="0"
             borderRadius="2xl"
-            bg="white"
-            borderColor="gray.200"
+            bg="bg.panel"
+            borderColor="border"
             boxShadow="0 8px 32px rgba(0, 0, 0, 0.12)"
             overflow="hidden"
             pointerEvents="auto"
           >
-            <HStack px="4" py="3" justify="space-between" flexShrink="0" borderBottomWidth="1px" borderColor="gray.100">
+            <HStack
+              px="4"
+              py="3"
+              justify="space-between"
+              flexShrink="0"
+              borderBottomWidth="1px"
+              borderColor="border.muted"
+            >
               <Popover.Title fontSize="sm" fontWeight="600">
                 选择渠道和模型
               </Popover.Title>
@@ -111,11 +118,11 @@ export function PlaygroundSelector({
                 flexShrink="0"
                 gap="2"
                 p={{ base: 2, sm: 3 }}
-                bg="gray.50"
+                bg="bg.subtle"
                 borderRightWidth="1px"
-                borderColor="gray.100"
+                borderColor="border.muted"
               >
-                <Text fontSize="xs" color="gray.500" px="2">
+                <Text fontSize="xs" color="fg.muted" px="2">
                   渠道
                 </Text>
                 <Stack gap="1" overflowY="auto" minH="0" aria-label="渠道列表">
@@ -132,7 +139,7 @@ export function PlaygroundSelector({
                       justifyContent="flex-start"
                       gap="1.5"
                       borderRadius="lg"
-                      bg={draftChannel?.id === channel.id ? 'gray.200' : 'transparent'}
+                      bg={draftChannel?.id === channel.id ? 'bg.emphasized' : 'transparent'}
                       aria-pressed={draftChannel?.id === channel.id}
                       onClick={() => {
                         setDraftChannelId(channel.id);
@@ -156,7 +163,7 @@ export function PlaygroundSelector({
                     </Button>
                   ))}
                   {!channels.length && (
-                    <Text fontSize="xs" color="gray.500" px="2">
+                    <Text fontSize="xs" color="fg.muted" px="2">
                       暂无可用渠道
                     </Text>
                   )}
@@ -188,7 +195,7 @@ export function PlaygroundSelector({
                       borderRadius="lg"
                       bg={
                         selectedChannel?.id === draftChannel?.id && selectedModel?.id === model.id
-                          ? 'gray.100'
+                          ? 'bg.muted'
                           : 'transparent'
                       }
                       aria-pressed={selectedChannel?.id === draftChannel?.id && selectedModel?.id === model.id}
@@ -201,7 +208,7 @@ export function PlaygroundSelector({
                       <Text fontSize="sm" fontWeight="500" whiteSpace="normal" overflowWrap="anywhere" textAlign="left">
                         <ModelLabel model={model.name} />
                       </Text>
-                      <Text as="span" fontSize="xs" color="gray.500" ms="auto">
+                      <Text as="span" fontSize="xs" color="fg.muted" ms="auto">
                         {displayMultiplier(model.minimum, model.maximum)}
                       </Text>
                       {selectedChannel?.id === draftChannel?.id && selectedModel?.id === model.id && (
@@ -210,7 +217,7 @@ export function PlaygroundSelector({
                     </Button>
                   ))}
                   {!models?.length && (
-                    <Text fontSize="sm" color="gray.500" p="3">
+                    <Text fontSize="sm" color="fg.muted" p="3">
                       {draftChannel ? '没有匹配的模型' : '请选择渠道'}
                     </Text>
                   )}

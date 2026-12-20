@@ -7,6 +7,7 @@ import { BrowserRouter, Route, Routes } from 'react-router';
 import App from './App';
 import { AdminOnly, Authenticated } from './components/route-guards';
 import { Loading } from './components/ui';
+import { applyColorMode } from './lib/color-mode';
 import { system } from './lib/theme';
 import { queryClient } from './lib/trpc';
 import About from './routes/about';
@@ -27,6 +28,8 @@ import Requests from './routes/requests';
 import Users from './routes/users';
 
 const Playground = lazy(() => import('./routes/playground'));
+
+applyColorMode();
 
 const root = document.getElementById('root');
 if (!root) throw new Error('Missing root element');

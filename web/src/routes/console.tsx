@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { NavLink, Outlet, Link as RouterLink, useMatch } from 'react-router';
 
+import { ColorModeToggle } from '../components/color-mode-toggle';
 import { Tooltip } from '../components/icon-button';
 import { Logo } from '../components/logo';
 import { ReviewBadge, ReviewDot, useModerationAlertCount, useReviewCount } from '../components/review-badge';
@@ -84,9 +85,9 @@ export default function Console() {
         position="sticky"
         top="0"
         zIndex="10"
-        bg="white"
+        bg="bg"
         borderBottomWidth="1px"
-        borderColor="gray.200"
+        borderColor="border"
       >
         <Flex h="64px" px={{ base: 4, md: 6 }} justify="space-between" align="center" gap="4">
           <Link asChild fontSize="24px" textDecoration="none">
@@ -94,7 +95,8 @@ export default function Console() {
               <Logo />
             </RouterLink>
           </Link>
-          <HStack gap={{ base: 2, md: 4 }} minW="0">
+          <HStack gap={{ base: 2, md: 3 }} minW="0">
+            <ColorModeToggle />
             <Link asChild fontSize="sm" fontWeight="500" textDecoration="none" _hover={{ color: brandColor }}>
               <RouterLink to="/console/profile">
                 <UserRound size={18} strokeWidth={1.6} aria-hidden="true" />
@@ -114,8 +116,8 @@ export default function Console() {
           h={playground ? 'full' : 'calc(100dvh - 64px)'}
           overflowY="auto"
           borderRightWidth="1px"
-          borderColor="gray.200"
-          bg="white"
+          borderColor="border"
+          bg="bg"
           px={{ base: 2, md: 3 }}
           py="5"
           display="flex"
@@ -140,9 +142,9 @@ export default function Console() {
                         px={{ base: 0, md: 3 }}
                         justify={{ base: 'center', md: 'start' }}
                         borderRadius="lg"
-                        bg={isActive ? 'gray.100' : 'transparent'}
-                        color={isActive ? textColor : 'gray.500'}
-                        _hover={{ bg: isActive ? 'gray.100' : 'gray.50', color: textColor }}
+                        bg={isActive ? 'bg.muted' : 'transparent'}
+                        color={isActive ? textColor : 'fg.muted'}
+                        _hover={{ bg: isActive ? 'bg.muted' : 'bg.subtle', color: textColor }}
                         fontSize="sm"
                         fontWeight={isActive ? '600' : '400'}
                       >
@@ -174,8 +176,8 @@ export default function Console() {
                   px={{ base: 0, md: 3 }}
                   justify={{ base: 'center', md: 'start' }}
                   borderRadius="lg"
-                  color="gray.500"
-                  _hover={{ bg: 'gray.50', color: textColor }}
+                  color="fg.muted"
+                  _hover={{ bg: 'bg.subtle', color: textColor }}
                   fontSize="sm"
                 >
                   <NavigationIcon name="about" />

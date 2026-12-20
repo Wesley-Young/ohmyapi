@@ -136,7 +136,7 @@ function EffortRules({
           aria-label={`${label} 推理强度映射`}
           title={error ?? (summary ? `推理强度映射：${summary}` : '推理强度映射')}
           variant={rules.length ? 'subtle' : 'ghost'}
-          color={error ? 'red.600' : rules.length ? brandColor : undefined}
+          color={error ? 'fg.error' : rules.length ? brandColor : undefined}
           size="sm"
           disabled={disabled}
         >
@@ -147,8 +147,8 @@ function EffortRules({
         <Popover.Content
           w="min(360px, calc(100vw - 24px))"
           borderRadius="xl"
-          bg="white"
-          borderColor="gray.200"
+          bg="bg.panel"
+          borderColor="border"
           boxShadow="0 8px 32px rgba(0, 0, 0, 0.12)"
           pointerEvents="auto"
         >
@@ -174,7 +174,7 @@ function EffortRules({
                       size="sm"
                       focusRingColor={brandColor}
                     />
-                    <Text color="gray.500" aria-hidden="true">
+                    <Text color="fg.muted" aria-hidden="true">
                       →
                     </Text>
                     <Input
@@ -360,7 +360,7 @@ export function ChannelModels({
           可用模型
         </Text>
         {!value.length ? (
-          <Text fontSize="sm" color="gray.500">
+          <Text fontSize="sm" color="fg.muted">
             请先选择提供模型的子渠道。
           </Text>
         ) : editableMultipliers ? (
@@ -396,7 +396,7 @@ export function ChannelModels({
       <HStack justify="space-between" flexWrap="wrap">
         <Text as="h3" fontWeight="600" fontSize="sm">
           可用模型{' '}
-          <Text as="span" color="gray.500" fontWeight="400">
+          <Text as="span" color="fg.muted" fontWeight="400">
             ({value.length})
           </Text>
         </Text>
@@ -416,7 +416,7 @@ export function ChannelModels({
       </HStack>
       <ErrorText>{fetchError}</ErrorText>
       {fetchNotice && (
-        <Text role="status" fontSize="sm" color="gray.500">
+        <Text role="status" fontSize="sm" color="fg.muted">
           {fetchNotice}
         </Text>
       )}

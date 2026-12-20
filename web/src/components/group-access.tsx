@@ -67,7 +67,7 @@ function CoverageIndicator({
       {text.done} {count}/{members}
     </Badge>
   ) : (
-    <Text fontSize="xs" color="gray.400" fontVariantNumeric="tabular-nums">
+    <Text fontSize="xs" color="fg.subtle" fontVariantNumeric="tabular-nums">
       0/{members}
     </Text>
   );
@@ -154,20 +154,20 @@ export function GroupChannelRow({
   const text = actionText[kind];
   const canApply = members > 0 && channel.count < members;
   const canUndo = channel.count > 0;
-  const ring = channel.enabled ? 'white' : 'gray.50';
+  const ring = channel.enabled ? 'bg.panel' : 'bg.subtle';
   const errorMessage = formError(task.error)?.message;
 
   return (
     <Box
       as="article"
       aria-label={channel.name}
-      bg={channel.enabled ? 'white' : 'gray.50'}
+      bg={channel.enabled ? 'bg.panel' : 'bg.subtle'}
       borderTopWidth="1px"
-      borderColor="gray.100"
+      borderColor="border.muted"
       _first={{ borderTopWidth: '0' }}
       transition="background-color 0.15s ease"
       css={{ '@media (prefers-reduced-motion: reduce)': { transition: 'none' } }}
-      _hover={{ bg: 'gray.50' }}
+      _hover={{ bg: 'bg.subtle' }}
     >
       <Grid
         templateColumns={groupChannelColumns}
@@ -185,7 +185,7 @@ export function GroupChannelRow({
               <Text
                 fontSize="sm"
                 fontWeight="500"
-                color={channel.enabled ? textColor : 'gray.500'}
+                color={channel.enabled ? textColor : 'fg.muted'}
                 truncate
                 title={channel.name}
               >
@@ -198,7 +198,7 @@ export function GroupChannelRow({
               )}
             </HStack>
             {parentNames && parentNames.length > 0 && (
-              <Text fontSize="xs" color="gray.400" truncate title={`归属聚合：${parentNames.join('、')}`}>
+              <Text fontSize="xs" color="fg.subtle" truncate title={`归属聚合：${parentNames.join('、')}`}>
                 归属聚合：{parentNames.join('、')}
               </Text>
             )}
@@ -206,7 +206,7 @@ export function GroupChannelRow({
         </HStack>
 
         <HStack gridArea="count" justify="end" gap="1.5" minW="0">
-          <Text as="span" display={{ base: 'inline', sm: 'none' }} fontSize="xs" color="gray.500">
+          <Text as="span" display={{ base: 'inline', sm: 'none' }} fontSize="xs" color="fg.muted">
             {text.done}
           </Text>
           <CoverageIndicator kind={kind} count={channel.count} members={members} />
@@ -242,7 +242,7 @@ export function GroupChannelRow({
             />
           )}
           {members === 0 && (
-            <Text fontSize="xs" color="gray.400">
+            <Text fontSize="xs" color="fg.subtle">
               —
             </Text>
           )}
@@ -272,7 +272,7 @@ export function ChannelGroupAccess({ channelId, channelName }: { channelId: stri
         groups.data && (
           <>
             {groups.data.map((group) => (
-              <Stack key={group.id} gap="2" borderBottomWidth="1px" borderColor="gray.100" pb="3">
+              <Stack key={group.id} gap="2" borderBottomWidth="1px" borderColor="border.muted" pb="3">
                 <Text overflowWrap="anywhere">{group.name}</Text>
                 <GroupAccessActions
                   groupId={group.id}
@@ -285,7 +285,7 @@ export function ChannelGroupAccess({ channelId, channelName }: { channelId: stri
               </Stack>
             ))}
             {!groups.data.length && (
-              <Text color="gray.500" fontSize="sm">
+              <Text color="fg.muted" fontSize="sm">
                 暂无用户组
               </Text>
             )}

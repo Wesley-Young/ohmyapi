@@ -97,7 +97,7 @@ export function FilterAutocomplete({
       </Combobox.ItemText>
       <HStack gap="2" flexShrink="0">
         {item.meta && (
-          <Text as="span" fontSize="xs" color="gray.500">
+          <Text as="span" fontSize="xs" color="fg.muted">
             {item.meta}
           </Text>
         )}
@@ -154,7 +154,7 @@ export function FilterAutocomplete({
       <Combobox.Label>{label}</Combobox.Label>
       <Combobox.Control>
         <Combobox.Input
-          bg="white"
+          bg="bg.panel"
           placeholder={effectivePlaceholder}
           focusRingColor={brandColor}
           autoComplete="off"
@@ -168,9 +168,9 @@ export function FilterAutocomplete({
       <Portal>
         <Combobox.Positioner>
           <Combobox.Content
-            bg="white"
+            bg="bg.panel"
             borderWidth="1px"
-            borderColor="gray.200"
+            borderColor="border"
             borderRadius="xl"
             boxShadow="0 8px 24px rgba(0, 0, 0, 0.08)"
             p="1.5"
@@ -183,7 +183,7 @@ export function FilterAutocomplete({
             {suggestions.groups.map((group) =>
               group.label ? (
                 <Combobox.ItemGroup key={group.id}>
-                  <Combobox.ItemGroupLabel fontSize="xs" fontWeight="500" color="gray.500" px="2" py="1">
+                  <Combobox.ItemGroupLabel fontSize="xs" fontWeight="500" color="fg.muted" px="2" py="1">
                     {group.label}
                   </Combobox.ItemGroupLabel>
                   {group.items.map(renderEntry)}
@@ -192,19 +192,19 @@ export function FilterAutocomplete({
                 <Fragment key={group.id}>{group.items.map(renderEntry)}</Fragment>
               ),
             )}
-            <Combobox.Empty fontSize="sm" color="gray.500" px="2" py="3" textAlign="center">
+            <Combobox.Empty fontSize="sm" color="fg.muted" px="2" py="3" textAlign="center">
               {loading ? '加载中…' : emptyText}
             </Combobox.Empty>
             {suggestions.hiddenCount > 0 && (
               <Box
                 borderTopWidth="1px"
-                borderColor="gray.100"
+                borderColor="border.muted"
                 mt="1"
                 pt="1.5"
                 px="2"
                 pb="0.5"
                 fontSize="xs"
-                color="gray.500"
+                color="fg.muted"
               >
                 {effectiveQuery.trim()
                   ? `已显示前 ${flatItems.length} 项（共匹配 ${suggestions.totalMatched} 项），继续输入以精确筛选`

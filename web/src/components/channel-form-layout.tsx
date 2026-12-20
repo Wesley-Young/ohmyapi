@@ -27,7 +27,7 @@ export function ChannelDisclosure({
     <Box
       asChild
       borderTopWidth="1px"
-      borderColor="gray.200"
+      borderColor="border"
       minW="0"
       css={{
         '& > summary::-webkit-details-marker': { display: 'none' },
@@ -49,7 +49,7 @@ export function ChannelDisclosure({
             {title}
           </Box>
           {summary && (
-            <Text as="span" fontWeight="400" fontSize="xs" color="gray.600" textAlign="end">
+            <Text as="span" fontWeight="400" fontSize="xs" color="fg.muted" textAlign="end">
               {summary}
             </Text>
           )}
@@ -329,7 +329,7 @@ export function ChannelDialog({
                       px="0"
                       fontSize={{ base: 'xs', sm: 'sm' }}
                       whiteSpace="nowrap"
-                      _selected={{ color: 'gray.900', '--indicator-color': brandColor }}
+                      _selected={{ color: 'fg', '--indicator-color': brandColor }}
                     >
                       {label}
                     </Tabs.Trigger>
@@ -340,7 +340,7 @@ export function ChannelDialog({
             )}
             <Dialog.Footer
               borderTopWidth="1px"
-              borderColor="gray.200"
+              borderColor="border"
               px={{ base: '4', sm: '6' }}
               flexShrink="0"
               flexWrap="wrap"

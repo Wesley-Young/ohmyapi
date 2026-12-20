@@ -47,7 +47,7 @@ export function subscriptionErrorLabel(code: string) {
 
 /** 渠道的健康状态，以类型图标上的状态点表示。 */
 export function channelStatus(c: CatalogChannel): ChannelStatus {
-  if (!c.enabled) return { color: 'gray.300', label: '已禁用' };
+  if (!c.enabled) return { color: 'fg.subtle', label: '已禁用' };
   const sub = c.subscription;
   if (sub?.errorCode)
     return {
@@ -61,15 +61,15 @@ export function channelStatus(c: CatalogChannel): ChannelStatus {
 
 /** 聚合渠道的综合健康状态：结合自身启用状态与子渠道状态。 */
 export function aggregateStatus(c: CatalogChannel, members: readonly ResolvedMember[]): ChannelStatus {
-  if (!c.enabled) return { color: 'gray.300', label: '已禁用' };
-  if (!members.length) return { color: 'gray.300', label: '无子渠道' };
+  if (!c.enabled) return { color: 'fg.subtle', label: '已禁用' };
+  if (!members.length) return { color: 'fg.subtle', label: '无子渠道' };
   if (members.length === 1) {
     const member = members[0].channel;
-    if (!member.enabled) return { color: 'gray.300', label: `上游「${member.name}」已禁用` };
+    if (!member.enabled) return { color: 'fg.subtle', label: `上游「${member.name}」已禁用` };
     return channelStatus(member);
   }
   const enabledMembers = members.filter(({ channel }) => channel.enabled);
-  if (!enabledMembers.length) return { color: 'gray.300', label: '全部子渠道已禁用' };
+  if (!enabledMembers.length) return { color: 'fg.subtle', label: '全部子渠道已禁用' };
   const statuses = enabledMembers.map(({ channel }) => channelStatus(channel));
   const errors = statuses.filter((s) => s.color === 'red.500').length;
   const warnings = statuses.filter((s) => s.color === 'orange.400').length;

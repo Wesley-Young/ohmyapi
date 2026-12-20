@@ -65,7 +65,7 @@ export function OpenAIResetCredits({
   const nextCredit = availableCredits[0];
   const canConsume = enabled && !query.isFetching && !query.isError && !!selected && nextCredit?.id === selected.id;
   return (
-    <Stack gap="3" borderWidth="1px" borderColor="gray.200" borderRadius="lg" p="4">
+    <Stack gap="3" borderWidth="1px" borderColor="border" borderRadius="lg" p="4">
       <HStack justify="space-between" flexWrap="wrap">
         <HStack gap="2">
           <Text fontSize="sm" fontWeight="500">
@@ -78,7 +78,7 @@ export function OpenAIResetCredits({
             type="button"
             variant="outline"
             colorPalette="red"
-            color="red.600"
+            color="fg.error"
             size="xs"
             disabled={!nextCredit || consume.isPending || query.isFetching}
             onClick={() => {
@@ -104,15 +104,15 @@ export function OpenAIResetCredits({
         </HStack>
       </HStack>
       {!enabled ? (
-        <Text fontSize="sm" color="gray.500">
+        <Text fontSize="sm" color="fg.muted">
           启用渠道并完成授权后可查询重置卡
         </Text>
       ) : query.isPending ? (
-        <Text fontSize="sm" color="gray.500">
+        <Text fontSize="sm" color="fg.muted">
           正在查询重置卡…
         </Text>
       ) : data && !data.credits.length ? (
-        <Text fontSize="sm" color="gray.500">
+        <Text fontSize="sm" color="fg.muted">
           暂无可用重置卡
         </Text>
       ) : (
@@ -138,7 +138,7 @@ export function OpenAIResetCredits({
         <FormDialog open title="使用重置卡" busy={consume.isPending} onClose={() => setSelected(undefined)}>
           <Stack gap="4">
             <Text fontSize="sm">将为渠道「{channelName}」消耗最近到期的 1 张可用重置卡。重置卡使用后无法撤销。</Text>
-            <Text fontSize="sm" color="gray.500">
+            <Text fontSize="sm" color="fg.muted">
               所选卡有效期至 {localDateTime(selected.expiresAt)}
             </Text>
             <ErrorText>{formError(consume.error)?.message}</ErrorText>

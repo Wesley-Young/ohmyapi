@@ -27,8 +27,8 @@ export function AdminTokenForm({ onClose }: { onClose: () => void }) {
     <FormDialog open title={token ? '令牌已创建' : '创建管理令牌'} busy={task.isPending} onClose={onClose}>
       {token ? (
         <Stack gap="5">
-          <Text color="gray.600">令牌只显示这一次，请复制后妥善保存。</Text>
-          <HStack gap="2" align="start" borderWidth="1px" borderColor="gray.200" borderRadius="lg" px="3" py="2">
+          <Text color="fg.muted">令牌只显示这一次，请复制后妥善保存。</Text>
+          <HStack gap="2" align="start" borderWidth="1px" borderColor="border" borderRadius="lg" px="3" py="2">
             <Box as="code" flex="1" minW="0" fontFamily="mono" fontSize="sm" overflowWrap="anywhere" py="1">
               {token}
             </Box>
@@ -91,7 +91,7 @@ export function AdminTokenForm({ onClose }: { onClose: () => void }) {
                     <Checkbox.Control />
                     <Checkbox.Label>
                       {adminScopeLabels[scope]}
-                      <Text as="span" ms="2" fontFamily="mono" fontSize="xs" color="gray.500">
+                      <Text as="span" ms="2" fontFamily="mono" fontSize="xs" color="fg.muted">
                         {scope}
                       </Text>
                     </Checkbox.Label>

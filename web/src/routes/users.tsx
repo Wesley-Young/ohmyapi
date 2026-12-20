@@ -129,7 +129,7 @@ export default function Users() {
                 <Badge colorPalette="gray">同步 {credentials.syncedChannels} 个渠道</Badge>
               )}
             </HStack>
-            <Text fontSize="sm" color="gray.500">
+            <Text fontSize="sm" color="fg.muted">
               请保存密码，关闭后无法再次查看。
             </Text>
             <Code p="4" alignSelf="start" userSelect="all">
@@ -265,7 +265,7 @@ export default function Users() {
                           </Checkbox.Root>
                         ))}
                         {!groups.data.length && (
-                          <Text color="gray.500" fontSize="sm">
+                          <Text color="fg.muted" fontSize="sm">
                             暂无用户组
                           </Text>
                         )}
@@ -337,19 +337,19 @@ export default function Users() {
         data.data && (
           <>
             {data.data.items.length ? (
-              <Box borderWidth="1px" borderColor="gray.200" borderRadius="xl" bg="white" overflow="hidden">
+              <Box borderWidth="1px" borderColor="border" borderRadius="xl" bg="bg.panel" overflow="hidden">
                 <Grid
                   display={{ base: 'none', lg: 'grid' }}
                   templateColumns={userOuterColumns}
                   columnGap={{ base: '3', xl: '5' }}
                   px={{ base: '3.5', xl: '4' }}
                   py="2"
-                  bg="gray.50"
+                  bg="bg.subtle"
                   borderBottomWidth="1px"
-                  borderColor="gray.200"
+                  borderColor="border"
                   fontSize="xs"
                   fontWeight="500"
-                  color="gray.500"
+                  color="fg.muted"
                   aria-hidden="true"
                 >
                   <Text>用户名</Text>
@@ -369,13 +369,13 @@ export default function Users() {
                         key={user.id}
                         as="article"
                         aria-label={user.username}
-                        bg={disabled ? 'gray.50' : 'white'}
+                        bg={disabled ? 'bg.subtle' : 'bg.panel'}
                         borderTopWidth="1px"
-                        borderColor="gray.100"
+                        borderColor="border.muted"
                         _first={{ borderTopWidth: '0' }}
                         transition="background-color 0.15s ease"
                         css={{ '@media (prefers-reduced-motion: reduce)': { transition: 'none' } }}
-                        _hover={{ bg: disabled ? undefined : 'gray.50' }}
+                        _hover={{ bg: disabled ? undefined : 'bg.subtle' }}
                       >
                         <Grid
                           templateColumns={userOuterColumns}
@@ -390,7 +390,7 @@ export default function Users() {
                             <NameAction
                               fontSize="sm"
                               fontWeight="600"
-                              color={disabled ? 'gray.500' : textColor}
+                              color={disabled ? 'fg.muted' : textColor}
                               flexShrink="1"
                               onClick={() => setManaging(user.id)}
                             >
@@ -414,18 +414,18 @@ export default function Users() {
                             minW="0"
                           >
                             <HStack gap="1.5" minW="0">
-                              <Text as="span" display={{ base: 'inline', lg: 'none' }} fontSize="xs" color="gray.500">
+                              <Text as="span" display={{ base: 'inline', lg: 'none' }} fontSize="xs" color="fg.muted">
                                 角色
                               </Text>
                               <Badge>{user.role === 'admin' ? '管理员' : '普通用户'}</Badge>
                             </HStack>
 
                             <HStack gap="1.5" minW="0">
-                              <Text as="span" display={{ base: 'inline', lg: 'none' }} fontSize="xs" color="gray.500">
+                              <Text as="span" display={{ base: 'inline', lg: 'none' }} fontSize="xs" color="fg.muted">
                                 状态
                               </Text>
-                              <StatusDot color={disabled ? 'gray.300' : 'green.500'} ring="transparent" />
-                              <Text fontSize="sm" color={disabled ? 'gray.500' : textColor}>
+                              <StatusDot color={disabled ? 'fg.subtle' : 'green.500'} ring="transparent" />
+                              <Text fontSize="sm" color={disabled ? 'fg.muted' : textColor}>
                                 {disabled ? '已禁用' : '启用'}
                               </Text>
                             </HStack>
@@ -436,10 +436,10 @@ export default function Users() {
                               minW="0"
                               fontVariantNumeric="tabular-nums"
                             >
-                              <Text as="span" display={{ base: 'inline', lg: 'none' }} fontSize="xs" color="gray.500">
+                              <Text as="span" display={{ base: 'inline', lg: 'none' }} fontSize="xs" color="fg.muted">
                                 余额
                               </Text>
-                              <Text as="span" fontSize="sm" fontWeight="500" color={disabled ? 'gray.500' : textColor}>
+                              <Text as="span" fontSize="sm" fontWeight="500" color={disabled ? 'fg.muted' : textColor}>
                                 {displayMoney(user.balance)}
                               </Text>
                               <IconButton
@@ -448,7 +448,7 @@ export default function Users() {
                                 size="2xs"
                                 minW="5"
                                 h="5"
-                                color="gray.500"
+                                color="fg.muted"
                                 aria-label={`调整「${user.username}」的余额`}
                                 title="调整余额"
                                 onClick={() => setAdjustingUser(user)}
@@ -458,10 +458,10 @@ export default function Users() {
                             </HStack>
 
                             <HStack gap="1.5" minW="0">
-                              <Text as="span" display={{ base: 'inline', lg: 'none' }} fontSize="xs" color="gray.500">
+                              <Text as="span" display={{ base: 'inline', lg: 'none' }} fontSize="xs" color="fg.muted">
                                 创建
                               </Text>
-                              <Text fontSize="sm" color="gray.500" fontVariantNumeric="tabular-nums" truncate>
+                              <Text fontSize="sm" color="fg.muted" fontVariantNumeric="tabular-nums" truncate>
                                 {localDate(user.createdAt)}
                               </Text>
                             </HStack>
@@ -499,7 +499,7 @@ export default function Users() {
                 </Box>
               </Box>
             ) : (
-              <Text py="8" color="gray.500" fontSize="sm">
+              <Text py="8" color="fg.muted" fontSize="sm">
                 没有匹配的用户
               </Text>
             )}

@@ -61,7 +61,7 @@ export default function UserUsage({ currency }: { currency?: string }) {
                 <Table.Body>
                   {usage.data.map((row) => (
                     <Table.Row key={row.userId ?? 'others'}>
-                      <Table.Cell color={row.username ? undefined : 'gray.500'}>
+                      <Table.Cell color={row.username ? undefined : 'fg.muted'}>
                         {row.username ?? `其他 ${row.others} 位用户`}
                       </Table.Cell>
                       {columns.map((column) => (
@@ -75,7 +75,7 @@ export default function UserUsage({ currency }: { currency?: string }) {
               </Table.Root>
             </Box>
           ) : (
-            <Text color="gray.500" py="4" fontSize="sm">
+            <Text color="fg.muted" py="4" fontSize="sm">
               暂无请求
             </Text>
           ))

@@ -13,7 +13,7 @@ export default function App() {
   });
 
   return (
-    <Box as="main" minH="100dvh" bg="white" color={textColor}>
+    <Box as="main" minH="100dvh" bg="bg" color={textColor}>
       <Outlet />
     </Box>
   );

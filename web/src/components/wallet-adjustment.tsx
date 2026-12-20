@@ -45,7 +45,7 @@ export function WalletAdjustmentDialog({
           <Text fontWeight="600" overflowWrap="anywhere">
             {username}
           </Text>
-          <Text fontSize="sm" color="gray.500">
+          <Text fontSize="sm" color="fg.muted">
             当前余额：{displayMoney(balance)} {currency}
             {allowOverdraft ? '（允许透支）' : ''}
           </Text>

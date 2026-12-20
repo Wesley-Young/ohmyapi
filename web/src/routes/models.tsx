@@ -54,7 +54,7 @@ export default function Models() {
       </Title>
       <ErrorText>{formError(catalog.error)?.message}</ErrorText>
       {importNotice && (
-        <Text role="status" fontSize="sm" color="gray.600">
+        <Text role="status" fontSize="sm" color="fg.muted">
           {importNotice}
         </Text>
       )}
@@ -66,7 +66,7 @@ export default function Models() {
           gap={{ base: '5', md: '7' }}
           alignItems="start"
         >
-          <Box as="nav" aria-label="选择模型" borderWidth="1px" borderColor="gray.200" borderRadius="xl" p="2" minW="0">
+          <Box as="nav" aria-label="选择模型" borderWidth="1px" borderColor="border" borderRadius="xl" p="2" minW="0">
             {models.length > 0 && (
               <Input
                 size="sm"
@@ -87,7 +87,7 @@ export default function Models() {
                 return (
                   <Fragment key={model.id}>
                     {(index === 0 || modelBrandLabel(visible[index - 1].name) !== brand) && (
-                      <Text px="3" pt={index === 0 ? '1' : '3'} pb="1" fontSize="xs" color="gray.500">
+                      <Text px="3" pt={index === 0 ? '1' : '3'} pb="1" fontSize="xs" color="fg.muted">
                         {brand}
                       </Text>
                     )}
@@ -101,9 +101,9 @@ export default function Models() {
                       borderRadius="lg"
                       fontSize="sm"
                       fontWeight={active ? '600' : '400'}
-                      color={model.enabled ? 'gray.900' : 'gray.500'}
-                      bg={active ? 'gray.100' : 'transparent'}
-                      _hover={{ bg: active ? 'gray.100' : 'gray.50', textDecoration: 'none' }}
+                      color={model.enabled ? 'fg' : 'fg.muted'}
+                      bg={active ? 'bg.muted' : 'transparent'}
+                      _hover={{ bg: active ? 'bg.muted' : 'bg.subtle', textDecoration: 'none' }}
                       _focusVisible={{ outline: `2px solid ${brandColor}`, outlineOffset: '-2px' }}
                     >
                       <RouterLink
@@ -111,14 +111,14 @@ export default function Models() {
                         aria-current={active ? 'page' : undefined}
                         title={model.name}
                       >
-                        <Box position="relative" display="flex" flexShrink="0" color="gray.400">
+                        <Box position="relative" display="flex" flexShrink="0" color="fg.subtle">
                           {modelBrand(model.name) ? (
                             <ModelIcon model={model.name} />
                           ) : (
                             <Cpu size={16} aria-hidden="true" />
                           )}
                           <Box position="absolute" right="-3px" bottom="-3px">
-                            <StatusDot color={model.enabled ? 'green.500' : 'gray.300'} ring="white" />
+                            <StatusDot color={model.enabled ? 'green.500' : 'fg.subtle'} ring="bg.panel" />
                           </Box>
                         </Box>
                         <Text as="span" flex="1" minW="0" truncate>
@@ -134,7 +134,7 @@ export default function Models() {
                             flexShrink="0"
                             fontSize="xs"
                             fontWeight="500"
-                            color="orange.600"
+                            color="fg.warning"
                             aria-hidden="true"
                           >
                             未定价
@@ -146,13 +146,13 @@ export default function Models() {
                 );
               })}
               {!visible.length && (
-                <Text p="3" fontSize="sm" color="gray.500">
+                <Text p="3" fontSize="sm" color="fg.muted">
                   {models.length ? '没有匹配的模型' : '暂无模型'}
                 </Text>
               )}
             </Stack>
           </Box>
-          <Box minW="0" borderWidth="1px" borderColor="gray.200" borderRadius="xl" p={{ base: '5', md: '6' }}>
+          <Box minW="0" borderWidth="1px" borderColor="border" borderRadius="xl" p={{ base: '5', md: '6' }}>
             {selected ? (
               <Stack gap="5">
                 <HStack justify="space-between" align="start" gap="4">
@@ -168,7 +168,7 @@ export default function Models() {
                 </HStack>
                 <Grid templateColumns={{ base: 'repeat(2, minmax(0, 1fr))', md: 'repeat(4, minmax(0, 1fr))' }} gap="4">
                   <Metric label="状态">
-                    <StatusDot color={selected.enabled ? 'green.500' : 'gray.300'} ring="transparent" />
+                    <StatusDot color={selected.enabled ? 'green.500' : 'fg.subtle'} ring="transparent" />
                     {selected.enabled ? '启用' : '禁用'}
                   </Metric>
                   {selected.inputTokenLimit !== null && selected.outputTokenLimit !== null && (
@@ -194,7 +194,7 @@ export default function Models() {
                     个
                   </Metric>
                 </Grid>
-                <Box borderTopWidth="1px" borderColor="gray.200" pt="5" mt="1">
+                <Box borderTopWidth="1px" borderColor="border" pt="5" mt="1">
                   <ModelPricing
                     key={selected.id}
                     modelId={selected.id}
@@ -208,7 +208,7 @@ export default function Models() {
                 </Box>
               </Stack>
             ) : (
-              <Text py="8" textAlign="center" color="gray.500" fontSize="sm">
+              <Text py="8" textAlign="center" color="fg.muted" fontSize="sm">
                 {!models.length ? '添加模型后配置定价规则' : '模型不存在，请在左侧选择模型'}
               </Text>
             )}
@@ -259,7 +259,7 @@ function ModelActions({
             title="更多操作"
             variant="ghost"
             size="sm"
-            color="gray.600"
+            color="fg.muted"
           >
             <Ellipsis size={16} aria-hidden="true" />
           </IconButton>
@@ -267,7 +267,7 @@ function ModelActions({
         <Portal>
           <Menu.Positioner>
             <Menu.Content minW="160px" borderRadius="xl">
-              <Menu.Item value="delete" borderRadius="lg" color="red.600" _highlighted={{ bg: 'red.50' }}>
+              <Menu.Item value="delete" borderRadius="lg" color="fg.error" _highlighted={{ bg: 'bg.error' }}>
                 <Trash2 size={14} aria-hidden="true" />
                 删除模型
               </Menu.Item>

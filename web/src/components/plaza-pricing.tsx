@@ -37,7 +37,7 @@ function Price({
   symbol: string;
 }) {
   return (
-    <Text as="span" fontFamily="mono" fontVariantNumeric="tabular-nums" color={value == null ? 'gray.400' : undefined}>
+    <Text as="span" fontFamily="mono" fontVariantNumeric="tabular-nums" color={value == null ? 'fg.subtle' : undefined}>
       {value == null ? '—' : `${symbol}${maximum == null ? displayMoney(value) : displayRange(value, maximum)}`}
     </Text>
   );
@@ -67,7 +67,7 @@ function PricePair({
       aria-label={kind === 'tokens' ? '输入 / 输出价格' : '缓存读取 / 缓存写入价格'}
     >
       <Price value={rule?.[first]} maximum={maximum?.[first]} symbol={symbol} />
-      <Text as="span" color="gray.300" aria-hidden="true">
+      <Text as="span" color="fg.subtle" aria-hidden="true">
         /
       </Text>
       <Price value={rule?.[second]} maximum={maximum?.[second]} symbol={symbol} />
@@ -108,10 +108,10 @@ export function PlazaPriceTables<T>({
                 px="3"
                 py="2"
                 borderBottomWidth="1px"
-                borderColor="gray.200"
+                borderColor="border"
                 fontSize="xs"
                 fontWeight="500"
-                color="gray.500"
+                color="fg.muted"
               >
                 <Text>模型</Text>
                 <Text>{kind === 'text' ? '输入 / 输出' : '每张单价'}</Text>
@@ -145,10 +145,10 @@ export function PlazaPriceRow({
     <Accordion.Item
       value={model.id}
       position="relative"
-      borderBottomColor="gray.100"
+      borderBottomColor="border.muted"
       transition="border-color 0.15s ease"
-      _first={{ borderTopWidth: { base: '1px', md: '0' }, borderTopColor: 'gray.100' }}
-      _open={{ borderBottomColor: 'gray.200' }}
+      _first={{ borderTopWidth: { base: '1px', md: '0' }, borderTopColor: 'border.muted' }}
+      _open={{ borderBottomColor: 'border' }}
       css={{
         '&[data-state="open"]::before': {
           content: '""',
@@ -174,8 +174,8 @@ export function PlazaPriceRow({
         fontWeight="normal"
         cursor="pointer"
         transition="background-color 0.15s ease"
-        _hover={{ bg: 'gray.50' }}
-        _open={{ bg: 'white', _hover: { bg: 'gray.50' } }}
+        _hover={{ bg: 'bg.subtle' }}
+        _open={{ bg: 'bg.panel', _hover: { bg: 'bg.subtle' } }}
         _focusVisible={{ outline: `2px solid ${brandColor}`, outlineOffset: '-2px' }}
         css={{
           '&[data-state="open"] [data-model-name]': { fontWeight: '600' },
@@ -214,7 +214,7 @@ export function PlazaPriceRow({
         {model.outputKind === 'text' &&
           (['tokens', 'cache'] as const).map((kind) => (
             <HStack key={kind} as="span" minW="0" alignItems="center" gridColumn={{ base: '1 / -1', md: 'auto' }}>
-              <Text as="span" hideFrom="md" fontSize="xs" color="gray.600">
+              <Text as="span" hideFrom="md" fontSize="xs" color="fg.muted">
                 {kind === 'tokens' ? '输入 / 输出' : '缓存读取 / 缓存写入'}
               </Text>
               <PricePair kind={kind} rule={rule} maximum={maximum} symbol={symbol} />
@@ -228,16 +228,16 @@ export function PlazaPriceRow({
         <Accordion.ItemIndicator
           gridColumn="-2"
           gridRow="1"
-          color="gray.400"
+          color="fg.subtle"
           _open={{ color: brandColor }}
           css={{ '@media (prefers-reduced-motion: reduce)': { transition: 'none' } }}
         />
       </Accordion.ItemTrigger>
       <Accordion.ItemContent
         borderRadius="0"
-        bg="gray.50"
+        bg="bg.subtle"
         borderTopWidth="1px"
-        borderTopColor="gray.200"
+        borderTopColor="border"
         boxShadow="inset 0 2px 4px -2px rgb(0 0 0 / 0.04)"
         css={{ '@media (prefers-reduced-motion: reduce)': { animation: 'none' } }}
       >
@@ -269,7 +269,7 @@ export function PlazaProtocols({ endpoints, size = 'sm' }: { endpoints: Endpoint
             {items.map((endpoint, index) => (
               <Fragment key={endpoint}>
                 {index > 0 && (
-                  <Text as="span" color="gray.300" aria-hidden="true">
+                  <Text as="span" color="fg.subtle" aria-hidden="true">
                     /
                   </Text>
                 )}
@@ -312,7 +312,7 @@ export function PlazaModelMeta({
     <Flex flexWrap="wrap" columnGap={{ base: '6', md: '8' }} rowGap="3" align="start">
       {multiplier && (
         <Stack gap="0.5">
-          <Text fontSize="xs" color="gray.500">
+          <Text fontSize="xs" color="fg.muted">
             倍率
           </Text>
           <Text fontSize="sm" fontFamily="mono" fontWeight="600" fontVariantNumeric="tabular-nums" color={textColor}>
@@ -323,7 +323,7 @@ export function PlazaModelMeta({
       {hasLimits && (
         <>
           <Stack gap="0.5">
-            <Text fontSize="xs" color="gray.500">
+            <Text fontSize="xs" color="fg.muted">
               输入上限
             </Text>
             <Tooltip content={`输入上限 ${formatCount(inputTokenLimit)} Token`}>
@@ -341,14 +341,14 @@ export function PlazaModelMeta({
                 _focusVisible={{ outline: `2px solid ${brandColor}`, outlineOffset: '2px' }}
               >
                 {compactCount(inputTokenLimit)}
-                <Text as="span" fontSize="xs" fontWeight="400" color="gray.500">
+                <Text as="span" fontSize="xs" fontWeight="400" color="fg.muted">
                   Token
                 </Text>
               </Text>
             </Tooltip>
           </Stack>
           <Stack gap="0.5">
-            <Text fontSize="xs" color="gray.500">
+            <Text fontSize="xs" color="fg.muted">
               输出上限
             </Text>
             <Tooltip content={`输出上限 ${formatCount(outputTokenLimit)} Token`}>
@@ -366,7 +366,7 @@ export function PlazaModelMeta({
                 _focusVisible={{ outline: `2px solid ${brandColor}`, outlineOffset: '2px' }}
               >
                 {compactCount(outputTokenLimit)}
-                <Text as="span" fontSize="xs" fontWeight="400" color="gray.500">
+                <Text as="span" fontSize="xs" fontWeight="400" color="fg.muted">
                   Token
                 </Text>
               </Text>
@@ -376,7 +376,7 @@ export function PlazaModelMeta({
       )}
       {endpoints && endpoints.length > 0 && (
         <Stack gap="0.5">
-          <Text fontSize="xs" color="gray.500">
+          <Text fontSize="xs" color="fg.muted">
             支持协议
           </Text>
           <PlazaProtocols endpoints={endpoints} />
@@ -395,12 +395,12 @@ function RuleConditions({ rule }: { rule: Rule }) {
         </Text>
       </HStack>
       {rule.contextMin !== null && (
-        <Text fontSize="xs" color="gray.500">
+        <Text fontSize="xs" color="fg.muted">
           上下文 [{rule.contextMin}, {rule.contextMax ?? '∞'}) Token
         </Text>
       )}
       {rule.weekdaysMask !== null && (
-        <Text fontSize="xs" color="gray.500">
+        <Text fontSize="xs" color="fg.muted">
           {['一', '二', '三', '四', '五', '六', '日']
             .filter((_, i) => (rule.weekdaysMask ?? 0) & (1 << i))
             .map((day) => `周${day}`)
@@ -427,7 +427,7 @@ export function PlazaRules({
   const visibleCategories = categories.filter(([key]) => (key === 'imagePrice') === (outputKind === 'image'));
   if (!rules.length) {
     return (
-      <Text fontSize="sm" color="gray.500" px={embedded ? '4' : undefined} py={embedded ? '3' : undefined}>
+      <Text fontSize="sm" color="fg.muted" px={embedded ? '4' : undefined} py={embedded ? '3' : undefined}>
         尚未配置价格
       </Text>
     );
@@ -436,14 +436,14 @@ export function PlazaRules({
     <Box overflowX="auto">
       <Table.Root size="sm" whiteSpace="nowrap">
         <Table.Header>
-          <Table.Row bg="gray.50">
+          <Table.Row bg="bg.subtle">
             <Table.ColumnHeader
               fontSize="xs"
               fontWeight="500"
-              color="gray.500"
+              color="fg.muted"
               py="2"
               px="3.5"
-              borderBottomColor="gray.100"
+              borderBottomColor="border.muted"
             >
               规则
             </Table.ColumnHeader>
@@ -452,10 +452,10 @@ export function PlazaRules({
                 key={key}
                 fontSize="xs"
                 fontWeight="500"
-                color="gray.500"
+                color="fg.muted"
                 py="2"
                 px="3.5"
-                borderBottomColor="gray.100"
+                borderBottomColor="border.muted"
               >
                 {label}
               </Table.ColumnHeader>
@@ -464,12 +464,12 @@ export function PlazaRules({
         </Table.Header>
         <Table.Body>
           {rules.map((rule) => (
-            <Table.Row key={rule.id} bg="white" _last={{ '& td': { borderBottomWidth: '0' } }}>
-              <Table.Cell minW="180px" py="2.5" px="3.5" borderBottomColor="gray.100">
+            <Table.Row key={rule.id} bg="bg.panel" _last={{ '& td': { borderBottomWidth: '0' } }}>
+              <Table.Cell minW="180px" py="2.5" px="3.5" borderBottomColor="border.muted">
                 <RuleConditions rule={rule} />
               </Table.Cell>
               {visibleCategories.map(([key]) => (
-                <Table.Cell key={key} py="2.5" px="3.5" borderBottomColor="gray.100">
+                <Table.Cell key={key} py="2.5" px="3.5" borderBottomColor="border.muted">
                   <Price value={rule[key]} maximum={rule.maximum[key]} symbol={symbol} />
                 </Table.Cell>
               ))}
@@ -481,7 +481,7 @@ export function PlazaRules({
   );
   if (embedded) return table;
   return (
-    <Box bg="white" borderWidth="1px" borderColor="gray.200" borderRadius="lg" overflow="hidden">
+    <Box bg="bg.panel" borderWidth="1px" borderColor="border" borderRadius="lg" overflow="hidden">
       {table}
     </Box>
   );

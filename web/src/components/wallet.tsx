@@ -20,7 +20,7 @@ export function WalletSummary({ wallet }: { wallet: Output['wallet']['get'] }) {
         <Panel key={label}>
           <Stack gap="3">
             <HStack gap="2" flexWrap="wrap">
-              <Text fontSize="sm" color="gray.500">
+              <Text fontSize="sm" color="fg.muted">
                 {label}
               </Text>
               {badge && (
@@ -37,7 +37,7 @@ export function WalletSummary({ wallet }: { wallet: Output['wallet']['get'] }) {
               fontVariantNumeric="tabular-nums"
             >
               {displayMoney(value)}{' '}
-              <Text as="span" fontSize="sm" fontWeight="400" color="gray.500">
+              <Text as="span" fontSize="sm" fontWeight="400" color="fg.muted">
                 {wallet.currency}
               </Text>
             </Heading>
@@ -52,7 +52,7 @@ export function Ledger({ items }: { items: Output['wallet']['ledger']['items'] }
   const holds = items.some((item) => !isZeroMoney(item.reservedAmount));
   if (!items.length)
     return (
-      <Text py="8" color="gray.500" fontSize="sm">
+      <Text py="8" color="fg.muted" fontSize="sm">
         暂无流水
       </Text>
     );

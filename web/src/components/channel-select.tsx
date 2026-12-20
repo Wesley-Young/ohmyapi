@@ -71,7 +71,7 @@ export function ChannelSelect({
               <Stack gap="0" minW="0" flex="1">
                 <Text truncate>{option.name}</Text>
                 {option.description && (
-                  <Text fontSize="xs" color="gray.500">
+                  <Text fontSize="xs" color="fg.muted">
                     {option.description}
                   </Text>
                 )}
@@ -83,7 +83,7 @@ export function ChannelSelect({
             </Select.Item>
           ))}
           {!options.length && (
-            <Text px="2" py="1.5" fontSize="sm" color="gray.500">
+            <Text px="2" py="1.5" fontSize="sm" color="fg.muted">
               暂无可用渠道
             </Text>
           )}

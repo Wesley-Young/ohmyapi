@@ -35,7 +35,7 @@ export function ViewSwitch<T extends string>({
       }}
     >
       <SegmentGroup.Indicator _motionReduce={{ '--transition-duration': '0ms' }} />
-      <SegmentGroup.Items items={[...items]} color="gray.600" _checked={{ color: '#171717' }} />
+      <SegmentGroup.Items items={[...items]} color="fg.muted" _checked={{ color: 'fg' }} />
     </SegmentGroup.Root>
   );
 }

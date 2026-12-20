@@ -228,7 +228,7 @@ function AmountCell({
       tabIndex={tooltip ? 0 : undefined}
       fontSize="sm"
       fontWeight="500"
-      color={currency !== undefined ? textColor : 'gray.400'}
+      color={currency !== undefined ? textColor : 'fg.subtle'}
       fontVariantNumeric="tabular-nums"
       whiteSpace="nowrap"
       borderRadius="sm"
@@ -242,7 +242,7 @@ function AmountCell({
         as="span"
         display={alwaysShowLabel ? 'inline' : { base: 'inline', lg: 'none' }}
         fontSize="xs"
-        color="gray.500"
+        color="fg.muted"
         flexShrink="0"
       >
         {mobileLabel}
@@ -268,12 +268,12 @@ function ConcurrencyCell({ active, maximum, tooltip }: { active: number; maximum
       tabIndex={tooltip ? 0 : undefined}
       borderRadius="sm"
     >
-      <Text as="span" display={{ base: 'inline', lg: 'none' }} fontSize="xs" fontWeight="400" color="gray.500">
+      <Text as="span" display={{ base: 'inline', lg: 'none' }} fontSize="xs" fontWeight="400" color="fg.muted">
         并发
       </Text>
       <Text as="span">{active}</Text>
       {maximum !== null && (
-        <Text as="span" fontSize="xs" fontWeight="400" color="gray.500">
+        <Text as="span" fontSize="xs" fontWeight="400" color="fg.muted">
           / {maximum}
         </Text>
       )}
@@ -284,7 +284,7 @@ function ConcurrencyCell({ active, maximum, tooltip }: { active: number; maximum
       {tooltip ? <Tooltip content={tooltip}>{text}</Tooltip> : text}
       {maximum !== null && (
         <Progress.Root value={Math.min(ratio * 100, 100)} aria-label="并发占用">
-          <Progress.Track h="1" bg="gray.100" borderRadius="full">
+          <Progress.Track h="1" bg="bg.muted" borderRadius="full">
             <Progress.Range bg={color} borderRadius="full" />
           </Progress.Track>
         </Progress.Root>
@@ -300,14 +300,14 @@ function MultiplierCell({ channel: c, modelNames }: { channel: CatalogChannel; m
     return (
       <Stack gap="0.5" minW="0">
         <HStack gap="1.5" minH="5" whiteSpace="nowrap">
-          <Text as="span" display={{ base: 'inline', lg: 'none' }} fontSize="xs" color="gray.500">
+          <Text as="span" display={{ base: 'inline', lg: 'none' }} fontSize="xs" color="fg.muted">
             倍率
           </Text>
           <Text as="span" fontSize="sm" fontWeight="500" color={textColor} fontVariantNumeric="tabular-nums">
             {text}
           </Text>
         </HStack>
-        <Text fontSize="xs" color="gray.400" lineHeight="1.2">
+        <Text fontSize="xs" color="fg.subtle" lineHeight="1.2">
           透传
         </Text>
       </Stack>
@@ -317,7 +317,7 @@ function MultiplierCell({ channel: c, modelNames }: { channel: CatalogChannel; m
   return (
     <Stack gap="0.5" minW="0">
       <HStack gap="1.5" minH="5" whiteSpace="nowrap">
-        <Text as="span" display={{ base: 'inline', lg: 'none' }} fontSize="xs" color="gray.500">
+        <Text as="span" display={{ base: 'inline', lg: 'none' }} fontSize="xs" color="fg.muted">
           倍率
         </Text>
         <Text as="span" fontSize="sm" fontWeight="500" color={textColor} fontVariantNumeric="tabular-nums">
@@ -337,7 +337,7 @@ function MultiplierCell({ channel: c, modelNames }: { channel: CatalogChannel; m
             as="span"
             tabIndex={0}
             fontSize="xs"
-            color="gray.400"
+            color="fg.subtle"
             lineHeight="1.2"
             w="fit-content"
             whiteSpace="nowrap"
@@ -359,14 +359,14 @@ function ShareDonut({ percent, dimmed = false }: { percent: number; dimmed?: boo
   const dash = (clamped / 100) * circumference;
   return (
     <svg width={18} height={18} viewBox="0 0 18 18" aria-hidden="true" style={{ flexShrink: 0 }}>
-      <circle cx={9} cy={9} r={radius} fill="none" stroke="#e4e4e7" strokeWidth={2.5} />
+      <circle cx={9} cy={9} r={radius} fill="none" stroke="var(--chakra-colors-border)" strokeWidth={2.5} />
       {clamped > 0 && (
         <circle
           cx={9}
           cy={9}
           r={radius}
           fill="none"
-          stroke={dimmed ? '#9ca3af' : brandColor}
+          stroke={dimmed ? 'var(--chakra-colors-fg-subtle)' : brandColor}
           strokeWidth={2.5}
           strokeDasharray={`${dash.toFixed(2)} ${circumference.toFixed(2)}`}
           strokeLinecap={clamped >= 99.5 ? 'butt' : 'round'}
@@ -387,7 +387,7 @@ function PriorityBadge({
   dimmed?: boolean;
 }) {
   const style = dimmed
-    ? { bg: 'gray.100', color: 'gray.500', borderWidth: '1px', borderColor: 'gray.200', fontWeight: '500' }
+    ? { bg: 'bg.muted', color: 'fg.muted', borderWidth: '1px', borderColor: 'border', fontWeight: '500' }
     : tier === 'top'
       ? { bg: brandColor, color: 'white', borderWidth: '1px', borderColor: brandColor, fontWeight: '600' }
       : tier === 'middle'
@@ -398,7 +398,7 @@ function PriorityBadge({
             borderColor: 'rgba(99, 91, 255, 0.22)',
             fontWeight: '600',
           }
-        : { bg: 'white', color: 'gray.600', borderWidth: '1px', borderColor: 'gray.200', fontWeight: '500' };
+        : { bg: 'bg.panel', color: 'fg.muted', borderWidth: '1px', borderColor: 'border', fontWeight: '500' };
   return (
     <Tooltip content={`优先级 ${value}（数值越大越优先）`}>
       <Box
@@ -446,7 +446,7 @@ function RoutingCell({ routing, enabled }: { routing: MemberRouting; enabled: bo
                 as="span"
                 fontSize="sm"
                 fontWeight="600"
-                color={enabled ? textColor : 'gray.500'}
+                color={enabled ? textColor : 'fg.muted'}
                 fontVariantNumeric="tabular-nums"
                 lineHeight="1.15"
                 whiteSpace="nowrap"
@@ -456,7 +456,7 @@ function RoutingCell({ routing, enabled }: { routing: MemberRouting; enabled: bo
               <Text
                 as="span"
                 fontSize="xs"
-                color="gray.500"
+                color="fg.muted"
                 fontVariantNumeric="tabular-nums"
                 lineHeight="1.15"
                 whiteSpace="nowrap"
@@ -474,7 +474,7 @@ function RoutingCell({ routing, enabled }: { routing: MemberRouting; enabled: bo
 function NoticeStrip({ notices, indented = false }: { notices: readonly ChannelNotice[]; indented?: boolean }) {
   if (!notices.length) return null;
   return (
-    <Stack gap="0" borderTopWidth="1px" borderColor="gray.100" role="status">
+    <Stack gap="0" borderTopWidth="1px" borderColor="border.muted" role="status">
       {notices.map((notice) => (
         <HStack
           key={notice.key}
@@ -482,8 +482,8 @@ function NoticeStrip({ notices, indented = false }: { notices: readonly ChannelN
           ps={indented ? { base: '7', lg: '9' } : { base: '3.5', xl: '4' }}
           pe={{ base: '3.5', xl: '4' }}
           py="1.5"
-          bg={`${notice.tone}.50`}
-          color={`${notice.tone}.700`}
+          bg={notice.tone === 'red' ? 'bg.error' : 'bg.warning'}
+          color={`${notice.tone}.fg`}
           fontSize="xs"
         >
           <CircleAlert size={13} aria-hidden="true" style={{ flexShrink: 0 }} />
@@ -518,7 +518,7 @@ function ChannelActions({
         }}
       >
         <Menu.Trigger asChild>
-          <IconButton aria-label={`「${c.name}」的操作`} title="操作" variant="ghost" size="xs" color="gray.500">
+          <IconButton aria-label={`「${c.name}」的操作`} title="操作" variant="ghost" size="xs" color="fg.muted">
             <Ellipsis size={15} aria-hidden="true" />
           </IconButton>
         </Menu.Trigger>
@@ -541,7 +541,7 @@ function ChannelActions({
                   用户授权
                 </Menu.Item>
               )}
-              <Menu.Item value="delete" borderRadius="lg" color="red.600" _highlighted={{ bg: 'red.50' }}>
+              <Menu.Item value="delete" borderRadius="lg" color="fg.error" _highlighted={{ bg: 'bg.error' }}>
                 <Trash2 size={14} aria-hidden="true" />
                 删除
               </Menu.Item>
@@ -613,7 +613,7 @@ function ChannelRowFrame({
   onGrant: (channel: CatalogChannel) => void;
 }) {
   const setEnabled = useMutation(trpc.admin.catalog.setChannelEnabled.mutationOptions({ onSuccess: refreshCatalog }));
-  const rowBg = indented ? (c.enabled ? '#fafafa' : 'gray.100') : c.enabled ? 'white' : 'gray.50';
+  const rowBg = indented ? (c.enabled ? 'bg.nested' : 'bg.muted') : c.enabled ? 'bg.panel' : 'bg.subtle';
   const cols = showRouting
     ? tableKind === 'subscription'
       ? subscriptionMetricColumnsWithRouting
@@ -628,11 +628,11 @@ function ChannelRowFrame({
       aria-label={c.name}
       bg={rowBg}
       borderTopWidth="1px"
-      borderColor={tierBoundary ? 'gray.300' : 'gray.100'}
+      borderColor={tierBoundary ? 'border.emphasized' : 'border.muted'}
       _first={indented ? undefined : { borderTopWidth: '0' }}
       transition="background-color 0.15s ease"
       css={{ '@media (prefers-reduced-motion: reduce)': { transition: 'none' } }}
-      _hover={{ bg: c.enabled ? 'gray.50' : undefined }}
+      _hover={{ bg: c.enabled ? 'bg.subtle' : undefined }}
     >
       <Grid
         templateColumns={showRouting ? outerColumnsWithRouting : outerColumns}
@@ -644,7 +644,7 @@ function ChannelRowFrame({
         py={indented ? '2' : '2.5'}
         alignItems="center"
         borderLeftWidth={indented ? '2px' : undefined}
-        borderLeftColor={indented ? 'gray.200' : undefined}
+        borderLeftColor={indented ? 'border' : undefined}
         cursor={onRowClick ? 'pointer' : undefined}
         onClick={
           onRowClick
@@ -738,7 +738,7 @@ function LeafChannelRow({
         ? (subscription.email ?? '（未获取邮箱）')
         : c.baseUrl;
   const rowSpending = spending?.byChannel.get(c.id);
-  const ring = indented ? (c.enabled ? '#fafafa' : 'gray.100') : c.enabled ? 'white' : 'gray.50';
+  const ring = indented ? (c.enabled ? 'bg.nested' : 'bg.muted') : c.enabled ? 'bg.panel' : 'bg.subtle';
   const hasRoutingContent = Boolean(routing && (routing.priority || routing.weight));
   return (
     <ChannelRowFrame
@@ -759,7 +759,7 @@ function LeafChannelRow({
               aria-haspopup="dialog"
               fontSize="sm"
               fontWeight={indented ? '500' : '600'}
-              color={c.enabled ? textColor : 'gray.500'}
+              color={c.enabled ? textColor : 'fg.muted'}
               flexShrink="1"
               onClick={() => onEdit(c.id)}
             >
@@ -773,7 +773,7 @@ function LeafChannelRow({
             <ChannelAttributes channel={c} modelNames={modelNames} />
           </HStack>
           {subtitle && (
-            <Text fontSize="xs" color="gray.400" ps="6" truncate title={subtitle}>
+            <Text fontSize="xs" color="fg.subtle" ps="6" truncate title={subtitle}>
               {subtitle}
             </Text>
           )}
@@ -845,7 +845,7 @@ function AliasAggregateRow({
     subscription?.provider === 'zhipu' ? quota?.email : subscription ? subscription.email : member.baseUrl;
   const status = aggregateStatus(aggregate, [{ channel: member, priority: 0, weight: 1 }]);
   const rowSpending = spending?.byChannel.get(member.id);
-  const ring = aggregate.enabled ? 'white' : 'gray.50';
+  const ring = aggregate.enabled ? 'bg.panel' : 'bg.subtle';
   return (
     <ChannelRowFrame
       channel={aggregate}
@@ -863,7 +863,7 @@ function AliasAggregateRow({
               aria-haspopup="dialog"
               fontSize="sm"
               fontWeight="600"
-              color={aggregate.enabled ? textColor : 'gray.500'}
+              color={aggregate.enabled ? textColor : 'fg.muted'}
               flexShrink="1"
               onClick={() => onEdit(aggregate.id)}
             >
@@ -876,7 +876,7 @@ function AliasAggregateRow({
             )}
             <ChannelAttributes channel={aggregate} upstream={member} modelNames={modelNames} />
           </HStack>
-          <HStack gap="2" minW="0" fontSize="xs" color="gray.500" ps="6">
+          <HStack gap="2" minW="0" fontSize="xs" color="fg.muted" ps="6">
             <HStack gap="1.5" minW="0" flexShrink="0" maxW="full">
               <CornerDownRight size={12} aria-hidden="true" style={{ flexShrink: 0, opacity: 0.6 }} />
               <NameAction
@@ -885,7 +885,7 @@ function AliasAggregateRow({
                 fontSize="xs"
                 fontWeight="400"
                 whiteSpace="nowrap"
-                color={member.enabled ? 'gray.600' : 'gray.400'}
+                color={member.enabled ? 'fg.muted' : 'fg.subtle'}
                 title={memberSubtitle ? `${member.name} · ${memberSubtitle}` : member.name}
                 onClick={() => onEdit(member.id)}
               >
@@ -895,7 +895,7 @@ function AliasAggregateRow({
               </NameAction>
             </HStack>
             {!member.enabled && (
-              <Text as="span" color="gray.400" flexShrink="0" whiteSpace="nowrap">
+              <Text as="span" color="fg.subtle" flexShrink="0" whiteSpace="nowrap">
                 （已禁用）
               </Text>
             )}
@@ -905,7 +905,7 @@ function AliasAggregateRow({
                 flex="1"
                 minW="0"
                 display={{ base: 'none', xl: 'inline' }}
-                color="gray.400"
+                color="fg.subtle"
                 truncate
                 title={memberSubtitle}
               >
@@ -1018,7 +1018,7 @@ function PoolAggregateRow({
       : undefined;
   const previewNames = memberChannels.map((m) => m.name).join('、');
   const status = aggregateStatus(aggregate, members);
-  const ring = aggregate.enabled ? 'white' : 'gray.50';
+  const ring = aggregate.enabled ? 'bg.panel' : 'bg.subtle';
   return (
     <>
       <ChannelRowFrame
@@ -1042,7 +1042,7 @@ function PoolAggregateRow({
                   minW="5"
                   h="5"
                   ms="-1"
-                  color="gray.500"
+                  color="fg.muted"
                   onClick={onToggle}
                 >
                   <ExpandChevron expanded={expanded} />
@@ -1053,7 +1053,7 @@ function PoolAggregateRow({
                 aria-haspopup="dialog"
                 fontSize="sm"
                 fontWeight="600"
-                color={aggregate.enabled ? textColor : 'gray.500'}
+                color={aggregate.enabled ? textColor : 'fg.muted'}
                 flexShrink="1"
                 onClick={() => onEdit(aggregate.id)}
               >
@@ -1064,18 +1064,18 @@ function PoolAggregateRow({
               <ChannelAttributes channel={aggregate} modelNames={modelNames} />
             </HStack>
             {members.length > 0 ? (
-              <HStack gap="2" minW="0" fontSize="xs" color="gray.500" ps="6">
-                <Text as="span" color="gray.500" flexShrink="0" whiteSpace="nowrap">
+              <HStack gap="2" minW="0" fontSize="xs" color="fg.muted" ps="6">
+                <Text as="span" color="fg.muted" flexShrink="0" whiteSpace="nowrap">
                   {enabledCount === members.length
                     ? `${members.length} 个子渠道`
                     : `${enabledCount}/${members.length} 个可用`}
                 </Text>
-                <Text as="span" flex="1" minW="0" color="gray.400" truncate title={previewNames}>
+                <Text as="span" flex="1" minW="0" color="fg.subtle" truncate title={previewNames}>
                   {previewNames}
                 </Text>
               </HStack>
             ) : (
-              <Text fontSize="xs" color="gray.400" ps="6">
+              <Text fontSize="xs" color="fg.subtle" ps="6">
                 暂无子渠道
               </Text>
             )}
@@ -1085,18 +1085,18 @@ function PoolAggregateRow({
           !members.length || hasSubscriptions ? (
             <>
               <HStack gap="1.5" minW="0" minH="5">
-                <Text as="span" display={{ base: 'inline', lg: 'none' }} fontSize="xs" color="gray.500">
+                <Text as="span" display={{ base: 'inline', lg: 'none' }} fontSize="xs" color="fg.muted">
                   {hasSubscriptions ? '5h' : '24h'}
                 </Text>
-                <Text as="span" fontSize="sm" color="gray.400">
+                <Text as="span" fontSize="sm" color="fg.subtle">
                   —
                 </Text>
               </HStack>
               <HStack gap="1.5" minW="0" minH="5">
-                <Text as="span" display={{ base: 'inline', lg: 'none' }} fontSize="xs" color="gray.500">
+                <Text as="span" display={{ base: 'inline', lg: 'none' }} fontSize="xs" color="fg.muted">
                   {hasSubscriptions ? '7d' : '30d'}
                 </Text>
-                <Text as="span" fontSize="sm" color="gray.400">
+                <Text as="span" fontSize="sm" color="fg.subtle">
                   —
                 </Text>
               </HStack>
@@ -1180,12 +1180,12 @@ function TableHeader({ kind, showRouting }: { kind: TableKind; showRouting: bool
       columnGap={showRouting ? outerColumnGapWithRouting : outerColumnGap}
       px={{ base: '3.5', xl: '4' }}
       py="2"
-      bg="gray.50"
+      bg="bg.subtle"
       borderBottomWidth="1px"
-      borderColor="gray.200"
+      borderColor="border"
       fontSize="xs"
       fontWeight="500"
-      color="gray.500"
+      color="fg.muted"
       aria-hidden="true"
     >
       <Text>{header.name}</Text>
@@ -1224,7 +1224,7 @@ function HomogeneousChannelTable({
 }) {
   const showRouting = channels.some((channel) => channel.type === 'aggregate' && resolveMembers(channel).length > 1);
   return (
-    <Box borderWidth="1px" borderColor="gray.200" borderRadius="xl" bg="white" overflow="hidden">
+    <Box borderWidth="1px" borderColor="border" borderRadius="xl" bg="bg.panel" overflow="hidden">
       <TableHeader kind={kind} showRouting={showRouting} />
       <Box>
         {channels.map((channel) => {
@@ -1426,7 +1426,7 @@ function ChannelList({
         />
         <HStack gap="2" flexWrap="wrap">
           {pools.length > 0 && !query && (
-            <Button type="button" variant="ghost" size="xs" color="gray.600" onClick={toggleAllPools}>
+            <Button type="button" variant="ghost" size="xs" color="fg.muted" onClick={toggleAllPools}>
               {allPoolsExpanded ? '收起全部子渠道' : '展开全部子渠道'}
             </Button>
           )}
@@ -1435,7 +1435,7 @@ function ChannelList({
       </HStack>
 
       {!hasVisible ? (
-        <Text py="6" fontSize="sm" color="gray.500">
+        <Text py="6" fontSize="sm" color="fg.muted">
           没有匹配的渠道
         </Text>
       ) : (
@@ -1444,7 +1444,7 @@ function ChannelList({
             <Stack as="section" gap="2.5" aria-labelledby="channels-exposed">
               <Heading as="h2" id="channels-exposed" fontSize="sm" fontWeight="600" color={textColor}>
                 对外渠道{' '}
-                <Text as="span" color="gray.500" fontWeight="400">
+                <Text as="span" color="fg.muted" fontWeight="400">
                   ({visibleExposed.length})
                 </Text>
               </Heading>
@@ -1470,14 +1470,14 @@ function ChannelList({
                   h="auto"
                   p="0"
                   gap="1"
-                  color="gray.500"
+                  color="fg.muted"
                   aria-expanded={ungroupedOpen || Boolean(query)}
                   onClick={() => setUngroupedOpen((open) => !open)}
                 >
                   <ExpandChevron expanded={ungroupedOpen || Boolean(query)} size={15} />
                   <Heading as="h2" id="channels-ungrouped" fontSize="sm" fontWeight="600" color={textColor}>
                     未编组上游{' '}
-                    <Text as="span" color="gray.500" fontWeight="400">
+                    <Text as="span" color="fg.muted" fontWeight="400">
                       ({visibleUngrouped.length})
                     </Text>
                   </Heading>
@@ -1540,7 +1540,7 @@ export default function Channels() {
         />
       )}
       {saved && saved.unpricedModels.length > 0 && (
-        <Stack gap="3" borderWidth="1px" borderColor="gray.200" borderRadius="lg" p="4" role="status">
+        <Stack gap="3" borderWidth="1px" borderColor="border" borderRadius="lg" p="4" role="status">
           <Text fontSize="sm">
             渠道已保存，{saved.unpricedModels.length} 个模型尚未定价。请前往模型页面配置规则或从 models.dev 导入定价。
           </Text>
@@ -1582,7 +1582,7 @@ export default function Channels() {
                 onGrant={(c) => setGrantChannel({ id: c.id, name: c.name })}
               />
             ) : (
-              <Text fontSize="sm" color="gray.500">
+              <Text fontSize="sm" color="fg.muted">
                 暂无渠道
               </Text>
             )}
