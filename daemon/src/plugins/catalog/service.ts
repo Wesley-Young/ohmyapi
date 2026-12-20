@@ -34,7 +34,7 @@ import type { SubscriptionService } from '../subscription/service.ts';
 import { auditCatalog } from './audit.ts';
 import type { ChannelConcurrency } from './concurrency.ts';
 import { compareChannels } from './order.ts';
-import type { ChannelInput, FetchChannelModelsInput } from './schemas.ts';
+import type { ChannelInput, FetchChannelModelsInput, SyncSubscriptionChannelsInput } from './schemas.ts';
 import { fetchUpstreamModels, type UpstreamModelsTrace } from './upstream-models.ts';
 
 type Channel = typeof channels.$inferSelect;
@@ -350,6 +350,32 @@ export class CatalogService {
           : null;
       const values = this.channelValues(input, existing, pricingMode, subscriptionAccountId);
       const row = await this.writeChannel(tx, existing, values, input, available, passthrough);
+      let attachedToAggregate: { channelId: string; name: string; priority: number; weight: number } | undefined;
+      if (input.attachToAggregate) {
+        const [aggregate] = await tx
+          .select({ id: channels.id, name: channels.name, type: channels.type })
+          .from(channels)
+          .where(and(eq(channels.id, input.attachToAggregate.channelId), isNull(channels.deletedAt)))
+          .for('update');
+        if (aggregate?.type !== 'aggregate') throw new AppError('bad_request', '目标聚合渠道不存在或已删除');
+        const existingMembers = await tx
+          .select({ channelId: aggregateChannelMembers.memberChannelId })
+          .from(aggregateChannelMembers)
+          .where(eq(aggregateChannelMembers.aggregateChannelId, aggregate.id));
+        if (existingMembers.length >= 100) throw new AppError('bad_request', '聚合渠道最多包含 100 个子渠道');
+        await tx.insert(aggregateChannelMembers).values({
+          aggregateChannelId: aggregate.id,
+          memberChannelId: row.id,
+          priority: input.attachToAggregate.priority,
+          weight: input.attachToAggregate.weight,
+        });
+        attachedToAggregate = {
+          channelId: aggregate.id,
+          name: aggregate.name,
+          priority: input.attachToAggregate.priority,
+          weight: input.attachToAggregate.weight,
+        };
+      }
       const connectionInvalidated = Boolean(
         existing &&
           (!values.enabled ||
@@ -372,6 +398,7 @@ export class CatalogService {
         multiplier: formatMoney(values.multiplierMicros),
         availableModels: configuredModels,
         members: input.members,
+        ...(attachedToAggregate ? { attachedToAggregate } : {}),
         credentialChanged: Boolean(input.credential || credentials),
         proxyChanged: values.proxyUrlEncrypted !== (existing?.proxyUrlEncrypted ?? null),
         proxyEnabled: Boolean(values.proxyUrlEncrypted),
@@ -441,6 +468,10 @@ export class CatalogService {
       throw new AppError('bad_request', '聚合渠道的推理强度映射由子渠道配置');
     if (existing && existing.type !== input.type)
       throw new AppError('bad_request', '渠道类型创建后不可更改，请新建渠道');
+    if (input.attachToAggregate) {
+      if (existing) throw new AppError('bad_request', '仅新建渠道时支持自动加入聚合渠道');
+      if (input.type === 'aggregate') throw new AppError('bad_request', '聚合渠道不能作为子渠道加入其他聚合渠道');
+    }
     if (input.type !== 'aggregate' && (!input.endpoints.length || input.members.length))
       throw new AppError('bad_request', '普通渠道需配置端点，且不能配置子渠道');
     if (input.type !== 'api' && input.maxConcurrent != null)
@@ -760,5 +791,212 @@ export class CatalogService {
     });
     this.notifyChannelInvalidated(channelId, 'channel deleted');
     return result;
+  }
+
+  /** 将某个订阅渠道的指定配置项批量同步到同平台的其他订阅渠道。 */
+  async syncSubscriptionChannels(principal: Principal, input: SyncSubscriptionChannelsInput) {
+    const result = await this.auth.authorized(principal, { admin: true }, async (tx, actor) => {
+      const allIds = [input.sourceChannelId, ...input.targetChannelIds].sort();
+      const lockedChannels = await tx
+        .select()
+        .from(channels)
+        .where(and(inArray(channels.id, allIds), isNull(channels.deletedAt)))
+        .orderBy(channels.id)
+        .for('update');
+      const byId = new Map(lockedChannels.map((row) => [row.id, row]));
+      const source = byId.get(input.sourceChannelId);
+      if (!source) throw new AppError('not_found', '模板渠道不存在或已删除');
+      if (source.type !== 'subscription' || !source.subscriptionAccountId)
+        throw new AppError('bad_request', '仅支持从订阅渠道同步配置');
+      const targets: Channel[] = [];
+      for (const targetId of input.targetChannelIds) {
+        const target = byId.get(targetId);
+        if (!target) throw new AppError('not_found', '部分目标渠道不存在或已删除');
+        if (target.type !== 'subscription' || !target.subscriptionAccountId)
+          throw new AppError('bad_request', '只能同步到订阅渠道');
+        targets.push(target);
+      }
+
+      const accountIds = [
+        source.subscriptionAccountId,
+        ...targets.map((t) => t.subscriptionAccountId as string),
+      ].sort();
+      const accountRows = await tx
+        .select({
+          id: subscriptionAccounts.id,
+          provider: subscriptionAccounts.provider,
+          maxConcurrent: subscriptionAccounts.maxConcurrent,
+        })
+        .from(subscriptionAccounts)
+        .where(and(inArray(subscriptionAccounts.id, accountIds), isNull(subscriptionAccounts.deletedAt)))
+        .orderBy(subscriptionAccounts.id)
+        .for('update');
+      const accountById = new Map(accountRows.map((row) => [row.id, row]));
+      const sourceAccount = accountById.get(source.subscriptionAccountId);
+      if (!sourceAccount) throw new AppError('not_found', '模板渠道的订阅账号不存在');
+      for (const target of targets) {
+        const account = accountById.get(target.subscriptionAccountId as string);
+        if (!account) throw new AppError('not_found', '目标渠道的订阅账号不存在');
+        if (account.provider !== sourceAccount.provider)
+          throw new AppError('bad_request', '只能同步到同一订阅平台的渠道');
+      }
+
+      const fields = new Set(input.fields);
+      const sourceEndpoints = fields.has('endpoints')
+        ? (
+            await tx
+              .select({ endpoint: channelEndpoints.endpoint })
+              .from(channelEndpoints)
+              .where(eq(channelEndpoints.channelId, source.id))
+          ).map((row) => row.endpoint)
+        : [];
+      if (fields.has('endpoints') && !sourceEndpoints.length)
+        throw new AppError('bad_request', '模板渠道未配置端点，无法同步端点');
+
+      const sourceModels =
+        fields.has('models') || fields.has('multiplier')
+          ? await tx
+              .select({
+                modelId: channelAvailableModels.modelId,
+                multiplierMicros: channelAvailableModels.multiplierMicros,
+                upstreamModel: channelAvailableModels.upstreamModel,
+                reasoningEffortRules: channelAvailableModels.reasoningEffortRules,
+              })
+              .from(channelAvailableModels)
+              .innerJoin(models, eq(models.id, channelAvailableModels.modelId))
+              .where(and(eq(channelAvailableModels.channelId, source.id), isNull(models.deletedAt)))
+          : [];
+
+      const existingTargetModels =
+        fields.has('models') || fields.has('multiplier')
+          ? await tx
+              .select({
+                channelId: channelAvailableModels.channelId,
+                modelId: channelAvailableModels.modelId,
+                multiplierMicros: channelAvailableModels.multiplierMicros,
+              })
+              .from(channelAvailableModels)
+              .where(
+                inArray(
+                  channelAvailableModels.channelId,
+                  targets.map((t) => t.id),
+                ),
+              )
+          : [];
+      const targetModelMap = new Map<string, Map<string, bigint | null>>();
+      for (const row of existingTargetModels) {
+        let perChannel = targetModelMap.get(row.channelId);
+        if (!perChannel) {
+          perChannel = new Map();
+          targetModelMap.set(row.channelId, perChannel);
+        }
+        perChannel.set(row.modelId, row.multiplierMicros);
+      }
+
+      const sourceProxy = fields.has('proxy')
+        ? source.proxyUrlEncrypted
+          ? this.vault.decrypt(source.proxyUrlEncrypted)
+          : null
+        : undefined;
+
+      const invalidatedIds: string[] = [];
+      for (const target of targets) {
+        const patch: Partial<typeof channels.$inferInsert> = {};
+        let invalidated = false;
+
+        if (fields.has('endpoints')) {
+          await tx
+            .delete(channelEndpoints)
+            .where(
+              and(eq(channelEndpoints.channelId, target.id), notInArray(channelEndpoints.endpoint, sourceEndpoints)),
+            );
+          await tx
+            .insert(channelEndpoints)
+            .values(sourceEndpoints.map((endpoint) => ({ channelId: target.id, endpoint })))
+            .onConflictDoNothing();
+          patch.responsesWebsocketMode = source.responsesWebsocketMode;
+          patch.responsesRequestCompression = source.responsesRequestCompression;
+          if (source.responsesWebsocketMode === 'off' || !sourceEndpoints.includes('/v1/responses')) invalidated = true;
+        }
+
+        if (fields.has('runtime')) {
+          patch.timeoutMs = source.timeoutMs;
+          await tx
+            .update(subscriptionAccounts)
+            .set({ maxConcurrent: sourceAccount.maxConcurrent })
+            .where(eq(subscriptionAccounts.id, target.subscriptionAccountId as string));
+        }
+
+        if (fields.has('multiplier')) patch.multiplierMicros = source.multiplierMicros;
+
+        if (fields.has('moderation')) {
+          patch.moderationSamplePpm = source.moderationSamplePpm;
+          patch.moderationDailyFloor = source.moderationDailyFloor;
+          patch.moderationIncludeOutput = source.moderationIncludeOutput;
+        }
+
+        if (fields.has('visibility')) patch.isPublic = source.isPublic;
+
+        if (fields.has('proxy')) {
+          const currentProxy = target.proxyUrlEncrypted ? this.vault.decrypt(target.proxyUrlEncrypted) : null;
+          if (currentProxy !== sourceProxy) {
+            patch.proxyUrlEncrypted = sourceProxy ? this.vault.encrypt(sourceProxy) : null;
+            invalidated = true;
+          }
+        }
+
+        if (Object.keys(patch).length > 0) await tx.update(channels).set(patch).where(eq(channels.id, target.id));
+
+        const existingModels = targetModelMap.get(target.id);
+        if (fields.has('models')) {
+          await tx.delete(channelAvailableModels).where(eq(channelAvailableModels.channelId, target.id));
+          if (sourceModels.length) {
+            await tx.insert(channelAvailableModels).values(
+              sourceModels.map((model) => ({
+                channelId: target.id,
+                modelId: model.modelId,
+                multiplierMicros: fields.has('multiplier')
+                  ? model.multiplierMicros
+                  : (existingModels?.get(model.modelId) ?? null),
+                upstreamModel: model.upstreamModel,
+                reasoningEffortRules: model.reasoningEffortRules,
+              })),
+            );
+          }
+        } else if (fields.has('multiplier') && existingModels?.size) {
+          for (const model of sourceModels) {
+            if (!existingModels.has(model.modelId)) continue;
+            if (existingModels.get(model.modelId) === model.multiplierMicros) continue;
+            await tx
+              .update(channelAvailableModels)
+              .set({ multiplierMicros: model.multiplierMicros })
+              .where(
+                and(eq(channelAvailableModels.channelId, target.id), eq(channelAvailableModels.modelId, model.modelId)),
+              );
+          }
+        }
+
+        if (invalidated) invalidatedIds.push(target.id);
+      }
+
+      await auditCatalog(tx, actor.id, 'channel.sync', source.id, {
+        sourceName: source.name,
+        provider: sourceAccount.provider,
+        fields: input.fields,
+        targetChannelIds: targets.map((t) => t.id),
+        targetNames: targets.map((t) => t.name),
+      });
+
+      return {
+        syncedCount: targets.length,
+        sourceName: source.name,
+        targetChannelIds: targets.map((t) => t.id),
+        invalidatedIds,
+      };
+    });
+
+    for (const id of result.invalidatedIds) this.notifyChannelInvalidated(id, 'channel configuration synced');
+    const { invalidatedIds: _, ...summary } = result;
+    return summary;
   }
 }

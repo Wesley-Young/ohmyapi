@@ -11,7 +11,7 @@ export type AuditAction =
   | `admin_token.${'create' | 'revoke'}`
   | 'price.save'
   | `billing.${'resolve' | 'correct'}`
-  | `channel.${'save' | 'enable' | 'disable' | 'delete' | 'users'}`
+  | `channel.${'save' | 'enable' | 'disable' | 'delete' | 'users' | 'sync'}`
   | `model.${'save' | 'delete' | 'import' | 'placeholder'}`
   | 'subscription.cycle_reset'
   | `moderation.${'settings' | 'view_content' | 'acknowledge'}`;

@@ -96,6 +96,14 @@ export const channelInput = z.object({
     .refine((v) => new Set(v).size === v.length)
     .transform((paths) => [...new Set(paths.map(channelEndpointFor))])
     .default([]),
+  /** 新建普通渠道时同时作为子渠道加入指定聚合渠道。 */
+  attachToAggregate: z
+    .object({
+      channelId: z.uuid(),
+      priority: z.number().int().min(0).max(1000).default(0),
+      weight: z.number().int().min(1).max(1000).default(1),
+    })
+    .optional(),
 });
 export const fetchChannelModelsInput = channelInput
   .pick({ id: true, baseUrl: true, credential: true, proxyUrl: true })
@@ -123,6 +131,32 @@ export const importModelsInput = z.object({
     .refine((rows) => new Set(rows.map((row) => row.model.name)).size === rows.length, '不能导入同名模型的多个来源'),
 });
 
+export const syncSubscriptionFields = [
+  'models',
+  'endpoints',
+  'runtime',
+  'multiplier',
+  'moderation',
+  'visibility',
+  'proxy',
+] as const;
+export type SyncSubscriptionField = (typeof syncSubscriptionFields)[number];
+
+export const syncSubscriptionChannelsInput = z
+  .object({
+    sourceChannelId: z.uuid(),
+    targetChannelIds: z
+      .array(z.uuid())
+      .min(1, '请选择至少一个目标渠道')
+      .max(100, '每次最多同步 100 个渠道')
+      .refine((ids) => new Set(ids).size === ids.length, '目标渠道不能重复'),
+    fields: z
+      .array(z.enum(syncSubscriptionFields))
+      .min(1, '请选择至少一项要同步的配置')
+      .refine((items) => new Set(items).size === items.length, '同步项不能重复'),
+  })
+  .refine((data) => !data.targetChannelIds.includes(data.sourceChannelId), '目标渠道不能包含模板渠道本身');
+
 export const channelIdInput = z.object({ channelId: z.uuid() });
 export const setChannelEnabledInput = channelIdInput.extend({ enabled: z.boolean() });
 export const modelIdInput = z.object({ modelId: z.uuid() });
@@ -139,6 +173,7 @@ export const setGrantsInput = userIdInput.extend({ channelIds: z.array(z.uuid())
 export const setBlocksInput = setGrantsInput;
 
 export type ChannelInput = z.infer<typeof channelInput>;
+export type SyncSubscriptionChannelsInput = z.infer<typeof syncSubscriptionChannelsInput>;
 export type FetchChannelModelsInput = z.infer<typeof fetchChannelModelsInput>;
 export type ModelInput = z.infer<typeof modelInput>;
 export type ImportModelsInput = z.infer<typeof importModelsInput>;

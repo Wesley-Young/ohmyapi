@@ -20,7 +20,7 @@ import {
 } from '@chakra-ui/react';
 import { useMutation } from '@tanstack/react-query';
 import { X } from 'lucide-react';
-import { type ReactNode, useId, useState } from 'react';
+import { type ReactNode, type Ref, useId, useState } from 'react';
 import { Link as RouterLink } from 'react-router';
 
 import { formError } from '../lib/format';
@@ -244,14 +244,15 @@ export function FormInput({
   label,
   error,
   helper,
+  ref,
   ...props
-}: InputProps & { label: string; error?: string; helper?: string }) {
+}: InputProps & { label: string; error?: string; helper?: string; ref?: Ref<HTMLInputElement> }) {
   const generatedId = useId();
   const id = props.id ?? generatedId;
   return (
     <Field.Root invalid={Boolean(error)}>
       <Field.Label htmlFor={id}>{label}</Field.Label>
-      <Input {...props} id={id} borderRadius="lg" h="11" focusRingColor={brandColor} />
+      <Input {...props} ref={ref} id={id} borderRadius="lg" h="11" focusRingColor={brandColor} />
       {error && <Field.ErrorText>{error}</Field.ErrorText>}
       {helper && <Field.HelperText>{helper}</Field.HelperText>}
     </Field.Root>

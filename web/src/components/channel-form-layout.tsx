@@ -191,23 +191,32 @@ export function ChannelSubview({
 
 export function ChannelDialog({
   creating,
+  tabbed = !creating,
+  title,
   enabled,
   onEnabledChange,
   busy,
   saving,
+  savingMode = 'save',
   close,
   onSave,
+  onSaveAndContinue,
   error,
   panels,
   subview,
 }: {
   creating: boolean;
+  /** 为 true 时使用标签页切换并允许直接保存（用于编辑或复用模板新建）。 */
+  tabbed?: boolean;
+  title?: string;
   enabled: boolean;
   onEnabledChange: (value: boolean) => void;
   busy: boolean;
   saving: boolean;
+  savingMode?: 'save' | 'continue';
   close: () => void;
   onSave: () => void;
+  onSaveAndContinue?: () => void;
   error?: string;
   panels: Record<(typeof configurationSections)[number]['value'], ReactNode> & { maintenance?: ReactNode };
   /** 激活时替代主表单视图显示（例如导入上游模型），按 Esc 返回主表单。 */
@@ -220,8 +229,10 @@ export function ChannelDialog({
   const formId = useId();
   const [step, setStep] = useState(0);
   const section = sections[step];
-  const hasNext = creating && step < sections.length - 1;
+  const stepped = creating && !tabbed;
+  const hasNext = stepped && step < sections.length - 1;
   const [validation, setValidation] = useState<string>();
+  const continueRef = useRef(false);
   const subviewActive = Boolean(subview);
   const prevSubview = useRef(false);
   useEffect(() => {
@@ -238,7 +249,7 @@ export function ChannelDialog({
   function changeStep(index: number) {
     setStep(index);
     setValidation(undefined);
-    if (creating)
+    if (stepped)
       requestAnimationFrame(() => {
         const panel = document
           .getElementById(formId)
@@ -249,6 +260,8 @@ export function ChannelDialog({
 
   function submit(event: SyntheticEvent<HTMLFormElement>) {
     event.preventDefault();
+    const continueAdding = continueRef.current;
+    continueRef.current = false;
     if (busy) return;
     const form = event.currentTarget;
     // 前两步校验当前分区，保存前再次检查全部字段，包括折叠的模型和审计设置。
@@ -275,6 +288,7 @@ export function ChannelDialog({
       return;
     }
     if (hasNext) changeStep(step + 1);
+    else if (continueAdding && onSaveAndContinue) onSaveAndContinue();
     else onSave();
   }
 
@@ -283,7 +297,7 @@ export function ChannelDialog({
       <form id={formId} onChange={() => setValidation(undefined)} noValidate onSubmit={submit}>
         <fieldset disabled={busy} style={{ minWidth: 0 }}>
           {sections.map(({ value, label }, index) =>
-            creating ? (
+            stepped ? (
               <Box
                 key={value}
                 as="section"
@@ -340,7 +354,7 @@ export function ChannelDialog({
             ) : (
               <>
                 <Dialog.Header gap="3" px={{ base: '4', sm: '6' }} alignItems="center" flex="none">
-                  <Dialog.Title flex="1">{creating ? '添加渠道' : '编辑渠道'}</Dialog.Title>
+                  <Dialog.Title flex="1">{title ?? (creating ? '添加渠道' : '编辑渠道')}</Dialog.Title>
                   <Switch.Root
                     checked={enabled}
                     onCheckedChange={({ checked }) => onEnabledChange(checked)}
@@ -358,7 +372,7 @@ export function ChannelDialog({
                     </IconButton>
                   </Dialog.CloseTrigger>
                 </Dialog.Header>
-                {creating ? (
+                {stepped ? (
                   <>
                     <Steps.Root
                       step={step}
@@ -433,7 +447,7 @@ export function ChannelDialog({
                       <ErrorText>{validation ?? error}</ErrorText>
                     </Box>
                   )}
-                  {creating ? (
+                  {stepped ? (
                     <Button
                       type="button"
                       variant="ghost"
@@ -448,7 +462,30 @@ export function ChannelDialog({
                       取消
                     </Button>
                   )}
-                  <PrimaryButton size="sm" minW="24" form={formId} type="submit" loading={saving} disabled={busy}>
+                  {!hasNext && onSaveAndContinue && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      loading={saving && savingMode === 'continue'}
+                      disabled={busy}
+                      onClick={() => {
+                        continueRef.current = true;
+                        const form = document.getElementById(formId);
+                        if (form instanceof HTMLFormElement) form.requestSubmit();
+                      }}
+                    >
+                      保存并继续添加
+                    </Button>
+                  )}
+                  <PrimaryButton
+                    size="sm"
+                    minW="24"
+                    form={formId}
+                    type="submit"
+                    loading={saving && savingMode === 'save'}
+                    disabled={busy}
+                  >
                     {hasNext ? '下一步' : '保存渠道'}
                   </PrimaryButton>
                 </Dialog.Footer>

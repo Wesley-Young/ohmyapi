@@ -14,6 +14,7 @@ import {
   setChannelEnabledInput,
   setChannelGrantsInput,
   setGrantsInput,
+  syncSubscriptionChannelsInput,
 } from './schemas.ts';
 import type { CatalogService } from './service.ts';
 
@@ -32,6 +33,9 @@ export function catalogAdminRoutes(catalog: CatalogService, modelCatalog: ModelC
     deleteChannel: adminProcedure
       .input(channelIdInput)
       .mutation(({ ctx, input }) => catalog.deleteChannel(ctx.principal, input.channelId)),
+    syncSubscriptionChannels: adminProcedure
+      .input(syncSubscriptionChannelsInput)
+      .mutation(({ ctx, input }) => catalog.syncSubscriptionChannels(ctx.principal, input)),
     saveModel: adminProcedure
       .input(modelInput)
       .mutation(({ ctx, input }) => modelCatalog.saveModel(ctx.principal, input)),
