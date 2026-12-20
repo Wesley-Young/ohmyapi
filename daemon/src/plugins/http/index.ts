@@ -116,6 +116,13 @@ export const HttpPlugin = definePlugin({
 
     app.get('/api/health', (c) => c.json({ name: 'ohmyapi', status: 'ok' }));
     app.get('/api/ready', async (c) => {
+      if (ctx.gateway.isDraining) {
+        if (readiness !== 'draining') {
+          ctx.logger.info(formatEvent('服务进入排水状态', { previousState: readiness ?? 'unknown' }));
+          readiness = 'draining';
+        }
+        return c.json({ name: 'ohmyapi', status: 'draining' }, 503);
+      }
       const dependency = 'database';
       try {
         await ctx.database.checkConnection();

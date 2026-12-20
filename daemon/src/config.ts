@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { parseMoney } from './core/money.ts';
 
 import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 type Environment = Record<string, string | undefined>;
@@ -22,6 +23,17 @@ function integerSetting(env: Environment, name: string, fallback: number, max: n
   const value = Number(raw);
   if (!Number.isSafeInteger(value) || value < 1 || value > max) {
     throw new Error(`${name} must be between 1 and ${max}`);
+  }
+  return value;
+}
+
+function nonNegativeIntegerSetting(env: Environment, name: string, fallback: number, max: number) {
+  const raw = env[name];
+  if (raw === undefined) return fallback;
+  if (!/^\d+$/.test(raw)) throw new Error(`${name} must be a non-negative integer`);
+  const value = Number(raw);
+  if (!Number.isSafeInteger(value) || value < 0 || value > max) {
+    throw new Error(`${name} must be between 0 and ${max}`);
   }
   return value;
 }
@@ -68,7 +80,11 @@ function readUserInitialBalance(env: Environment) {
 }
 
 function readServerConfig(env: Environment) {
-  return { host: env.HOST ?? '127.0.0.1', port: integerSetting(env, 'PORT', 8000, 65535) };
+  return {
+    host: env.HOST ?? '127.0.0.1',
+    port: integerSetting(env, 'PORT', 8000, 65535),
+    shutdownDrainGraceMs: nonNegativeIntegerSetting(env, 'SHUTDOWN_DRAIN_GRACE_MS', 0, 60_000),
+  };
 }
 
 function readSessionConfig(env: Environment) {
@@ -187,8 +203,8 @@ const accessEndpointsSchema = z
 export type AccessEndpoint = z.infer<typeof accessEndpointsSchema>[number];
 
 /** 读取接入点配置；文件不存在时返回空列表，存在但无效时抛出错误。 */
-export function readAccessEndpoints(file: URL = accessEndpointsFile): AccessEndpoint[] {
-  const path = fileURLToPath(file);
+export function readAccessEndpoints(file: string | URL = accessEndpointsFile): AccessEndpoint[] {
+  const path = typeof file === 'string' ? file : fileURLToPath(file);
   let raw: string;
   try {
     raw = readFileSync(path, 'utf8');
@@ -219,7 +235,7 @@ export function loadConfig(env: Environment = process.env) {
     encryptionKey: readEncryptionKey(env),
     gateway: readGatewayConfig(env),
     moderation: readModerationConfig(env),
-    accessEndpoints: readAccessEndpoints(),
+    accessEndpoints: readAccessEndpoints(env.ENDPOINTS_FILE?.trim() ? resolve(env.ENDPOINTS_FILE.trim()) : undefined),
     serveWeb: env.NODE_ENV === 'production',
   };
 }

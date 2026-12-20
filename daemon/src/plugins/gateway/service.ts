@@ -106,6 +106,7 @@ export class GatewayService implements Disposable {
   private readonly health: ChannelHealth;
   private readonly wsRegistry = new ResponsesWebSocketRegistry();
   private readonly wss: WebSocketServer;
+  private draining = false;
   private stopping = false;
   private disposal?: Promise<void>;
   private readonly running = new Map<string, { abort: AbortController; done: Promise<void> }>();
@@ -144,8 +145,20 @@ export class GatewayService implements Disposable {
     return this.running.size;
   }
 
+  get isDraining() {
+    return this.draining || this.stopping;
+  }
+
+  /** 进入排水宽限期：标记服务不再就绪并关闭空闲 WebSocket 会话，仍放行宽限期内到达的 HTTP 请求。 */
+  beginDrain() {
+    if (this.draining) return;
+    this.draining = true;
+    this.wsRegistry.beginDrain();
+  }
+
   /** 拒绝新请求，等待进行中的请求和 WebSocket 轮次自然结束并完成计费收尾。 */
   async drain() {
+    this.draining = true;
     this.stopping = true;
     await Promise.all([
       this.wsRegistry.drain(),

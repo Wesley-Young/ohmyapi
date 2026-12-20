@@ -79,9 +79,14 @@ export class ResponsesWebSocketRegistry {
     return targets.length;
   }
 
+  /** 通知空闲连接立即退出、进行中的连接在当前轮次结算完毕后关闭，不阻塞等待。 */
+  beginDrain(reason = 'server shutting down') {
+    for (const session of [...this.sessions]) session.drain(reason);
+  }
+
   /** 优雅停机：通知空闲连接立即退出、进行中的连接在当前轮次结算完毕后关闭。 */
   async drain(reason = 'server shutting down') {
-    for (const session of [...this.sessions]) session.drain(reason);
+    this.beginDrain(reason);
     while (this.sessions.size > 0) await Promise.allSettled([...this.sessions].map((session) => session.done));
   }
 

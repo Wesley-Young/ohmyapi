@@ -39,7 +39,11 @@ export function createApp(config: AppConfig) {
   ctx.install(CatalogPlugin);
   ctx.install(ModerationPlugin);
   ctx.install(GatewayPlugin);
-  ctx.install(HonoPlugin, { ...config.server, serveOptions: { createServer: server.createServer } });
+  ctx.install(HonoPlugin, {
+    host: config.server.host,
+    port: config.server.port,
+    serveOptions: { createServer: server.createServer },
+  });
   ctx.install(HttpPlugin);
   server.onUpgrade((req, socket, head) => ctx.resolve(GatewayService).handleResponsesWebSocket(req, socket, head));
   return { ctx, server };

@@ -29,6 +29,29 @@ import Users from './routes/users';
 
 const Playground = lazy(() => import('./routes/playground'));
 
+const preloadReloadKey = 'ohmyapi:preload-reload';
+window.addEventListener('vite:preloadError', (event) => {
+  try {
+    if (sessionStorage.getItem(preloadReloadKey)) return;
+    sessionStorage.setItem(preloadReloadKey, '1');
+  } catch {
+    return;
+  }
+  event.preventDefault();
+  window.location.reload();
+});
+window.addEventListener(
+  'load',
+  () => {
+    try {
+      sessionStorage.removeItem(preloadReloadKey);
+    } catch {
+      // 忽略禁用存储时的错误。
+    }
+  },
+  { once: true },
+);
+
 applyColorMode();
 
 const root = document.getElementById('root');
