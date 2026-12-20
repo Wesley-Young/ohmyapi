@@ -13,13 +13,7 @@ export default function App() {
   });
 
   return (
-    <Box
-      as="main"
-      minH="100dvh"
-      bg="white"
-      color={textColor}
-      fontFamily="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
-    >
+    <Box as="main" minH="100dvh" bg="white" color={textColor}>
       <Outlet />
     </Box>
   );

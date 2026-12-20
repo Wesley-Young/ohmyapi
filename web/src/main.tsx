@@ -1,4 +1,4 @@
-import { ChakraProvider, defaultSystem } from '@chakra-ui/react';
+import { ChakraProvider } from '@chakra-ui/react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { lazy, StrictMode, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -7,6 +7,7 @@ import { BrowserRouter, Route, Routes } from 'react-router';
 import App from './App';
 import { AdminOnly, Authenticated } from './components/route-guards';
 import { Loading } from './components/ui';
+import { system } from './lib/theme';
 import { queryClient } from './lib/trpc';
 import About from './routes/about';
 import ChangePassword from './routes/change-password';
@@ -32,7 +33,7 @@ if (!root) throw new Error('Missing root element');
 
 createRoot(root).render(
   <StrictMode>
-    <ChakraProvider value={defaultSystem}>
+    <ChakraProvider value={system}>
       <BrowserRouter>
         <QueryClientProvider client={queryClient}>
           <Routes>
