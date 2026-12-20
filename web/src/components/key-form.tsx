@@ -45,13 +45,13 @@ export function KeyForm({
       id: channel.id,
       name: channel.name,
       vendor: modelVendorOf(channel.models.map((model) => model.name)),
-      badge: channel.multiplierRange
+      meta: channel.multiplierRange
         ? displayMultiplier(channel.multiplierRange.minimum, channel.multiplierRange.maximum)
         : displayMultiplier(channel.multiplier),
       description: channelTypeLabels[channel.type] + (channel.pricingMode === 'passthrough' ? '（透传倍率）' : ''),
     }));
     if (editing?.channelId && !options.some((channel) => channel.id === editing.channelId))
-      options.push({ id: editing.channelId, name: editing.channelName ?? '原渠道', badge: '不可用' });
+      options.push({ id: editing.channelId, name: editing.channelName ?? '原渠道', unavailable: true });
     return options;
   }, [channels.data, editing?.channelId, editing?.channelName]);
   const selectedChannel = channels.data?.find((channel) => channel.id === channelId);

@@ -1,6 +1,6 @@
 import { Badge, Box, Button, Checkbox, Code, Grid, HStack, Input, Stack, Text } from '@chakra-ui/react';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { CreditCard, Pencil, Settings2, Trash2 } from 'lucide-react';
+import { CreditCard, Pencil, Settings2, Shield, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 
 import { StatusDot } from '../components/channel-icon';
@@ -115,20 +115,31 @@ export default function Users() {
       {credentials && (
         <Panel>
           <Stack gap="4">
-            <HStack gap="2" flexWrap="wrap">
-              <Text fontWeight="600" overflowWrap="anywhere">
-                {credentials.user.username}
-              </Text>
-              <Badge colorPalette="green">已创建</Badge>
-              {credentials.joined > 0 && <Badge colorPalette="gray">加入 {credentials.joined} 个用户组</Badge>}
-              {Number(credentials.initialBalance) > 0 && (
-                <Badge colorPalette="gray">初始余额 {displayMoney(credentials.initialBalance)}</Badge>
+            <Stack gap="1.5">
+              <HStack gap="2" flexWrap="wrap">
+                <Text fontWeight="600" overflowWrap="anywhere">
+                  {credentials.user.username}
+                </Text>
+                <Badge colorPalette="green">已创建</Badge>
+              </HStack>
+              {(credentials.joined > 0 ||
+                Number(credentials.initialBalance) > 0 ||
+                credentials.allowOverdraft ||
+                credentials.syncedChannels > 0) && (
+                <HStack columnGap="4" rowGap="1" flexWrap="wrap" fontSize="xs" color="fg.muted">
+                  {credentials.joined > 0 && (
+                    <Text fontVariantNumeric="tabular-nums">加入 {credentials.joined} 个用户组</Text>
+                  )}
+                  {Number(credentials.initialBalance) > 0 && (
+                    <Text fontVariantNumeric="tabular-nums">初始余额 {displayMoney(credentials.initialBalance)}</Text>
+                  )}
+                  {credentials.allowOverdraft && <Text>允许透支</Text>}
+                  {credentials.syncedChannels > 0 && (
+                    <Text fontVariantNumeric="tabular-nums">同步 {credentials.syncedChannels} 个渠道</Text>
+                  )}
+                </HStack>
               )}
-              {credentials.allowOverdraft && <Badge colorPalette="gray">允许透支</Badge>}
-              {credentials.syncedChannels > 0 && (
-                <Badge colorPalette="gray">同步 {credentials.syncedChannels} 个渠道</Badge>
-              )}
-            </HStack>
+            </Stack>
             <Text fontSize="sm" color="fg.muted">
               请保存密码，关闭后无法再次查看。
             </Text>
@@ -417,7 +428,20 @@ export default function Users() {
                               <Text as="span" display={{ base: 'inline', lg: 'none' }} fontSize="xs" color="fg.muted">
                                 角色
                               </Text>
-                              <Badge>{user.role === 'admin' ? '管理员' : '普通用户'}</Badge>
+                              {user.role === 'admin' ? (
+                                <HStack gap="1.5" color={disabled ? 'fg.muted' : textColor}>
+                                  <Box as="span" display="inline-flex" color={disabled ? 'fg.subtle' : 'fg.muted'}>
+                                    <Shield size={13} aria-hidden="true" />
+                                  </Box>
+                                  <Text fontSize="sm" fontWeight="500">
+                                    管理员
+                                  </Text>
+                                </HStack>
+                              ) : (
+                                <Text fontSize="sm" color="fg.muted">
+                                  普通用户
+                                </Text>
+                              )}
                             </HStack>
 
                             <HStack gap="1.5" minW="0">

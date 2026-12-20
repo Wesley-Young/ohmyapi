@@ -112,13 +112,16 @@ export function AdminTokens() {
                         <Text as="span" display={{ base: 'inline', lg: 'none' }} fontSize="xs" color="fg.muted">
                           权限
                         </Text>
-                        {adminScopes
-                          .filter((scope) => token.scopes.includes(scope))
-                          .map((scope) => (
-                            <Badge key={scope} title={scope}>
-                              {adminScopeLabels[scope]}
-                            </Badge>
-                          ))}
+                        <Text
+                          fontSize="sm"
+                          color={expired ? 'fg.muted' : textColor}
+                          title={adminScopes.filter((scope) => token.scopes.includes(scope)).join(', ')}
+                        >
+                          {adminScopes
+                            .filter((scope) => token.scopes.includes(scope))
+                            .map((scope) => adminScopeLabels[scope])
+                            .join('、')}
+                        </Text>
                       </HStack>
 
                       <HStack gap="1.5" flexWrap="wrap" minW="0">

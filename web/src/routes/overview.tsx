@@ -1,5 +1,6 @@
-import { Badge, Button, Grid, HStack, Stack, Text } from '@chakra-ui/react';
+import { Button, Grid, HStack, Stack, Text } from '@chakra-ui/react';
 import { useQuery } from '@tanstack/react-query';
+import { CreditCard } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { useSearchParams } from 'react-router';
 
@@ -53,13 +54,13 @@ function balanceAmount(value: string) {
 
 function StatCard({
   label,
-  badge,
+  note,
   value,
   unit,
   action,
 }: {
   label: string;
-  badge?: string;
+  note?: ReactNode;
   value: string;
   unit?: string;
   action?: ReactNode;
@@ -72,11 +73,7 @@ function StatCard({
             <Text fontSize="sm" color="fg.muted">
               {label}
             </Text>
-            {badge && (
-              <Badge size="sm" colorPalette="gray">
-                {badge}
-              </Badge>
-            )}
+            {note}
           </HStack>
           {action}
         </HStack>
@@ -150,7 +147,12 @@ export default function Overview() {
                   { label: '近 24 小时 Token 量', value: formatCount(stats.data.tokens) },
                   {
                     label: '钱包总余额',
-                    badge: wallet.data.allowOverdraft ? '允许透支' : undefined,
+                    note: wallet.data.allowOverdraft ? (
+                      <HStack gap="1" fontSize="xs" color="fg.muted">
+                        <CreditCard size={12} aria-hidden="true" />
+                        <Text as="span">允许透支</Text>
+                      </HStack>
+                    ) : undefined,
                     value: balanceAmount(wallet.data.balance),
                     unit: wallet.data.currency,
                     action: (

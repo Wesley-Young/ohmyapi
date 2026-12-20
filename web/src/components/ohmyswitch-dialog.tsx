@@ -1,5 +1,4 @@
 import {
-  Badge,
   Box,
   Button,
   createListCollection,
@@ -251,14 +250,21 @@ function ExportForm({
           <Field.HelperText color="fg.muted">选定后，同一站点上厂商相同且端点有交集的供应商会被更新</Field.HelperText>
         </Field.Root>
         <Stack gap="1.5" fontSize="sm">
-          <Text fontWeight="500">模型</Text>
-          <HStack gap="2" flexWrap="wrap" maxH="40" overflowY="auto">
-            {apiKey.models.map((model) => (
-              <Badge key={model.id} colorPalette="gray" maxW="full" whiteSpace="normal" overflowWrap="anywhere">
-                {model.name}
-              </Badge>
-            ))}
-          </HStack>
+          <Text fontWeight="500">
+            模型{' '}
+            <Text as="span" fontWeight="400" color="fg.muted" fontVariantNumeric="tabular-nums">
+              ({apiKey.models.length})
+            </Text>
+          </Text>
+          <Box borderWidth="1px" borderColor="border" borderRadius="lg" px="3" py="2.5" maxH="40" overflowY="auto">
+            <HStack columnGap="3.5" rowGap="1.5" flexWrap="wrap">
+              {apiKey.models.map((model) => (
+                <Text key={model.id} fontSize="xs" fontFamily="mono" color="fg.muted" overflowWrap="anywhere">
+                  {model.name}
+                </Text>
+              ))}
+            </HStack>
+          </Box>
         </Stack>
         <ErrorText>{actionError}</ErrorText>
         <HStack gap="3" flexWrap="wrap">

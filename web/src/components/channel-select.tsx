@@ -8,7 +8,8 @@ export type ChannelOption = {
   id: string;
   name: string;
   vendor?: ModelVendor;
-  badge: string;
+  meta?: string;
+  unavailable?: boolean;
   description?: string;
 };
 
@@ -54,7 +55,17 @@ export function ChannelSelect({
               <HStack gap="2" minW="0">
                 <ChannelVendorIcon vendor={selected.vendor} />
                 <Text truncate>{selected.name}</Text>
-                <Badge flexShrink="0">{selected.badge}</Badge>
+                {selected.unavailable ? (
+                  <Badge flexShrink="0" colorPalette="gray">
+                    不可用
+                  </Badge>
+                ) : (
+                  selected.meta && (
+                    <Text as="span" fontSize="xs" color="fg.muted" fontVariantNumeric="tabular-nums" flexShrink="0">
+                      {selected.meta}
+                    </Text>
+                  )
+                )}
               </HStack>
             )}
           </Select.ValueText>
@@ -77,7 +88,15 @@ export function ChannelSelect({
                 )}
               </Stack>
               <HStack gap="2" flexShrink="0">
-                <Badge>{option.badge}</Badge>
+                {option.unavailable ? (
+                  <Badge colorPalette="gray">不可用</Badge>
+                ) : (
+                  option.meta && (
+                    <Text as="span" fontSize="xs" color="fg.muted" fontVariantNumeric="tabular-nums">
+                      {option.meta}
+                    </Text>
+                  )
+                )}
                 <Select.ItemIndicator />
               </HStack>
             </Select.Item>

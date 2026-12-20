@@ -1,4 +1,4 @@
-import { Badge, Button, HStack, Stack, Text } from '@chakra-ui/react';
+import { Button, HStack, Stack, Text } from '@chakra-ui/react';
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 
@@ -40,7 +40,7 @@ export default function Profile() {
               <Text fontSize="sm" color="fg.muted">
                 账号角色
               </Text>
-              <Badge>{user.role === 'admin' ? '管理员' : '用户'}</Badge>
+              <Text fontWeight="500">{user.role === 'admin' ? '管理员' : '普通用户'}</Text>
             </Stack>
             <Stack gap="2" align="start">
               <Text fontSize="sm" color="fg.muted">

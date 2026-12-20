@@ -1,4 +1,4 @@
-import { Badge, Box, Button, HStack, Stack, Table, Text } from '@chakra-ui/react';
+import { Box, Button, HStack, Stack, Table, Text } from '@chakra-ui/react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 
@@ -109,11 +109,11 @@ export function SubscriptionCycleDialog({ channelId, onClose }: { channelId: str
                   : '已用不足 5%，暂不推算整个周期的额度'}
               </Text>
             )}
-            <HStack gap="2" flexWrap="wrap">
-              <Badge colorPalette="gray">{sources[data.source]}</Badge>
-              <Badge colorPalette="gray">
+            <HStack gap="3" flexWrap="wrap" fontSize="xs" color="fg.muted">
+              <Text>{sources[data.source]}</Text>
+              <Text fontVariantNumeric="tabular-nums">
                 {localDate(data.startsAt)} – {data.resetsAt ? localDate(data.resetsAt) : '现在'}
-              </Badge>
+              </Text>
             </HStack>
             <ErrorText>{formError(query.error)?.message}</ErrorText>
           </Stack>

@@ -1,5 +1,4 @@
 import {
-  Badge,
   Box,
   Button,
   Collapsible,
@@ -366,10 +365,10 @@ export function GroupDialog({ groupId, onClose }: { groupId: string; onClose: ()
               <HStack gap="2.5" flex="1" minW="0" flexWrap="wrap" align="center">
                 <Dialog.Title overflowWrap="anywhere">{group.data?.name ?? '用户组'}</Dialog.Title>
                 {group.data && (
-                  <HStack gap="2" flexShrink="0">
-                    <Badge colorPalette="gray" fontVariantNumeric="tabular-nums">
+                  <HStack gap="3" flexShrink="0">
+                    <Text fontSize="xs" color="fg.muted" fontVariantNumeric="tabular-nums">
                       {group.data.memberCount} 人
-                    </Badge>
+                    </Text>
                     <Text fontSize="xs" color="fg.muted" fontVariantNumeric="tabular-nums">
                       创建于 {localDate(group.data.createdAt)}
                     </Text>

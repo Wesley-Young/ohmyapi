@@ -1,4 +1,4 @@
-import { Badge, Box, Button, Grid, HStack, Stack, Text } from '@chakra-ui/react';
+import { Box, Button, Grid, HStack, Stack, Text } from '@chakra-ui/react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 
 import { refreshGrants } from '../lib/cache';
@@ -53,22 +53,19 @@ function CoverageIndicator({
   const text = actionText[kind];
   const full = members > 0 && count === members;
   const partial = count > 0 && count < members;
-  if (full || partial) {
-    const colorPalette = full ? (kind === 'grant' ? 'green' : 'red') : 'orange';
-    return (
-      <Badge size="sm" colorPalette={colorPalette} fontVariantNumeric="tabular-nums">
-        {showLabel ? `${text.done} ` : ''}
-        {count}/{members}
-      </Badge>
-    );
-  }
-  return showLabel ? (
-    <Badge size="sm" colorPalette="gray" fontVariantNumeric="tabular-nums">
-      {text.done} {count}/{members}
-    </Badge>
-  ) : (
-    <Text fontSize="xs" color="fg.subtle" fontVariantNumeric="tabular-nums">
-      0/{members}
+  const color = full
+    ? kind === 'grant'
+      ? 'green.fg'
+      : 'fg.error'
+    : partial
+      ? 'fg.warning'
+      : showLabel
+        ? 'fg.muted'
+        : 'fg.subtle';
+  return (
+    <Text fontSize="xs" fontWeight={full || partial ? '500' : '400'} color={color} fontVariantNumeric="tabular-nums">
+      {showLabel ? `${text.done} ` : ''}
+      {count}/{members}
     </Text>
   );
 }
@@ -192,9 +189,9 @@ export function GroupChannelRow({
                 {channel.name}
               </Text>
               {!channel.enabled && (
-                <Badge size="xs" colorPalette="gray" flexShrink="0">
+                <Text fontSize="xs" color="fg.subtle" flexShrink="0">
                   已禁用
-                </Badge>
+                </Text>
               )}
             </HStack>
             {parentNames && parentNames.length > 0 && (

@@ -1,4 +1,4 @@
-import { Badge, Button, Checkbox, Flex, Grid, HStack, Input, Stack, Text } from '@chakra-ui/react';
+import { Button, Checkbox, Flex, Grid, HStack, Input, Stack, Text } from '@chakra-ui/react';
 import type { RouterOutputs } from '@ohmyapi/daemon/trpc';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -88,10 +88,18 @@ export function ChannelUsersDialog({
                     <Checkbox.Control />
                     <Checkbox.Label>
                       <HStack as="span" gap="2" flexWrap="wrap">
-                        <Text as="span" overflowWrap="anywhere">
+                        <Text
+                          as="span"
+                          color={user.status === 'disabled' ? 'fg.muted' : undefined}
+                          overflowWrap="anywhere"
+                        >
                           {user.username}
                         </Text>
-                        {user.status === 'disabled' && <Badge colorPalette="gray">已禁用</Badge>}
+                        {user.status === 'disabled' && (
+                          <Text as="span" fontSize="xs" color="fg.subtle">
+                            已禁用
+                          </Text>
+                        )}
                       </HStack>
                     </Checkbox.Label>
                   </Checkbox.Root>
@@ -252,16 +260,16 @@ function UserChannelChecklist({
                             as="span"
                             fontSize="sm"
                             fontWeight={checked ? '500' : '400'}
-                            color={textColor}
+                            color={channel.enabled ? textColor : 'fg.muted'}
                             truncate
                             title={channel.name}
                           >
                             {channel.name}
                           </Text>
                           {!channel.enabled && (
-                            <Badge size="xs" colorPalette="gray" flexShrink="0">
+                            <Text as="span" fontSize="xs" color="fg.subtle" flexShrink="0">
                               已禁用
-                            </Badge>
+                            </Text>
                           )}
                         </HStack>
                       </Checkbox.Label>

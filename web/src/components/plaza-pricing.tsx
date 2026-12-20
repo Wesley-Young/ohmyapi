@@ -1,5 +1,6 @@
-import { Accordion, Badge, Box, Flex, Grid, Heading, HStack, Stack, Table, Text } from '@chakra-ui/react';
+import { Accordion, Box, Flex, Grid, Heading, HStack, Stack, Table, Text } from '@chakra-ui/react';
 import type { RouterOutputs } from '@ohmyapi/daemon/trpc';
+import { Layers } from 'lucide-react';
 import { Fragment, type ReactNode } from 'react';
 
 import {
@@ -205,9 +206,10 @@ export function PlazaPriceRow({
               <Price value={rule?.imagePrice} maximum={maximum?.imagePrice} symbol={symbol} /> / 张
             </Text>
             {dynamic && (
-              <Badge size="sm" colorPalette="blue">
-                动态计费
-              </Badge>
+              <HStack as="span" gap="1" fontSize="xs" color="fg.muted">
+                <Layers size={12} aria-hidden="true" />
+                <Text as="span">动态计费</Text>
+              </HStack>
             )}
           </HStack>
         )}
@@ -219,9 +221,10 @@ export function PlazaPriceRow({
               </Text>
               <PricePair kind={kind} rule={rule} maximum={maximum} symbol={symbol} />
               {dynamic && kind === 'tokens' && (
-                <Badge size="sm" colorPalette="blue">
-                  动态计费
-                </Badge>
+                <HStack as="span" gap="1" fontSize="xs" color="fg.muted">
+                  <Layers size={12} aria-hidden="true" />
+                  <Text as="span">动态计费</Text>
+                </HStack>
               )}
             </HStack>
           ))}

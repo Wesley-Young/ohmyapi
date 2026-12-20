@@ -1,5 +1,4 @@
 import {
-  Badge,
   Box,
   Button,
   Collapsible,
@@ -1544,18 +1543,25 @@ export default function Channels() {
           <Text fontSize="sm">
             渠道已保存，{saved.unpricedModels.length} 个模型尚未定价。请前往模型页面配置规则或从 models.dev 导入定价。
           </Text>
-          <HStack gap="2" flexWrap="wrap">
+          <HStack columnGap="3.5" rowGap="1.5" flexWrap="wrap">
             {saved.unpricedModels.slice(0, 10).map((model) => (
-              <Link key={model.id} asChild>
+              <Link
+                key={model.id}
+                asChild
+                fontSize="xs"
+                fontWeight="500"
+                color={brandColor}
+                _hover={{ textDecoration: 'underline' }}
+              >
                 <RouterLink to={`/console/models/${model.id}/pricing`}>
-                  <Badge colorPalette="gray">
+                  <HStack as="span" gap="1">
                     <ModelIcon model={model.name} size={12} />
-                    {model.name}
-                  </Badge>
+                    <Text as="span">{model.name}</Text>
+                  </HStack>
                 </RouterLink>
               </Link>
             ))}
-            <Link asChild fontSize="sm" color={brandColor}>
+            <Link asChild fontSize="xs" color="fg.muted" _hover={{ color: brandColor }}>
               <RouterLink to="/console/models">前往模型页面</RouterLink>
             </Link>
           </HStack>

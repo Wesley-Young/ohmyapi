@@ -126,7 +126,7 @@ export function PlazaChannels({
               id: channel.id,
               name: channel.name,
               vendor: vendors?.get(channel.id),
-              badge: displayMultiplier(channel.multiplier, channel.maxMultiplier),
+              meta: displayMultiplier(channel.multiplier, channel.maxMultiplier),
             }))}
           />
         </Box>

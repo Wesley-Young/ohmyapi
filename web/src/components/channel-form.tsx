@@ -1,4 +1,4 @@
-import { Badge, Box, Button, Checkbox, Field, Grid, HStack, Stack, Text } from '@chakra-ui/react';
+import { Box, Button, Checkbox, Field, Grid, HStack, Stack, Text } from '@chakra-ui/react';
 import type { RouterOutputs } from '@ohmyapi/daemon/trpc';
 import { useMutation } from '@tanstack/react-query';
 import { KeyRound } from 'lucide-react';
@@ -406,11 +406,11 @@ export function ChannelForm({
               defaultOpen={true}
             >
               {type === 'aggregate' ? (
-                <HStack gap="2" flexWrap="wrap">
+                <HStack columnGap="3.5" rowGap="1.5" flexWrap="wrap">
                   {selectedEndpoints.map((ep) => (
-                    <Badge key={ep} title={ep}>
+                    <Text key={ep} fontSize="sm" color="fg.muted" title={ep}>
                       {endpointProtocolNames[ep]}
-                    </Badge>
+                    </Text>
                   ))}
                   {!selectedEndpoints.length && (
                     <Text fontSize="sm" color="fg.muted">

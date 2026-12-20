@@ -1,6 +1,7 @@
-import { Badge, Box, Button, Checkbox, Grid, Heading, HStack, Stack, Table, Text } from '@chakra-ui/react';
+import { Box, Button, Checkbox, Grid, Heading, HStack, Stack, Table, Text } from '@chakra-ui/react';
 import type { RouterOutputs } from '@ohmyapi/daemon/trpc';
 import { useMutation, useQuery } from '@tanstack/react-query';
+import { BadgeCheck, ChevronRight } from 'lucide-react';
 import { useState } from 'react';
 
 import { refreshCatalog } from '../lib/cache';
@@ -148,14 +149,43 @@ export function ModelImport({
         }}
       >
         <Stack gap="5" minW="0">
-          <HStack gap="2" flexWrap="wrap">
-            <Badge colorPalette="gray" variant={step === 1 ? 'solid' : 'subtle'}>
-              1 选择模型
-            </Badge>
-            <Badge colorPalette="gray" variant={step === 2 ? 'solid' : 'subtle'}>
-              2 预览定价与预设
-            </Badge>
-            <Text fontSize="sm" color="fg.muted">
+          <HStack gap="2.5" flexWrap="wrap" fontSize="xs">
+            <HStack gap="1.5" color={step === 1 ? 'fg' : 'fg.muted'} fontWeight={step === 1 ? '600' : '400'}>
+              <Box
+                as="span"
+                display="inline-flex"
+                alignItems="center"
+                justifyContent="center"
+                boxSize="5"
+                borderRadius="full"
+                bg={step === 1 ? 'fg' : 'bg.muted'}
+                color={step === 1 ? 'bg' : 'fg.muted'}
+                fontVariantNumeric="tabular-nums"
+              >
+                1
+              </Box>
+              <Text as="span">选择模型</Text>
+            </HStack>
+            <Box as="span" color="fg.subtle" display="inline-flex" aria-hidden="true">
+              <ChevronRight size={14} />
+            </Box>
+            <HStack gap="1.5" color={step === 2 ? 'fg' : 'fg.muted'} fontWeight={step === 2 ? '600' : '400'}>
+              <Box
+                as="span"
+                display="inline-flex"
+                alignItems="center"
+                justifyContent="center"
+                boxSize="5"
+                borderRadius="full"
+                bg={step === 2 ? 'fg' : 'bg.muted'}
+                color={step === 2 ? 'bg' : 'fg.muted'}
+                fontVariantNumeric="tabular-nums"
+              >
+                2
+              </Box>
+              <Text as="span">预览定价与预设</Text>
+            </HStack>
+            <Text color="fg.muted" ms="auto" fontVariantNumeric="tabular-nums">
               已选 {selected.length} / 100
             </Text>
           </HStack>
@@ -262,20 +292,43 @@ export function ModelImport({
                                     </Text>
                                   )}
                                   {(alreadyExists || otherSource) && (
-                                    <HStack gap="2">
-                                      {unpriced.has(model.name) && <Badge colorPalette="yellow">未定价</Badge>}
-                                      {alreadyExists && <Badge colorPalette="gray">已有模型</Badge>}
-                                      {otherSource && <Badge colorPalette="gray">已选其他来源</Badge>}
+                                    <HStack gap="2.5" flexWrap="wrap" fontSize="xs">
+                                      {unpriced.has(model.name) && (
+                                        <Text as="span" color="fg.warning" fontWeight="500">
+                                          未定价
+                                        </Text>
+                                      )}
+                                      {alreadyExists && (
+                                        <Text as="span" color="fg.muted">
+                                          已有模型
+                                        </Text>
+                                      )}
+                                      {otherSource && (
+                                        <Text as="span" color="fg.subtle">
+                                          已选其他来源
+                                        </Text>
+                                      )}
                                     </HStack>
                                   )}
                                 </Stack>
                               </Table.Cell>
                               <Table.Cell>
-                                <HStack gap="2">
-                                  <Badge colorPalette="gray">{model.providerName}</Badge>
-                                  <Badge>{outputKindLabels[model.outputKind]}</Badge>
-                                  {model.official && <Badge colorPalette="green">官方</Badge>}
-                                </HStack>
+                                <Stack gap="0.5">
+                                  <HStack gap="1.5">
+                                    <Text fontSize="sm" fontWeight="500">
+                                      {model.providerName}
+                                    </Text>
+                                    {model.official && (
+                                      <HStack as="span" gap="0.5" fontSize="xs" color="green.fg">
+                                        <BadgeCheck size={12} aria-hidden="true" />
+                                        <Text as="span">官方</Text>
+                                      </HStack>
+                                    )}
+                                  </HStack>
+                                  <Text fontSize="xs" color="fg.muted">
+                                    {outputKindLabels[model.outputKind]}
+                                  </Text>
+                                </Stack>
                               </Table.Cell>
                             </Table.Row>
                           );
@@ -343,17 +396,20 @@ export function ModelImport({
                         <Heading as="h3" fontSize="md" overflowWrap="anywhere">
                           <ModelLabel model={selection.source.name} />
                         </Heading>
-                        <HStack gap="2" flexWrap="wrap">
-                          <Badge colorPalette="gray">{selection.source.providerName}</Badge>
-                          {existing.has(selection.source.name) && <Badge colorPalette="gray">已有模型</Badge>}
+                        <HStack
+                          columnGap="4"
+                          rowGap="1"
+                          flexWrap="wrap"
+                          fontSize="xs"
+                          color="fg.muted"
+                          fontVariantNumeric="tabular-nums"
+                        >
+                          <Text>{selection.source.providerName}</Text>
+                          {existing.has(selection.source.name) && <Text>已有模型</Text>}
                           {selection.source.outputKind === 'text' && (
                             <>
-                              <Badge colorPalette="gray">
-                                输入容量 {formatCount(selection.source.inputTokenLimit)}
-                              </Badge>
-                              <Badge colorPalette="gray">
-                                输出上限 {formatCount(selection.source.outputTokenLimit)}
-                              </Badge>
+                              <Text>输入容量 {formatCount(selection.source.inputTokenLimit)}</Text>
+                              <Text>输出上限 {formatCount(selection.source.outputTokenLimit)}</Text>
                             </>
                           )}
                         </HStack>
@@ -418,14 +474,14 @@ export function ModelImport({
                                       {rule.kind === 'default' ? '默认价格（其余情况）' : rule.label}
                                     </Text>
                                     {rule.contextMin !== null && (
-                                      <Badge colorPalette="gray" mt="1">
+                                      <Text fontSize="xs" color="fg.muted" mt="0.5" fontVariantNumeric="tabular-nums">
                                         ≥ {formatCount(rule.contextMin)} Token
-                                      </Badge>
+                                      </Text>
                                     )}
                                     {rule.startMinute !== null && rule.endMinute !== null && (
-                                      <Badge colorPalette="gray" mt="1">
+                                      <Text fontSize="xs" color="fg.muted" mt="0.5" fontVariantNumeric="tabular-nums">
                                         周一至周五 {minuteText(rule.startMinute)}–{minuteText(rule.endMinute)}
-                                      </Badge>
+                                      </Text>
                                     )}
                                   </Table.Cell>
                                   {priceColumns.map(([key]) => (

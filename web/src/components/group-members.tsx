@@ -1,6 +1,6 @@
 import { Badge, Box, Button, Checkbox, Flex, Grid, HStack, Input, Stack, Text } from '@chakra-ui/react';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { Settings2 } from 'lucide-react';
+import { Ban, Settings2 } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 
 import { refreshGrants } from '../lib/cache';
@@ -211,9 +211,9 @@ export function GroupMembersPanel({
                               {user.username}
                             </Text>
                             {!active && (
-                              <Badge size="xs" colorPalette="gray">
+                              <Text as="span" fontSize="xs" color="fg.subtle">
                                 已禁用
-                              </Badge>
+                              </Text>
                             )}
                             {pending === true && (
                               <Badge size="xs" colorPalette="purple">
@@ -286,16 +286,19 @@ export function GroupMembersPanel({
         <Box p="3" bg="bg.subtle" borderWidth="1px" borderColor="border" borderRadius="lg">
           <SyncCheckbox checked={sync} disabled={task.isPending} onChange={setSync}>
             {sync && shared.data && (
-              <HStack gap="1.5" flexWrap="wrap">
-                {shared.data.map((channel) => (
-                  <Badge
-                    key={`${channel.blocked}-${channel.id}`}
-                    size="sm"
-                    colorPalette={channel.blocked ? 'red' : 'gray'}
-                  >
-                    {channel.blocked ? `屏蔽 ${channel.name}` : channel.name}
-                  </Badge>
-                ))}
+              <HStack columnGap="3" rowGap="1" flexWrap="wrap">
+                {shared.data.map((channel) =>
+                  channel.blocked ? (
+                    <HStack key={`${channel.blocked}-${channel.id}`} as="span" gap="1" fontSize="xs" color="fg.error">
+                      <Ban size={12} aria-hidden="true" />
+                      <Text as="span">屏蔽 {channel.name}</Text>
+                    </HStack>
+                  ) : (
+                    <Text key={`${channel.blocked}-${channel.id}`} fontSize="xs" color="fg.muted">
+                      {channel.name}
+                    </Text>
+                  ),
+                )}
                 {!shared.data.length && (
                   <Text fontSize="xs" color="fg.muted">
                     现有成员没有共有的渠道授权或屏蔽

@@ -1,4 +1,4 @@
-import { Badge, Box, Button, Grid, HStack, Input, Menu, Stack, Text } from '@chakra-ui/react';
+import { Box, Button, Grid, HStack, Input, Menu, Stack, Text } from '@chakra-ui/react';
 import type { RouterOutputs } from '@ohmyapi/daemon/trpc';
 import { Lock, Plus, X } from 'lucide-react';
 
@@ -74,7 +74,9 @@ export function AggregateMembers({
                     <Text fontSize="sm" truncate title={channel.name} color={channel.enabled ? undefined : 'fg.muted'}>
                       {channel.name}
                     </Text>
-                    <Badge flexShrink="0">{displayMultiplier(channel.multiplier)}</Badge>
+                    <Text as="span" fontSize="xs" color="fg.muted" fontVariantNumeric="tabular-nums" flexShrink="0">
+                      {displayMultiplier(channel.multiplier)}
+                    </Text>
                     {!channel.isPublic && (
                       <Attribute label="非公开，仅授权用户可用">
                         <Lock size={14} aria-hidden="true" />
@@ -160,9 +162,16 @@ export function AggregateMembers({
                                 <Lock size={14} aria-hidden="true" />
                               </Box>
                             )}
-                            <Badge flexShrink="0" ms="auto">
+                            <Text
+                              as="span"
+                              fontSize="xs"
+                              color="fg.muted"
+                              fontVariantNumeric="tabular-nums"
+                              flexShrink="0"
+                              ms="auto"
+                            >
                               {displayMultiplier(channel.multiplier)}
-                            </Badge>
+                            </Text>
                           </Menu.Item>
                         ))}
                       </Menu.ItemGroup>

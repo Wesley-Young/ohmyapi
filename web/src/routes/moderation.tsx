@@ -1,6 +1,6 @@
-import { Badge, Box, Button, Grid, HStack, Stack, Text } from '@chakra-ui/react';
+import { Box, Button, Grid, HStack, Stack, Text } from '@chakra-ui/react';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { CheckCheck, Eye, Settings2 } from 'lucide-react';
+import { Check, CheckCheck, Eye, Settings2 } from 'lucide-react';
 import { type MouseEvent, useState } from 'react';
 
 import { ModelLabel } from '../components/brand-icon';
@@ -189,10 +189,19 @@ export default function Moderation() {
                           </Text>
                         </Stack>
 
-                        <HStack gap="1.5" flexWrap="wrap" minW="0">
+                        <HStack gap="2.5" flexWrap="wrap" minW="0">
                           <VerdictBadge item={item} />
-                          {item.category && item.category !== 'none' && <Badge>{categoryLabels[item.category]}</Badge>}
-                          {item.acknowledgedAt && <Badge colorPalette="gray">已确认</Badge>}
+                          {item.category && item.category !== 'none' && (
+                            <Text fontSize="xs" color="fg.muted">
+                              {categoryLabels[item.category]}
+                            </Text>
+                          )}
+                          {item.acknowledgedAt && (
+                            <HStack as="span" gap="1" fontSize="xs" color="fg.subtle">
+                              <Check size={12} aria-hidden="true" />
+                              <Text as="span">已确认</Text>
+                            </HStack>
+                          )}
                         </HStack>
 
                         <HStack justify={{ base: 'start', lg: 'end' }} gap="1.5" minW="0">

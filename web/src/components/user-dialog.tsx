@@ -1,6 +1,6 @@
 import { Badge, Dialog, HStack, Portal, Separator, Stack, Switch, Tabs, Text } from '@chakra-ui/react';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { X } from 'lucide-react';
+import { CreditCard, Shield, X } from 'lucide-react';
 import { useState } from 'react';
 
 import { refreshUser } from '../lib/cache';
@@ -335,12 +335,20 @@ export function UserDialog({ userId, onClose }: { userId: string; onClose: () =>
               <HStack gap="2.5" flex="1" minW="0" flexWrap="wrap">
                 <Dialog.Title overflowWrap="anywhere">{user.data?.username ?? '用户'}</Dialog.Title>
                 {user.data && (
-                  <HStack gap="1.5" flexShrink="0">
-                    <Badge>{user.data.role === 'admin' ? '管理员' : '普通用户'}</Badge>
-                    <Badge colorPalette={user.data.deleted || user.data.status === 'disabled' ? 'gray' : 'green'}>
-                      {user.data.deleted ? '已删除' : user.data.status === 'active' ? '启用' : '已禁用'}
-                    </Badge>
-                    {user.data.allowOverdraft && <Badge colorPalette="purple">允许透支</Badge>}
+                  <HStack gap="2.5" flexShrink="0" flexWrap="wrap">
+                    {(user.data.deleted || user.data.status === 'disabled') && (
+                      <Badge colorPalette="gray">{user.data.deleted ? '已删除' : '已禁用'}</Badge>
+                    )}
+                    <HStack gap="1" fontSize="xs" color="fg.muted">
+                      {user.data.role === 'admin' && <Shield size={12} aria-hidden="true" />}
+                      <Text as="span">{user.data.role === 'admin' ? '管理员' : '普通用户'}</Text>
+                    </HStack>
+                    {user.data.allowOverdraft && (
+                      <HStack gap="1" fontSize="xs" color="fg.muted">
+                        <CreditCard size={12} aria-hidden="true" />
+                        <Text as="span">允许透支</Text>
+                      </HStack>
+                    )}
                   </HStack>
                 )}
               </HStack>

@@ -381,13 +381,13 @@ export function ChannelModels({
             </ChannelDisclosure>
           ))
         ) : (
-          <HStack flexWrap="wrap" gap="2">
-            {value.map((model) => (
-              <Badge key={model.key} whiteSpace="normal" overflowWrap="anywhere">
-                <ModelLabel model={model.name} />
-              </Badge>
-            ))}
-          </HStack>
+          <Box borderWidth="1px" borderColor="border" borderRadius="lg" px="3" py="2.5" maxH="48" overflowY="auto">
+            <HStack flexWrap="wrap" columnGap="4" rowGap="2">
+              {value.map((model) => (
+                <ModelLabel key={model.key} model={model.name} fontSize="sm" overflowWrap="anywhere" />
+              ))}
+            </HStack>
+          </Box>
         )}
       </Stack>
     );

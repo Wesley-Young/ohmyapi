@@ -14,13 +14,28 @@ import {
   verdictLabels,
 } from '../lib/moderation';
 import { trpc } from '../lib/trpc';
+import { StatusDot } from './channel-icon';
 import { ErrorText, Facts, FormDialog, PrimaryButton, Section } from './ui';
 
 type Item = RouterOutputs['admin']['moderation']['list']['items'][number];
 
 export function VerdictBadge({ item }: { item: Item }) {
-  if (!item.verdict)
-    return <Badge colorPalette={item.status === 'failed' ? 'red' : 'gray'}>{statusLabels[item.status]}</Badge>;
+  if (!item.verdict) {
+    if (item.status === 'failed') return <Badge colorPalette="red">{statusLabels[item.status]}</Badge>;
+    return (
+      <Text as="span" fontSize="sm" color="fg.muted">
+        {statusLabels[item.status]}
+      </Text>
+    );
+  }
+  if (item.verdict === 'pass') {
+    return (
+      <HStack as="span" gap="1.5" fontSize="sm" color="fg.muted">
+        <StatusDot color="green.500" ring="transparent" />
+        <Text as="span">{verdictLabels.pass}</Text>
+      </HStack>
+    );
+  }
   return <Badge colorPalette={verdictColors[item.verdict]}>{verdictLabels[item.verdict]}</Badge>;
 }
 
@@ -68,7 +83,7 @@ export function ModerationDetail({ item, onClose }: { item: Item; onClose: () =>
         <Facts
           items={[
             { label: '判定', value: <VerdictBadge item={item} /> },
-            ...(item.category ? [{ label: '类别', value: <Badge>{categoryLabels[item.category]}</Badge> }] : []),
+            ...(item.category ? [{ label: '类别', value: categoryLabels[item.category] }] : []),
             ...(item.severity !== null ? [{ label: '严重程度', value: severityLabels[item.severity] }] : []),
             ...(item.violationScore !== null
               ? [{ label: '违规概率', value: `${Math.round(item.violationScore * 100)}%` }]

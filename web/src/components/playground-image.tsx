@@ -381,22 +381,22 @@ export function PlaygroundImage({
                   </Stack>
 
                   <Stack gap="2.5" align="start" minW="0">
-                    <HStack gap="2" flexWrap="wrap">
+                    <HStack gap="2.5" flexWrap="wrap" align="baseline">
                       <Text fontSize="xs" color="fg.muted" fontWeight="500" overflowWrap="anywhere">
                         {turn.modelName}
                       </Text>
-                      <Badge size="xs" variant="subtle" colorPalette="gray">
+                      <Text fontSize="xs" color="fg.subtle">
                         {turn.operation === 'edit' ? '编辑' : '生成'}
-                      </Badge>
+                      </Text>
                       {turn.size && (
-                        <Badge size="xs" variant="outline" colorPalette="gray">
+                        <Text fontSize="xs" color="fg.subtle" fontVariantNumeric="tabular-nums">
                           {turn.size.replace('x', '×')}
-                        </Badge>
+                        </Text>
                       )}
                       {turn.quality && (
-                        <Badge size="xs" variant="outline" colorPalette="gray">
+                        <Text fontSize="xs" color="fg.subtle">
                           {qualityLabels[turn.quality] ?? turn.quality}
-                        </Badge>
+                        </Text>
                       )}
                     </HStack>
 

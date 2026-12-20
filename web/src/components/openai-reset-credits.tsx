@@ -71,7 +71,11 @@ export function OpenAIResetCredits({
           <Text fontSize="sm" fontWeight="500">
             重置卡
           </Text>
-          {data && <Badge colorPalette="gray">可用 {availableCredits.length} 张</Badge>}
+          {data && (
+            <Text fontSize="xs" color="fg.muted" fontVariantNumeric="tabular-nums">
+              可用 {availableCredits.length} 张
+            </Text>
+          )}
         </HStack>
         <HStack gap="2">
           <Button
@@ -123,7 +127,11 @@ export function OpenAIResetCredits({
             {credit.expiresAt && Date.parse(credit.expiresAt) <= Date.now() && (
               <Badge colorPalette="gray">已过期</Badge>
             )}
-            {credit.expiresAt && <Badge>有效期至 {localDateTime(credit.expiresAt)}</Badge>}
+            {credit.expiresAt && (
+              <Text fontSize="xs" color="fg.muted" fontVariantNumeric="tabular-nums">
+                有效期至 {localDateTime(credit.expiresAt)}
+              </Text>
+            )}
           </HStack>
         ))
       )}
