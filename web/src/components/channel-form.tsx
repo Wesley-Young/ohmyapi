@@ -20,7 +20,13 @@ import { trpc } from '../lib/trpc';
 import { AggregateMembers, aggregateCapabilities } from './aggregate-members';
 import { ProviderIcon } from './brand-icon';
 import { ChannelDialog, ChannelDisclosure, ChannelMultiplierField, ChannelVisibility } from './channel-form-layout';
-import { type ChannelModel, ChannelModels, channelModel, channelModelsInput } from './channel-models';
+import {
+  type ChannelModel,
+  ChannelModels,
+  channelModel,
+  channelModelsInput,
+  effectiveUpstream,
+} from './channel-models';
 import { SubscriptionAccess, type SubscriptionAccessMode, SubscriptionAccount } from './subscription-access';
 import { ErrorText, FormInput } from './ui';
 import { type FetchedModels, UpstreamImport } from './upstream-import';
@@ -151,7 +157,23 @@ export function ChannelForm({
     onMutate: () => {
       setFetchNotice(undefined);
     },
-    onSuccess: (result: FetchedModels) => setFetched({ id: Date.now(), result, open: true }),
+    onSuccess: (result: FetchedModels) => {
+      const covered = new Set(available.map(effectiveUpstream));
+      const freshCount = result.names.filter((item) => !covered.has(item)).length;
+      if (freshCount > 0) {
+        setFetched({ id: Date.now(), result, open: true });
+        return;
+      }
+      setFetched({ id: Date.now(), result, open: false });
+      const extra = [
+        result.ignored ? `忽略 ${result.ignored} 个无效条目` : '',
+        result.unavailable ? `跳过 ${result.unavailable} 个不可选模型` : '',
+      ]
+        .filter(Boolean)
+        .join('，');
+      const summary = result.names.length ? `上游返回 ${result.names.length} 个模型，均已添加` : '上游未返回可用模型';
+      setFetchNotice(extra ? `${summary}（${extra}）` : summary);
+    },
   };
   const fetchModels = useMutation(trpc.admin.catalog.fetchChannelModels.mutationOptions(fetchOptions));
   const fetchSubscriptionModels = useMutation(trpc.admin.catalog.fetchSubscriptionModels.mutationOptions(fetchOptions));
@@ -191,6 +213,28 @@ export function ChannelForm({
       busy={busy}
       saving={task.isPending}
       error={formError(task.error)?.message}
+      subview={
+        fetched?.open
+          ? {
+              onBack: () => setFetched({ ...fetched, open: false }),
+              content: (
+                <UpstreamImport
+                  key={fetched.id}
+                  result={fetched.result}
+                  rows={available}
+                  models={data.models}
+                  disabled={busy}
+                  onAdd={(rows) => {
+                    setAvailable([...available, ...rows]);
+                    setFetched({ ...fetched, open: false });
+                    setFetchNotice(`已加入 ${rows.length} 个模型`);
+                  }}
+                  onCancel={() => setFetched({ ...fetched, open: false })}
+                />
+              ),
+            }
+          : undefined
+      }
       onSave={() =>
         task.mutate({
           id: initial?.id,
@@ -520,23 +564,6 @@ export function ChannelForm({
               fetchError={formError(fetchModels.error ?? fetchSubscriptionModels.error)?.message}
               fetchNotice={fetchNotice}
               upstreamNames={fetched ? new Set(fetched.result.names) : undefined}
-              importPanel={
-                fetched?.open && (
-                  <UpstreamImport
-                    key={fetched.id}
-                    result={fetched.result}
-                    rows={available}
-                    models={data.models}
-                    disabled={busy}
-                    onAdd={(rows) => {
-                      setAvailable([...available, ...rows]);
-                      setFetched({ ...fetched, open: false });
-                      setFetchNotice(`已加入 ${rows.length} 个模型`);
-                    }}
-                    onCancel={() => setFetched({ ...fetched, open: false })}
-                  />
-                )
-              }
             />
           </Stack>
         ),

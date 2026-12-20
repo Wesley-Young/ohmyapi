@@ -1,7 +1,7 @@
 import { Badge, Box, Button, Field, Grid, HStack, Input, Popover, Stack, Text, Textarea } from '@chakra-ui/react';
 import type { RouterInputs, RouterOutputs } from '@ohmyapi/daemon/trpc';
 import { Download, Gauge, Plus, X } from 'lucide-react';
-import { type ReactNode, useId, useState } from 'react';
+import { useId, useState } from 'react';
 
 import { brandColor } from '../lib/theme';
 import { ModelLabel } from './brand-icon';
@@ -311,7 +311,6 @@ export function ChannelModels({
   onFetch,
   fetchError,
   fetchNotice,
-  importPanel,
   upstreamNames,
   derived = false,
   editableMultipliers = true,
@@ -324,8 +323,6 @@ export function ChannelModels({
   onFetch?: () => void;
   fetchError?: string;
   fetchNotice?: string;
-  /** 从上游拉取后的导入列表。 */
-  importPanel?: ReactNode;
   /** 最近一次拉取返回的上游模型名，用于标记上游未返回的模型。 */
   upstreamNames?: ReadonlySet<string>;
   derived?: boolean;
@@ -420,7 +417,6 @@ export function ChannelModels({
           {fetchNotice}
         </Text>
       )}
-      {importPanel}
       {value.length > 0 && (
         <Box>
           {value.map((row) => (
@@ -447,6 +443,9 @@ export function ChannelModels({
               rows={2}
               maxLength={130000}
               disabled={disabled}
+              data-channel-error={
+                error ?? (draft.trim() ? '有未加入列表的模型，请先点击「加入列表」或清空' : undefined)
+              }
               placeholder="输入对外名称，可用换行或逗号批量添加"
               onChange={(e) => {
                 setDraft(e.target.value);

@@ -1,6 +1,6 @@
 import { Box, Button, Dialog, Grid, HStack, Portal, RadioCard, Steps, Switch, Tabs, Text } from '@chakra-ui/react';
-import { Check, ChevronDown, Globe, Lock, X } from 'lucide-react';
-import { type ReactNode, type SyntheticEvent, useId, useState } from 'react';
+import { ArrowLeft, Check, ChevronDown, Globe, Lock, X } from 'lucide-react';
+import { type ReactNode, type SyntheticEvent, useEffect, useId, useRef, useState } from 'react';
 
 import { brandColor } from '../lib/theme';
 import { IconButton } from './icon-button';
@@ -132,6 +132,63 @@ export function ChannelVisibility({
   );
 }
 
+/** 弹窗内的钻入子视图：复用同一弹窗框架，接管标题栏、滚动正文与底部主操作。 */
+export function ChannelSubview({
+  title,
+  onBack,
+  busy,
+  toolbar,
+  footer,
+  children,
+}: {
+  title: string;
+  onBack: () => void;
+  busy: boolean;
+  toolbar?: ReactNode;
+  footer: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <>
+      <Dialog.Header
+        gap="2"
+        px={{ base: '4', sm: '6' }}
+        alignItems="center"
+        flex="none"
+        borderBottomWidth={toolbar ? undefined : '1px'}
+        borderColor={toolbar ? undefined : 'border'}
+      >
+        <IconButton aria-label="返回" size="sm" variant="ghost" ms="-2" disabled={busy} onClick={onBack}>
+          <ArrowLeft size={16} aria-hidden="true" />
+        </IconButton>
+        <Dialog.Title flex="1">{title}</Dialog.Title>
+        <Dialog.CloseTrigger asChild position="static">
+          <IconButton aria-label="关闭" size="sm" variant="ghost" disabled={busy}>
+            <X size={16} />
+          </IconButton>
+        </Dialog.CloseTrigger>
+      </Dialog.Header>
+      {toolbar && (
+        <Box px={{ base: '4', sm: '6' }} pb="3" borderBottomWidth="1px" borderColor="border" flex="none">
+          {toolbar}
+        </Box>
+      )}
+      <Dialog.Body px={{ base: '4', sm: '6' }} py="0" minH="0" css={{ scrollbarGutter: 'stable' }}>
+        {children}
+      </Dialog.Body>
+      <Dialog.Footer
+        borderTopWidth="1px"
+        borderColor="border"
+        px={{ base: '4', sm: '6' }}
+        flexShrink="0"
+        flexWrap="wrap"
+      >
+        {footer}
+      </Dialog.Footer>
+    </>
+  );
+}
+
 export function ChannelDialog({
   creating,
   enabled,
@@ -142,6 +199,7 @@ export function ChannelDialog({
   onSave,
   error,
   panels,
+  subview,
 }: {
   creating: boolean;
   enabled: boolean;
@@ -152,6 +210,8 @@ export function ChannelDialog({
   onSave: () => void;
   error?: string;
   panels: Record<(typeof configurationSections)[number]['value'], ReactNode> & { maintenance?: ReactNode };
+  /** 激活时替代主表单视图显示（例如导入上游模型），按 Esc 返回主表单。 */
+  subview?: { onBack: () => void; content: ReactNode };
 }) {
   const sections =
     !creating && panels.maintenance
@@ -162,6 +222,19 @@ export function ChannelDialog({
   const section = sections[step];
   const hasNext = creating && step < sections.length - 1;
   const [validation, setValidation] = useState<string>();
+  const subviewActive = Boolean(subview);
+  const prevSubview = useRef(false);
+  useEffect(() => {
+    if (prevSubview.current && !subviewActive) {
+      requestAnimationFrame(() => {
+        const panel = document
+          .getElementById(formId)
+          ?.querySelector<HTMLElement>(`[data-section="${sections[step].value}"]`);
+        panel?.focus();
+      });
+    }
+    prevSubview.current = subviewActive;
+  }, [subviewActive, formId, sections, step]);
   function changeStep(index: number) {
     setStep(index);
     setValidation(undefined);
@@ -240,6 +313,12 @@ export function ChannelDialog({
       scrollBehavior="inside"
       closeOnEscape={!busy}
       closeOnInteractOutside={!busy}
+      onEscapeKeyDown={(event) => {
+        if (subview && !busy) {
+          event.preventDefault();
+          subview.onBack();
+        }
+      }}
       onOpenChange={({ open }) => {
         if (!open && !busy) close();
       }}
@@ -256,119 +335,125 @@ export function ChannelDialog({
             borderRadius="xl"
             overflow="hidden"
           >
-            <Dialog.Header gap="3" px={{ base: '4', sm: '6' }} alignItems="center" flex="none">
-              <Dialog.Title flex="1">{creating ? '添加渠道' : '编辑渠道'}</Dialog.Title>
-              <Switch.Root
-                checked={enabled}
-                onCheckedChange={({ checked }) => onEnabledChange(checked)}
-                disabled={busy}
-                size="sm"
-                colorPalette="green"
-              >
-                <Switch.HiddenInput aria-label="启用渠道" />
-                <Switch.Control />
-                <Switch.Label>{enabled ? '启用' : '停用'}</Switch.Label>
-              </Switch.Root>
-              <Dialog.CloseTrigger asChild position="static">
-                <IconButton aria-label="关闭" size="sm" variant="ghost" disabled={busy}>
-                  <X size={16} />
-                </IconButton>
-              </Dialog.CloseTrigger>
-            </Dialog.Header>
-            {creating ? (
+            {subview ? (
+              subview.content
+            ) : (
               <>
-                <Steps.Root
-                  step={step}
-                  count={sections.length}
-                  size="xs"
-                  colorPalette="purple"
-                  px={{ base: '4', sm: '6' }}
-                  pb="3"
-                  borderBottomWidth="1px"
-                >
-                  <HStack as="ol" gap={{ base: '1', sm: '3' }} justify="space-between" aria-label="添加渠道步骤">
-                    {sections.map(({ value, label }, index) => (
-                      <Steps.Item key={value} as="li" index={index} gap={{ base: '1', sm: '2' }}>
-                        <Steps.Indicator aria-hidden="true" boxSize={{ base: '5', sm: '6' }}>
-                          <Steps.Status complete={<Check size={12} />} incomplete={<Steps.Number />} />
-                        </Steps.Indicator>
-                        <Steps.Title
+                <Dialog.Header gap="3" px={{ base: '4', sm: '6' }} alignItems="center" flex="none">
+                  <Dialog.Title flex="1">{creating ? '添加渠道' : '编辑渠道'}</Dialog.Title>
+                  <Switch.Root
+                    checked={enabled}
+                    onCheckedChange={({ checked }) => onEnabledChange(checked)}
+                    disabled={busy}
+                    size="sm"
+                    colorPalette="green"
+                  >
+                    <Switch.HiddenInput aria-label="启用渠道" />
+                    <Switch.Control />
+                    <Switch.Label>{enabled ? '启用' : '停用'}</Switch.Label>
+                  </Switch.Root>
+                  <Dialog.CloseTrigger asChild position="static">
+                    <IconButton aria-label="关闭" size="sm" variant="ghost" disabled={busy}>
+                      <X size={16} />
+                    </IconButton>
+                  </Dialog.CloseTrigger>
+                </Dialog.Header>
+                {creating ? (
+                  <>
+                    <Steps.Root
+                      step={step}
+                      count={sections.length}
+                      size="xs"
+                      colorPalette="purple"
+                      px={{ base: '4', sm: '6' }}
+                      pb="3"
+                      borderBottomWidth="1px"
+                    >
+                      <HStack as="ol" gap={{ base: '1', sm: '3' }} justify="space-between" aria-label="添加渠道步骤">
+                        {sections.map(({ value, label }, index) => (
+                          <Steps.Item key={value} as="li" index={index} gap={{ base: '1', sm: '2' }}>
+                            <Steps.Indicator aria-hidden="true" boxSize={{ base: '5', sm: '6' }}>
+                              <Steps.Status complete={<Check size={12} />} incomplete={<Steps.Number />} />
+                            </Steps.Indicator>
+                            <Steps.Title
+                              fontSize={{ base: 'xs', sm: 'sm' }}
+                              fontWeight={step === index ? '600' : '400'}
+                              whiteSpace="nowrap"
+                            >
+                              {label}
+                            </Steps.Title>
+                            <Steps.Separator mx="0" />
+                          </Steps.Item>
+                        ))}
+                      </HStack>
+                    </Steps.Root>
+                    {body}
+                  </>
+                ) : (
+                  <Tabs.Root
+                    value={section.value}
+                    onValueChange={({ value }) => changeStep(sections.findIndex((item) => item.value === value))}
+                    _horizontal={{ display: 'flex' }}
+                    flex="1"
+                    flexDirection="column"
+                    minH="0"
+                    size="sm"
+                  >
+                    <Tabs.List
+                      px={{ base: '4', sm: '6' }}
+                      gap={{ base: '2', sm: '6' }}
+                      flexShrink="0"
+                      aria-label="渠道配置分区"
+                    >
+                      {sections.map(({ value, label }) => (
+                        <Tabs.Trigger
+                          key={value}
+                          value={value}
+                          px="0"
                           fontSize={{ base: 'xs', sm: 'sm' }}
-                          fontWeight={step === index ? '600' : '400'}
                           whiteSpace="nowrap"
+                          _selected={{ color: 'fg', '--indicator-color': brandColor }}
                         >
                           {label}
-                        </Steps.Title>
-                        <Steps.Separator mx="0" />
-                      </Steps.Item>
-                    ))}
-                  </HStack>
-                </Steps.Root>
-                {body}
-              </>
-            ) : (
-              <Tabs.Root
-                value={section.value}
-                onValueChange={({ value }) => changeStep(sections.findIndex((item) => item.value === value))}
-                _horizontal={{ display: 'flex' }}
-                flex="1"
-                flexDirection="column"
-                minH="0"
-                size="sm"
-              >
-                <Tabs.List
+                        </Tabs.Trigger>
+                      ))}
+                    </Tabs.List>
+                    {body}
+                  </Tabs.Root>
+                )}
+                <Dialog.Footer
+                  borderTopWidth="1px"
+                  borderColor="border"
                   px={{ base: '4', sm: '6' }}
-                  gap={{ base: '2', sm: '6' }}
                   flexShrink="0"
-                  aria-label="渠道配置分区"
+                  flexWrap="wrap"
                 >
-                  {sections.map(({ value, label }) => (
-                    <Tabs.Trigger
-                      key={value}
-                      value={value}
-                      px="0"
-                      fontSize={{ base: 'xs', sm: 'sm' }}
-                      whiteSpace="nowrap"
-                      _selected={{ color: 'fg', '--indicator-color': brandColor }}
+                  {(validation || error) && (
+                    <Box flexBasis="100%">
+                      <ErrorText>{validation ?? error}</ErrorText>
+                    </Box>
+                  )}
+                  {creating ? (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => changeStep(step - 1)}
+                      disabled={busy || step === 0}
                     >
-                      {label}
-                    </Tabs.Trigger>
-                  ))}
-                </Tabs.List>
-                {body}
-              </Tabs.Root>
+                      上一步
+                    </Button>
+                  ) : (
+                    <Button type="button" variant="ghost" size="sm" onClick={close} disabled={busy}>
+                      取消
+                    </Button>
+                  )}
+                  <PrimaryButton size="sm" minW="24" form={formId} type="submit" loading={saving} disabled={busy}>
+                    {hasNext ? '下一步' : '保存渠道'}
+                  </PrimaryButton>
+                </Dialog.Footer>
+              </>
             )}
-            <Dialog.Footer
-              borderTopWidth="1px"
-              borderColor="border"
-              px={{ base: '4', sm: '6' }}
-              flexShrink="0"
-              flexWrap="wrap"
-            >
-              {(validation || error) && (
-                <Box flexBasis="100%">
-                  <ErrorText>{validation ?? error}</ErrorText>
-                </Box>
-              )}
-              {creating ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => changeStep(step - 1)}
-                  disabled={busy || step === 0}
-                >
-                  上一步
-                </Button>
-              ) : (
-                <Button type="button" variant="ghost" size="sm" onClick={close} disabled={busy}>
-                  取消
-                </Button>
-              )}
-              <PrimaryButton size="sm" minW="24" form={formId} type="submit" loading={saving} disabled={busy}>
-                {hasNext ? '下一步' : '保存渠道'}
-              </PrimaryButton>
-            </Dialog.Footer>
           </Dialog.Content>
         </Dialog.Positioner>
       </Portal>
