@@ -11,11 +11,12 @@ import { fileURLToPath } from 'node:url';
 const migrationsFolder = fileURLToPath(new URL('../../../drizzle/', import.meta.url));
 
 export async function assertMigrationsCurrent(db: Database) {
-  const local = readMigrationFiles({ migrationsFolder });
-  if (!local.length) throw new Error('Database migrations are missing');
-  const result = await db.execute<{ hash: string }>(sql`select hash from drizzle.__drizzle_migrations`);
-  const applied = new Set(result.rows.map((row) => row.hash));
-  if (local.some((migration) => !applied.has(migration.hash))) {
+  const latest = readMigrationFiles({ migrationsFolder }).at(-1);
+  if (!latest) throw new Error('Database migrations are missing');
+  const result = await db.execute<{ hash: string }>(
+    sql`select hash from drizzle.__drizzle_migrations where hash = ${latest.hash} limit 1`,
+  );
+  if (!result.rows.length) {
     throw new Error('Database migrations are out of date; run pnpm db:migrate');
   }
 }
