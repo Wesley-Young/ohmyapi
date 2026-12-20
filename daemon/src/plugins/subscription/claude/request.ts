@@ -3,20 +3,45 @@ import { GatewayError } from '@ohmyapi/protocols';
 import { claudeBetas } from './betas.ts';
 import { cacheControl, prepareCache } from './cache.ts';
 import type { ClaudeCredentials } from './credentials.ts';
-import { isFable, isLegacy, progressDisplay } from './models.ts';
+import { acceptsBlockBinding, isFable, isLegacy, isPreservedThinking, progressDisplay } from './models.ts';
 import type { ClaudeSession } from './session.ts';
 import { signBody } from './signing.ts';
 import { type Data, object, objects, remapTools } from './tools.ts';
 
 import { createHash, randomUUID } from 'node:crypto';
 
-// 参考 CLIProxyAPI 54946fa3dfa29c6ca7312ac141a92cdd5e413771，CC 2.1.280。
+// 参考 CLIProxyAPI bdfbde680ea9ab11d8d8565cf4dc451234caea05，CC 2.1.351。
 // 请求构造顺序与 execute/stream 一致；仅支持非 CC 客户端的 Messages 入口。
-export const claudeCodeVersion = '2.1.280';
+export const claudeCodeVersion = '2.1.351';
 const textBlock = (text: string): Data => ({ type: 'text', text });
 const reminder = (text: string) => `<system-reminder>\n${text}${text.endsWith('\n') ? '' : '\n'}</system-reminder>`;
 function invalid(message: string): never {
   throw new GatewayError(400, 'invalid_request', message);
+}
+
+/** 剥离零长度 text 块及因此变空的 assistant 轮次（保留纯空白文本），对齐 CPA stripEmptyAnthropicTextBlocksDoc。 */
+function stripEmptyTextBlocks(messages: Data[]) {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const content = messages[i].content;
+    if (!Array.isArray(content)) continue;
+    const filtered = content.filter((part) => {
+      const block = object(part);
+      return !(block?.type === 'text' && block.text === '');
+    });
+    if (filtered.length === content.length) continue;
+    if (filtered.length === 0 && messages[i].role === 'assistant') messages.splice(i, 1);
+    else messages[i].content = filtered;
+  }
+}
+
+function hasSignedThinking(messages: Data[]) {
+  return messages.some((message) =>
+    objects(message.content).some(
+      (block) =>
+        (block.type === 'thinking' && typeof block.signature === 'string' && block.signature.trim().length > 0) ||
+        (block.type === 'redacted_thinking' && typeof block.data === 'string' && block.data.trim().length > 0),
+    ),
+  );
 }
 
 export function validateClaudeRequest(body: Data) {
@@ -66,6 +91,7 @@ export async function prepareClaudeRequest(
   const body = structuredClone(parsed);
   const explicit = object(body.prompt_cache_options)?.mode === 'explicit';
   const messages = objects(body.messages);
+  stripEmptyTextBlocks(messages);
   const first = messages.find((m) => m.role === 'user');
   if (!first) invalid('A user message is required');
   const original =
@@ -83,8 +109,7 @@ export async function prepareClaudeRequest(
     .slice(0, 3);
   let billing = `x-anthropic-billing-header: cc_version=${claudeCodeVersion}.${fingerprint}; cc_entrypoint=cli; cch=00000;`;
   if (session.previousRequestId) billing += ` cc_prev_req=${session.previousRequestId};`;
-  billing += ` cc_prompt_id=${session.promptId};`;
-  if (session.human) billing += ' cc_turn_origin=human;';
+  billing += ` cc_prompt_id=${session.promptId}; cc_turn_origin=human; cc_prompt_index=${session.promptIndex}; cc_turn_index=${session.turnIndex};`;
   const forwarded = typeof body.system === 'string' ? [textBlock(body.system)] : objects(body.system);
   const identity = textBlock("You are Claude Code, Anthropic's official CLI for Claude.");
   if (!explicit) identity.cache_control = cacheControl();
@@ -103,7 +128,11 @@ export async function prepareClaudeRequest(
         !String(b.text).startsWith('x-anthropic-billing-header:') &&
         b.text !== "You are Claude Code, Anthropic's official CLI for Claude.",
     )
-    .map((b) => ({ ...b, ...(!explicit ? { cache_control: cacheControl() } : {}) }));
+    .map((b) => {
+      const existing = object(b.cache_control);
+      if (existing?.type === 'ephemeral') return { ...b };
+      return { ...b, ...(!explicit ? { cache_control: cacheControl() } : {}) };
+    });
   const advisor = messages.some((m) =>
     objects(m.content).some(
       (b) =>
@@ -144,8 +173,10 @@ export async function prepareClaudeRequest(
     (b) => !(b.type === 'text' && String(b.text).startsWith('<system-reminder>\nAs you answer the user')),
   );
   if (!explicit) {
-    const actual = content.find((b) => b.type === 'text' && !String(b.text).startsWith('<system-reminder>'));
-    if (actual) actual.cache_control = cacheControl();
+    const actual = content.find(
+      (b) => b.type === 'text' && String(b.text).length > 0 && !String(b.text).startsWith('<system-reminder>'),
+    );
+    if (actual && object(actual.cache_control)?.type !== 'ephemeral') actual.cache_control = cacheControl();
   }
   let at = 0;
   while (content[at]?.type === 'tool_result') at++;
@@ -159,7 +190,8 @@ export async function prepareClaudeRequest(
   first.content = content;
   body.messages = messages;
   // 对齐 CPA 的非原生客户端规则：强制工具调用关闭 thinking，清理采样参数。
-  if (['any', 'tool'].includes(String(object(body.tool_choice)?.type))) {
+  const forcedToolChoice = ['any', 'tool'].includes(String(object(body.tool_choice)?.type));
+  if (forcedToolChoice) {
     delete body.thinking;
     const output = object(body.output_config);
     if (output) {
@@ -169,10 +201,23 @@ export async function prepareClaudeRequest(
   }
   delete body.temperature;
   delete body.top_p;
+  // 对齐 CPA applyClaudePreservedThinkingBindingDoc：重放带签名的 thinking 块时默认 drop_block，避免前缀重排触发 400。
+  const model = String(body.model);
+  if (isPreservedThinking(model) && !forcedToolChoice && hasSignedThinking(messages)) {
+    const current = object(body.thinking);
+    if (!current) {
+      body.thinking = { type: 'adaptive', block_binding: { prefix_mismatch_behavior: 'drop_block' } };
+    } else if (
+      acceptsBlockBinding(model, current.type) &&
+      object(current.block_binding)?.prefix_mismatch_behavior === undefined
+    ) {
+      current.block_binding = { ...object(current.block_binding), prefix_mismatch_behavior: 'drop_block' };
+    }
+  }
   const thinking = object(body.thinking);
   if (thinking && ['enabled', 'adaptive', 'auto'].includes(String(thinking.type))) delete body.top_k;
   if (thinking && ['enabled', 'adaptive'].includes(String(thinking.type))) {
-    if (progressDisplay(String(body.model)) && thinking.display === undefined) thinking.display = 'updates';
+    if (progressDisplay(model) && thinking.display === undefined) thinking.display = 'updates';
     // 上游不允许 compaction 与 context_management 同时出现；thinking 照常保留给摘要调用。
     if (body.compaction === undefined)
       body.context_management ??= { edits: [{ type: 'clear_thinking_20251015', keep: 'all' }] };
@@ -198,7 +243,7 @@ export async function prepareClaudeRequest(
     .filter(Boolean);
   delete body.betas;
   body.stream = parsed.stream === true;
-  const beta = claudeBetas(body, requested);
+  const beta = claudeBetas(body, requested, explicit);
   const headers = new Headers({
     authorization: `Bearer ${credentials.accessToken}`,
     'content-type': 'application/json',
@@ -206,13 +251,17 @@ export async function prepareClaudeRequest(
     'anthropic-beta': beta,
     'anthropic-dangerous-direct-browser-access': 'true',
     'x-app': 'cli',
+    'x-claude-1p-request-class': 'main',
+    'x-claude-code-prompt-id': session.promptId,
+    'x-claude-code-request-class': 'main',
+    'x-claude-code-sandy-plover': '[]',
     'user-agent': `claude-cli/${claudeCodeVersion} (external, cli)`,
     'x-stainless-retry-count': '0',
     'x-stainless-runtime': 'node',
     'x-stainless-lang': 'js',
     'x-stainless-timeout': '600',
-    'x-stainless-package-version': '0.112.1',
-    'x-stainless-runtime-version': 'v26.3.0',
+    'x-stainless-package-version': '0.128.0',
+    'x-stainless-runtime-version': 'v26.12.1',
     'x-stainless-os': 'MacOS',
     'x-stainless-arch': 'arm64',
     'x-claude-code-session-id': session.id,

@@ -8,6 +8,9 @@ type Entry = {
   messageId?: string;
   requestId?: string;
   promptId?: string;
+  promptIndex: number;
+  turnIndex: number;
+  hasPrompt: boolean;
   sequence: number;
   committed: number;
 };
@@ -18,6 +21,7 @@ export class ClaudeSessions {
     const source = [
       request.headers.get('session_id'),
       request.headers.get('x-session-id'),
+      request.headers.get('x-opencode-session-id'),
       metadata?.session_id,
       metadata?.user_id,
     ].find((v) => typeof v === 'string' && v.trim() && v.length <= 4096);
@@ -31,7 +35,15 @@ export class ClaudeSessions {
     const now = Date.now();
     let entry = this.entries.get(id);
     if (!entry || entry.expires <= now)
-      entry = { expires: now, date: new Date(now).toLocaleDateString('en-CA'), sequence: 0, committed: 0 };
+      entry = {
+        expires: now,
+        date: new Date(now).toLocaleDateString('en-CA'),
+        promptIndex: 0,
+        turnIndex: 1,
+        hasPrompt: false,
+        sequence: 0,
+        committed: 0,
+      };
     entry.expires = now + 3_600_000;
     this.entries.delete(id);
     this.entries.set(id, entry);
@@ -42,20 +54,28 @@ export class ClaudeSessions {
     const sequence = ++entry.sequence;
     const last = (body.messages as Data[]).at(-1);
     const toolResult = Array.isArray(last?.content) && last.content.some((b) => object(b)?.type === 'tool_result');
-    const promptId = toolResult && entry.promptId ? entry.promptId : randomUUID();
-    entry.promptId = promptId;
+    const startedNewPrompt = !toolResult || !entry.promptId;
+    const promptId = startedNewPrompt ? randomUUID() : (entry.promptId as string);
+    // 对齐 CPA BeginClaudeContinuityWithCounters：promptIndex 从 0 起算，同一 prompt 内工具续轮递增 turnIndex。
+    const promptIndex = !entry.hasPrompt ? 0 : startedNewPrompt ? entry.promptIndex + 1 : entry.promptIndex;
+    const turnIndex = !entry.hasPrompt || startedNewPrompt ? 1 : Math.max(2, entry.turnIndex + 1);
     return {
       id,
       date: entry.date,
       previousMessageId: entry.messageId,
       previousRequestId: entry.requestId,
       promptId,
-      human: !toolResult,
+      promptIndex,
+      turnIndex,
       commit: (messageId: string, requestId: string | null) => {
         if (sequence < entry.committed || this.entries.get(id) !== entry) return;
         entry.committed = sequence;
         entry.messageId = messageId;
         entry.requestId = requestId && /^req_[A-Za-z0-9_-]{1,36}$/.test(requestId) ? requestId : undefined;
+        entry.promptId = promptId;
+        entry.promptIndex = promptIndex;
+        entry.turnIndex = turnIndex;
+        entry.hasPrompt = true;
       },
     };
   }

@@ -73,7 +73,9 @@ function unwrap(raw: string): Data {
 const textOnly = (part: Data) =>
   Object.keys(part).every((key) => ['text', 'thought', 'thoughtSignature'].includes(key));
 
-/** 将流式事件合并为一个 generateContent 响应：拼接相邻的同类文本，保留函数调用和签名，取最后的结束原因与用量。 */
+const nonTerminalFinishReasons = new Set(['CONTINUE', 'PAUSE_TURN', 'FINISH_REASON_UNSPECIFIED']);
+
+/** 将流式事件合并为一个 generateContent 响应：拼接相邻的同类文本，保留函数调用、签名与终态 finishReason，取最后的用量。 */
 function aggregate(events: Data[]) {
   const result: Data = {};
   const candidates: Data[] = [];
@@ -89,10 +91,27 @@ function aggregate(events: Data[]) {
       if (!Number.isSafeInteger(index) || index < 0 || index > 16) return;
       candidates[index] ??= { content: { role: 'model', parts: [] } };
       const target = candidates[index];
-      for (const [key, field] of Object.entries(candidate)) if (key !== 'content') target[key] = field;
+      for (const [key, field] of Object.entries(candidate)) {
+        if (key === 'content') continue;
+        // 对齐 CPA 3ef605182：不被后续仅含 usageMetadata 的空 chunk 覆盖已收到的终态 finishReason。
+        if (key === 'finishReason') {
+          if (typeof field === 'string' && field.trim()) {
+            target.finishReason = field;
+            if (!nonTerminalFinishReasons.has(field)) delete target.continuationToken;
+          }
+          continue;
+        }
+        if (
+          key === 'continuationToken' &&
+          typeof target.finishReason === 'string' &&
+          !nonTerminalFinishReasons.has(target.finishReason)
+        )
+          continue;
+        target[key] = field;
+      }
       const content = object(candidate.content);
       const parts = (object(target.content) as Data).parts as Data[];
-      if (typeof content?.role === 'string') (target.content as Data).role = content.role;
+      if (typeof content?.role === 'string' && content.role.trim()) (target.content as Data).role = content.role;
       for (const item of Array.isArray(content?.parts) ? content.parts : []) {
         const part = object(item);
         if (!part) continue;
@@ -115,26 +134,50 @@ function aggregate(events: Data[]) {
   return { body: { ...result, candidates: candidates.filter(Boolean) }, status: 200 };
 }
 
-/** 解析 Google 错误中的重试提示：RetryInfo.retryDelay、ErrorInfo 的 quotaResetDelay 或 Retry-After。 */
+const messageRetryPattern =
+  /\b(?:after|retry\s+in|resets?\s+in)\s+(\d+(?:\.\d+)?(?:h|ms|m|s)(?:\d+(?:\.\d+)?(?:ms|m|s))*)\b/gi;
+
+/**
+ * 解析 Google 错误中的重试提示，取所有有效信号中的最大值（对齐 CPA 60be7d9ea MaxRetryDelayWithHeaders）：
+ * RetryInfo.retryDelay、ErrorInfo.metadata.quotaResetDelay、LocalizedMessage、error.message 与 Retry-After。
+ */
 function retryAfterMs(error: Data | undefined, headers: Headers) {
+  let maxDelay: number | undefined;
+  const observe = (ms: number | undefined) => {
+    if (ms !== undefined && Number.isFinite(ms) && ms > 0 && (maxDelay === undefined || ms > maxDelay)) maxDelay = ms;
+  };
   const duration = (value: unknown) => {
     if (typeof value !== 'string') return undefined;
     let total = 0;
     let matched = false;
-    for (const [, amount, unit] of value.matchAll(/(\d+(?:\.\d+)?)(ms|h|m|s)/g)) {
+    for (const [, amount, unit] of value.toLowerCase().matchAll(/(\d+(?:\.\d+)?)(ms|h|m|s)/g)) {
       matched = true;
       total += Number(amount) * { ms: 1, s: 1000, m: 60_000, h: 3_600_000 }[unit as 'ms' | 's' | 'm' | 'h'];
     }
     return matched && Number.isFinite(total) ? total : undefined;
   };
+  const observeMessage = (value: unknown) => {
+    if (typeof value !== 'string' || !value.trim()) return;
+    for (const match of value.matchAll(messageRetryPattern)) observe(duration(match[1]));
+  };
   for (const item of Array.isArray(error?.details) ? error.details : []) {
     const detail = object(item);
-    const delay = duration(detail?.retryDelay) ?? duration(object(detail?.metadata)?.quotaResetDelay);
-    if (delay !== undefined) return delay;
+    if (!detail) continue;
+    observe(duration(detail.retryDelay ?? detail.retry_delay));
+    const metadata = object(detail.metadata);
+    observe(duration(metadata?.quotaResetDelay ?? metadata?.quota_reset_delay));
+    if (detail['@type'] === 'type.googleapis.com/google.rpc.LocalizedMessage') observeMessage(detail.message);
   }
-  const header = headers.get('retry-after');
-  if (header && /^\d+$/.test(header)) return Number(header) * 1000;
-  return undefined;
+  observeMessage(error?.message);
+  const header = headers.get('retry-after')?.trim();
+  if (header) {
+    if (/^\d+(?:\.\d+)?$/.test(header)) observe(Number(header) * 1000);
+    else {
+      const date = Date.parse(header);
+      if (Number.isFinite(date)) observe(date - Date.now());
+    }
+  }
+  return maxDelay;
 }
 
 async function readText(response: Response, limit: number) {

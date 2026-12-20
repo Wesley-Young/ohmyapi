@@ -5,7 +5,7 @@ import type { OutboundFetch } from '../../outbound/index.ts';
 import { readJson } from '../openai/client.ts';
 import { planValue } from '../plan.ts';
 
-// OAuth 公共客户端、v1internal 接口名称与请求外层参考 CLIProxyAPI（见同目录的 LICENSE.CLIProxyAPI）和 apsis。
+// OAuth 公共客户端、v1internal 接口名称与请求外层参考 CLIProxyAPI bdfbde68（见同目录的 LICENSE.CLIProxyAPI）和 apsis。
 export const clientId = '1071006060591-tmhssin2h21lcre235vtolojh4g403ep.apps.googleusercontent.com';
 const clientSecret = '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';
 export const redirectUri = 'http://localhost:51121/oauth-callback';
@@ -13,13 +13,16 @@ export const scope = [
   'https://www.googleapis.com/auth/cloud-platform',
   'https://www.googleapis.com/auth/userinfo.email',
   'https://www.googleapis.com/auth/userinfo.profile',
+  'https://www.googleapis.com/auth/aicode',
   'https://www.googleapis.com/auth/cclog',
   'https://www.googleapis.com/auth/experimentsandconfigs',
 ].join(' ');
 const tokenUrl = 'https://oauth2.googleapis.com/token';
 const userInfoUrl = 'https://www.googleapis.com/oauth2/v2/userinfo';
-const clientVersion = '2.9.1';
-export const antigravityUserAgent = `antigravity/hub/${clientVersion} darwin/arm64`;
+// 对齐 CPA antigravity_version.go（Hub 2.40.0 / CL 1042482837）；Cloud Code 会拒绝低于 2.23.0 的客户端访问新模型。
+const clientVersion = '2.40.0';
+const clientChangelist = '1042482837';
+export const antigravityUserAgent = `antigravity/hub/${clientVersion} (aidev_client; os_type=darwin; arch=arm64; cl=${clientChangelist})`;
 /** 生成请求使用 daily 环境；账号元数据接口在 daily 不可用时回退到正式环境。 */
 export const antigravityBaseUrl = 'https://daily-cloudcode-pa.googleapis.com';
 const metadataBaseUrls = [antigravityBaseUrl, 'https://cloudcode-pa.googleapis.com'];
@@ -150,28 +153,53 @@ const tierSchema = z.union([z.string(), z.object({ id: z.string().optional() }).
 const loadSchema = z
   .object({
     cloudaicompanionProject: projectSchema.nullish(),
+    cloudaicompanion_project: projectSchema.nullish(),
     currentTier: tierSchema.nullish(),
+    current_tier: tierSchema.nullish(),
     paidTier: tierSchema.nullish(),
+    paid_tier: tierSchema.nullish(),
   })
   .passthrough();
 const tierId = (tier: z.infer<typeof tierSchema> | null | undefined) => (typeof tier === 'string' ? tier : tier?.id);
+const extractProjectId = (value: z.infer<typeof projectSchema> | null | undefined) => {
+  const id = (typeof value === 'string' ? value : value?.id)?.trim();
+  return id && /^[A-Za-z0-9._:-]{1,256}$/.test(id) ? id : undefined;
+};
 
-/** 查询账号的 Antigravity 项目和套餐。未完成 onboarding 的账号没有项目，不自动开通。 */
+/**
+ * 查询账号的 Antigravity 项目和套餐。未完成 onboarding 的账号没有项目，不自动开通。
+ * 对齐 CPA Hub 2.36+ 的两阶段 loadCodeAssist：首轮返回项目但缺少 paidTier 时，带项目 ID 再查一次。
+ */
 export async function loadAntigravityAccount(accessToken: string, request: OutboundFetch, signal: AbortSignal) {
-  const result = loadSchema.parse(
-    await internalJson(
-      'loadCodeAssist',
-      { metadata: { ideType: 'ANTIGRAVITY', ideVersion: clientVersion, ideName: 'antigravity' } },
-      accessToken,
-      request,
-      signal,
-    ),
-  );
-  const project = result.cloudaicompanionProject;
-  const projectId = (typeof project === 'string' ? project : project?.id)?.trim();
+  const callLoad = async (projectId?: string) =>
+    loadSchema.parse(
+      await internalJson(
+        'loadCodeAssist',
+        {
+          metadata: { ideType: 'ANTIGRAVITY' },
+          mode: 'FULL_ELIGIBILITY_CHECK',
+          ...(projectId ? { cloudaicompanionProject: projectId } : {}),
+        },
+        accessToken,
+        request,
+        signal,
+      ),
+    );
+  const first = await callLoad();
+  let projectId = extractProjectId(first.cloudaicompanionProject ?? first.cloudaicompanion_project);
+  let paidTier = tierId(first.paidTier ?? first.paid_tier);
+  let currentTier = tierId(first.currentTier ?? first.current_tier);
+  if (projectId && !paidTier) {
+    const second = await callLoad(projectId).catch(() => undefined);
+    if (second) {
+      projectId = extractProjectId(second.cloudaicompanionProject ?? second.cloudaicompanion_project) ?? projectId;
+      paidTier = tierId(second.paidTier ?? second.paid_tier) ?? paidTier;
+      currentTier = tierId(second.currentTier ?? second.current_tier) ?? currentTier;
+    }
+  }
   return {
-    projectId: projectId && /^[A-Za-z0-9._:-]{1,256}$/.test(projectId) ? projectId : undefined,
-    plan: planValue(tierId(result.paidTier) ?? tierId(result.currentTier)),
+    projectId,
+    plan: planValue(paidTier ?? currentTier),
   };
 }
 

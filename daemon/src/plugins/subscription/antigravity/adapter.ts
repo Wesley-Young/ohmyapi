@@ -10,7 +10,7 @@ import { forwardAntigravityResponse } from './response.ts';
 
 export function antigravityAdapter(service: SubscriptionRuntime): ChannelAdapter {
   return {
-    async prepareRequest({ channel, endpoint, target, foreignHistory, parsed, signal, vault, reservation }) {
+    async prepareRequest({ channel, endpoint, target, foreignHistory, parsed, request, signal, vault, reservation }) {
       if (endpoint !== '/v1beta/generateContent')
         throw new GatewayError(
           400,
@@ -34,17 +34,23 @@ export function antigravityAdapter(service: SubscriptionRuntime): ChannelAdapter
           ? antigravityRequest(model, body, projectId)
           : antigravityCountTokensRequest(model, parsed);
         if (signal.aborted) throw new GatewayError(400, 'request_cancelled', 'Request cancelled before forwarding');
+        const headers = new Headers({
+          authorization: `Bearer ${credentials.accessToken}`,
+          'content-type': 'application/json',
+          accept: counting ? 'application/json' : 'text/event-stream',
+          'user-agent': antigravityUserAgent,
+        });
+        // 对齐 CPA helps/antigravity_headers.go：仅透传允许的原生请求头。
+        for (const name of ['x-goog-request-reason', 'x-vertex-ai-llm-shared-request-type']) {
+          const value = request.headers.get(name)?.trim();
+          if (value && !/[\r\n]/.test(value)) headers.set(name, value);
+        }
         return {
           // 上游统一使用流式接口，非流式请求由网关合并。
           url: counting
             ? `${antigravityBaseUrl}/v1internal:countTokens`
             : `${antigravityBaseUrl}/v1internal:streamGenerateContent?alt=sse`,
-          headers: new Headers({
-            authorization: `Bearer ${credentials.accessToken}`,
-            'content-type': 'application/json',
-            accept: counting ? 'application/json' : 'text/event-stream',
-            'user-agent': antigravityUserAgent,
-          }),
+          headers,
           body: Buffer.from(JSON.stringify(payload)),
           release: lease.release,
           forwardResponse: (options) =>

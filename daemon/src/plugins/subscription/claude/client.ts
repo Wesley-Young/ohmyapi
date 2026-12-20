@@ -18,6 +18,7 @@ const oauthHeaders = {
   connection: 'close',
 };
 export const scope = 'user:profile user:inference user:sessions:claude_code user:mcp_servers user:file_upload';
+export const authorizeScope = `org:create_api_key ${scope}`;
 
 async function fetchOAuthJson(path: string, access: string, request: OutboundFetch, signal?: AbortSignal) {
   const timeout = AbortSignal.timeout(20_000);

@@ -1,6 +1,6 @@
 import { AppError } from '../../../core/errors.ts';
 import type { OutboundFetch } from '../../outbound/index.ts';
-import { clientId, completeClaudeOAuthCredentials, exchangeClaudeCode, redirectUri, scope } from './client.ts';
+import { authorizeScope, clientId, completeClaudeOAuthCredentials, exchangeClaudeCode, redirectUri } from './client.ts';
 import type { ClaudeCredentials } from './credentials.ts';
 
 import { createHash, randomBytes } from 'node:crypto';
@@ -52,7 +52,7 @@ export class ClaudeOAuth {
       client_id: clientId,
       response_type: 'code',
       redirect_uri: redirectUri,
-      scope,
+      scope: authorizeScope,
       code_challenge: createHash('sha256').update(verifier).digest('base64url'),
       code_challenge_method: 'S256',
       state,
