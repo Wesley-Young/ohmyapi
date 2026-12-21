@@ -81,15 +81,19 @@ export async function relayResponse(options: RelayResponseOptions): Promise<Resp
     })();
     return responseFinalization;
   };
-  const failClient = () => {
-    if (clientClosed) return;
-    clientClosed = true;
-    responseController.error(new Error('Upstream stream interrupted'));
-  };
   const closeClient = () => {
     if (clientClosed) return;
     clientClosed = true;
     responseController.close();
+  };
+  const failClient = () => {
+    if (lifecycle.clientDisconnected) {
+      closeClient();
+      return;
+    }
+    if (clientClosed) return;
+    clientClosed = true;
+    responseController.error(new Error('Upstream stream interrupted'));
   };
   const stopResponse = () => {
     stoppingResponse ??= (async () => {
@@ -155,7 +159,8 @@ export async function relayResponse(options: RelayResponseOptions): Promise<Resp
   };
   const drain = () => {
     if (drainTask || responseFinalization || stoppingResponse) return;
-    failClient();
+    // 客户端已断开，正常关闭下游流，避免向已断开的连接注入错误导致 HTTP 层记录噪声日志。
+    closeClient();
     drainTask = (async () => {
       // 复用正在进行的读取，避免下游 pull 与后台收尾同时消费上游。
       await pullTask;
