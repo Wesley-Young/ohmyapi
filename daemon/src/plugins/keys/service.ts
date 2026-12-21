@@ -67,7 +67,7 @@ export class KeyService {
   async describe({ key, user, channelId }: KeyIdentity) {
     const [channel] = channelId
       ? await this.db
-          .select({ id: channels.id, name: channels.name })
+          .select({ id: channels.id, name: channels.name, description: channels.description })
           .from(channels)
           .where(and(eq(channels.id, channelId), isNull(channels.deletedAt)))
       : [];
@@ -110,6 +110,7 @@ export class KeyService {
     const channel = {
       id: first.channelId,
       name: first.channelName,
+      description: first.channelDescription,
       pricingMode: first.pricingMode,
       multiplier: formatMoney(first.channelMultiplierMicros),
     };
@@ -140,6 +141,7 @@ export class KeyService {
         return {
           id,
           name: first.channelName,
+          description: first.channelDescription,
           type: first.channelType,
           isPublic: first.channelIsPublic,
           pricingMode: first.pricingMode,
@@ -270,6 +272,7 @@ export class KeyService {
             restrictModels: apiKeys.restrictModels,
             channelId: apiKeyChannels.channelId,
             channelName: channels.name,
+            channelDescription: channels.description,
             channelDeleted: sql<boolean>`${channels.deletedAt} is not null`,
           })
           .from(apiKeys)

@@ -16,6 +16,12 @@ import { subscriptionInput } from '../subscription/schemas.ts';
 import { userIdInput } from '../users/schemas.ts';
 
 const name = z.string().trim().min(1).max(128);
+const channelDescription = z
+  .string()
+  .trim()
+  .max(500, '渠道描述最多 500 个字符')
+  .refine((value) => !/[\r\n]/.test(value), '渠道描述不能包含换行')
+  .transform((value) => (value.length ? value : null));
 export const modelName = name.regex(/^[A-Za-z0-9][A-Za-z0-9_./:-]*$/, '模型名称格式无效');
 const reasoningEffort = z
   .string()
@@ -33,6 +39,8 @@ const aggregateAttachmentInput = z.object({
 export const channelInput = z.object({
   id: z.uuid().optional(),
   name,
+  /** 面向用户的渠道说明；空字符串或 null 表示清空，未提交时沿用已有配置。 */
+  description: channelDescription.nullable().optional(),
   type: z.enum(channelTypes).default('api'),
   pricingMode: z.enum(pricingModes).optional(),
   responsesWebsocketMode: z.enum(responsesWebsocketModes).optional(),
@@ -113,6 +121,7 @@ export const channelInput = z.object({
   createAggregate: z
     .object({
       name,
+      description: channelDescription.nullable().optional(),
       isPublic: z.boolean().default(true),
       pricingMode: z.enum(pricingModes).default('passthrough'),
       multiplier: multiplierInput.optional(),

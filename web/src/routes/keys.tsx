@@ -2,18 +2,19 @@ import { Badge, Box, Button, Grid, HStack, Menu, Portal, Stack, Text } from '@ch
 import type { RouterOutputs } from '@ohmyapi/daemon/trpc';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { BookOpen, Check, Copy, Download, Pencil, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 
 import { ChannelVendorIcon } from '../components/brand-icon';
 import { CCSwitchDialog } from '../components/cc-switch-dialog';
+import { ChannelCombobox, type ChannelOption } from '../components/channel-select';
 import { IconButton } from '../components/icon-button';
 import { KeyForm } from '../components/key-form';
 import { KeyUsageDialog } from '../components/key-usage-dialog';
 import { OhmyswitchDialog } from '../components/ohmyswitch-dialog';
 import { ErrorText, Loading, NameAction, PageControls, PrimaryButton, Title } from '../components/ui';
 import { supportsCCSwitch } from '../lib/cc-switch';
-import { displayAmount, formError, localDate } from '../lib/format';
-import { channelVendors } from '../lib/model-brands';
+import { displayAmount, displayMultiplier, formError, localDate } from '../lib/format';
+import { channelVendors, modelVendorOf } from '../lib/model-brands';
 import { ohmyswitchEndpointsOf } from '../lib/ohmyswitch';
 import { textColor } from '../lib/theme';
 import { queryClient, trpc } from '../lib/trpc';
@@ -95,12 +96,31 @@ export default function Keys() {
   const [showingUsage, setShowingUsage] = useState(false);
   const [exporting, setExporting] = useState<{ keyId: string; target: ExportTarget }>();
   const data = useQuery(trpc.keys.list.queryOptions({ page }));
-  const vendors = useQuery(trpc.keys.channels.queryOptions(undefined, { select: channelVendors }));
+  const channels = useQuery(trpc.keys.channels.queryOptions());
+  const vendors = useMemo(() => (channels.data ? channelVendors(channels.data) : undefined), [channels.data]);
+  const channelOptions = useMemo<ChannelOption[]>(
+    () =>
+      (channels.data ?? []).map((channel) => ({
+        id: channel.id,
+        name: channel.name,
+        vendor: modelVendorOf(channel.models.map((model) => model.name)),
+        meta: channel.multiplierRange
+          ? displayMultiplier(channel.multiplierRange.minimum, channel.multiplierRange.maximum)
+          : displayMultiplier(channel.multiplier),
+        description: channel.description ?? undefined,
+      })),
+    [channels.data],
+  );
   const currency = useQuery(trpc.wallet.get.queryOptions()).data?.currency;
   const [copiedId, setCopiedId] = useState<string>();
   const [copyError, setCopyError] = useState<string>();
   const [editing, setEditing] = useState<ApiKey>();
   const refresh = () => queryClient.invalidateQueries(trpc.keys.pathFilter());
+  const switchChannel = useMutation(
+    trpc.keys.update.mutationOptions({
+      onSuccess: refresh,
+    }),
+  );
   const deletion = useMutation(
     trpc.keys.delete.mutationOptions({
       onSuccess: async () => {
@@ -137,8 +157,9 @@ export default function Keys() {
       >
         API Key
       </Title>
-      <ErrorText>{formError(data.error ?? vendors.error)?.message}</ErrorText>
+      <ErrorText>{formError(data.error ?? channels.error)?.message}</ErrorText>
       <ErrorText>{copyError}</ErrorText>
+      <ErrorText>{formError(switchChannel.error)?.message}</ErrorText>
       <ErrorText>{formError(deletion.error)?.message}</ErrorText>
       {showingUsage && <KeyUsageDialog onClose={() => setShowingUsage(false)} />}
       {exporting?.target === 'cc-switch' && (
@@ -296,19 +317,46 @@ export default function Keys() {
                               <Text as="span" display={{ base: 'inline', lg: 'none' }} fontSize="xs" color="fg.muted">
                                 渠道
                               </Text>
-                              {key.channelId && <ChannelVendorIcon vendor={vendors.data?.get(key.channelId)} />}
-                              <Text
-                                fontSize="sm"
-                                color={key.channelName ? (inactive ? 'fg.muted' : textColor) : 'fg.muted'}
-                                truncate
-                                title={key.channelName ?? '未绑定'}
-                              >
-                                {key.channelName ?? '未绑定'}
-                              </Text>
-                              {key.channelDeleted && (
-                                <Badge flexShrink="0" colorPalette="gray">
-                                  已删除
-                                </Badge>
+                              {key.revokedAt ? (
+                                <>
+                                  {key.channelId && <ChannelVendorIcon vendor={vendors?.get(key.channelId)} />}
+                                  <Text fontSize="sm" color="fg.muted" truncate title={key.channelName ?? '未绑定'}>
+                                    {key.channelName ?? '未绑定'}
+                                  </Text>
+                                  {key.channelDeleted && (
+                                    <Badge flexShrink="0" colorPalette="gray">
+                                      已删除
+                                    </Badge>
+                                  )}
+                                </>
+                              ) : (
+                                <ChannelCombobox
+                                  ariaLabel={`切换「${key.name}」的渠道，当前为 ${key.channelName ?? '未绑定'}`}
+                                  value={key.channelId ?? ''}
+                                  displayName={key.channelName ?? undefined}
+                                  displayVendor={key.channelId ? vendors?.get(key.channelId) : undefined}
+                                  options={channelOptions}
+                                  dimmed={inactive}
+                                  disabled={deletion.isPending}
+                                  loading={channels.isPending}
+                                  saving={switchChannel.isPending && switchChannel.variables?.keyId === key.id}
+                                  badge={
+                                    key.channelDeleted ? (
+                                      <Badge flexShrink="0" colorPalette="gray">
+                                        已删除
+                                      </Badge>
+                                    ) : undefined
+                                  }
+                                  onOpen={() => switchChannel.reset()}
+                                  onChange={(channelId) =>
+                                    switchChannel.mutate({
+                                      keyId: key.id,
+                                      name: key.name,
+                                      channelId,
+                                      expiresAt: key.expiresAt,
+                                    })
+                                  }
+                                />
                               )}
                             </HStack>
 

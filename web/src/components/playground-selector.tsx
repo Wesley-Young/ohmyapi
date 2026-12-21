@@ -141,22 +141,23 @@ export function PlaygroundSelector({
                       borderRadius="lg"
                       bg={draftChannel?.id === channel.id ? 'bg.emphasized' : 'transparent'}
                       aria-pressed={draftChannel?.id === channel.id}
+                      title={channel.description ? `${channel.name}：${channel.description}` : channel.name}
                       onClick={() => {
                         setDraftChannelId(channel.id);
                         setSearch('');
                       }}
                     >
                       <ChannelVendorIcon vendor={vendors?.get(channel.id)} />
-                      <Text
-                        flex="1"
-                        minW="0"
-                        fontSize="sm"
-                        whiteSpace="normal"
-                        overflowWrap="anywhere"
-                        textAlign="left"
-                      >
-                        {channel.name}
-                      </Text>
+                      <Stack as="span" flex="1" minW="0" gap="0.5" textAlign="left">
+                        <Text as="span" fontSize="sm" lineHeight="1.3" whiteSpace="normal" overflowWrap="anywhere">
+                          {channel.name}
+                        </Text>
+                        {channel.description && (
+                          <Text as="span" fontSize="xs" fontWeight="400" color="fg.muted" lineHeight="1.25" truncate>
+                            {channel.description}
+                          </Text>
+                        )}
+                      </Stack>
                       {draftChannel?.id === channel.id && (
                         <Check size={14} aria-hidden="true" style={{ flexShrink: 0 }} />
                       )}

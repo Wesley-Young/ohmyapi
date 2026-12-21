@@ -112,42 +112,40 @@ export default function ModelPlaza() {
                         borderRadius="lg"
                         overflow="hidden"
                       >
-                        <Flex
-                          align="center"
-                          justify="space-between"
-                          gap="3"
-                          flexWrap="wrap"
-                          px="4"
-                          py="2.5"
-                          borderBottomWidth="1px"
-                          borderColor="border.muted"
-                        >
-                          <HStack gap="2" minW="0">
-                            <ChannelVendorIcon vendor={vendors.data?.get(channel.id)} />
-                            <Heading as="h3" fontSize="sm" fontWeight="600" color={textColor} overflowWrap="anywhere">
-                              {channel.name}
-                            </Heading>
-                          </HStack>
-                          <HStack gap="4" flexWrap="wrap" align="center">
-                            {channel.endpoints.includes('/v1/images') && (
-                              <PlazaProtocols endpoints={['/v1/images']} size="xs" />
-                            )}
-                            <HStack gap="1.5" fontSize="xs">
-                              <Text as="span" color="fg.muted">
-                                倍率
-                              </Text>
-                              <Text
-                                as="span"
-                                fontFamily="mono"
-                                fontWeight="600"
-                                fontVariantNumeric="tabular-nums"
-                                color={textColor}
-                              >
-                                {displayMultiplier(channel.multiplier, channel.maxMultiplier)}
-                              </Text>
+                        <Stack gap="1.5" px="4" py="2.5" borderBottomWidth="1px" borderColor="border.muted">
+                          <Flex align="center" justify="space-between" gap="3" flexWrap="wrap">
+                            <HStack gap="2" minW="0">
+                              <ChannelVendorIcon vendor={vendors.data?.get(channel.id)} />
+                              <Heading as="h3" fontSize="sm" fontWeight="600" color={textColor} overflowWrap="anywhere">
+                                {channel.name}
+                              </Heading>
                             </HStack>
-                          </HStack>
-                        </Flex>
+                            <HStack gap="4" flexWrap="wrap" align="center">
+                              {channel.endpoints.includes('/v1/images') && (
+                                <PlazaProtocols endpoints={['/v1/images']} size="xs" />
+                              )}
+                              <HStack gap="1.5" fontSize="xs">
+                                <Text as="span" color="fg.muted">
+                                  倍率
+                                </Text>
+                                <Text
+                                  as="span"
+                                  fontFamily="mono"
+                                  fontWeight="600"
+                                  fontVariantNumeric="tabular-nums"
+                                  color={textColor}
+                                >
+                                  {displayMultiplier(channel.multiplier, channel.maxMultiplier)}
+                                </Text>
+                              </HStack>
+                            </HStack>
+                          </Flex>
+                          {channel.description && (
+                            <Text fontSize="xs" color="fg.muted" overflowWrap="anywhere" lineHeight="1.55">
+                              {channel.description}
+                            </Text>
+                          )}
+                        </Stack>
                         {channel.multiplier !== channel.maxMultiplier && (
                           <Text
                             px="4"

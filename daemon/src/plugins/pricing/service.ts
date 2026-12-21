@@ -153,6 +153,7 @@ export class PricingService {
             .map((row) => ({
               id: row.channelId,
               name: row.channelName,
+              description: row.channelDescription,
               isPublic: row.channelIsPublic,
               channelMultiplier: formatMoney(row.channelMultiplierMicros),
               multiplier: formatMoney(row.multiplierMicros),

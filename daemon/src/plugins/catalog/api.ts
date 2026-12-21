@@ -20,7 +20,11 @@ import {
 } from '../database/schema/index.ts';
 import type { ChannelDirectory } from './directory.ts';
 
-const identityFields = { id: z.uuid(), name: z.string() };
+const identityFields = {
+  id: z.uuid(),
+  name: z.string(),
+  description: z.string().nullable().meta({ description: '面向用户的渠道描述；null 表示未填写' }),
+};
 const commonFields = {
   enabled: z.boolean(),
   isPublic: z.boolean().meta({ description: '为 true 时对未被屏蔽的用户可用；为 false 时仅对授权的用户可用' }),

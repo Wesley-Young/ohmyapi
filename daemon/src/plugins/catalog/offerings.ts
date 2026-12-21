@@ -31,6 +31,7 @@ export async function channelOfferings(db: Database | Transaction, user: { id: s
     .selectDistinct({
       channelId: channels.id,
       channelName: channels.name,
+      channelDescription: channels.description,
       channelType: channels.type,
       channelIsPublic: channels.isPublic,
       channelMultiplierMicros: channels.multiplierMicros,

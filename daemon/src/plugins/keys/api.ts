@@ -61,7 +61,11 @@ const meSchema = z
       createdAt: z.iso.datetime(),
       expiresAt: z.iso.datetime().nullable().meta({ description: '过期时间；null 表示长期有效' }),
       channel: z
-        .object({ id: z.uuid(), name: z.string() })
+        .object({
+          id: z.uuid(),
+          name: z.string(),
+          description: z.string().nullable().meta({ description: '渠道描述；null 表示未填写' }),
+        })
         .nullable()
         .meta({ description: '绑定的渠道；未绑定或渠道已删除时为 null' }),
     }),
@@ -75,6 +79,7 @@ const meModelsSchema = z
       .object({
         id: z.uuid(),
         name: z.string(),
+        description: z.string().nullable().meta({ description: '渠道描述；null 表示未填写' }),
         pricingMode: z.enum(pricingModes),
         multiplier: moneySchema.meta({ description: '渠道基础倍率' }),
       })

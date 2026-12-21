@@ -98,6 +98,7 @@ export class CatalogService {
           .select({
             id: channels.id,
             name: channels.name,
+            description: channels.description,
             type: channels.type,
             pricingMode: channels.pricingMode,
             responsesWebsocketMode: channels.responsesWebsocketMode,
@@ -416,6 +417,7 @@ export class CatalogService {
           .insert(channels)
           .values({
             name: input.createAggregate.name,
+            description: input.createAggregate.description ?? null,
             type: 'aggregate',
             pricingMode: aggPricingMode,
             responsesWebsocketMode: 'off',
@@ -453,6 +455,7 @@ export class CatalogService {
         }
         await auditCatalog(tx, actor.id, 'channel.save', aggRow.id, {
           name: input.createAggregate.name,
+          description: input.createAggregate.description ?? null,
           type: 'aggregate',
           endpoints: [],
           enabled: input.enabled,
@@ -489,6 +492,7 @@ export class CatalogService {
       );
       await auditCatalog(tx, actor.id, 'channel.save', row.id, {
         name: input.name,
+        description: values.description,
         type: input.type,
         endpoints: input.endpoints,
         enabled: input.enabled,
@@ -758,6 +762,7 @@ export class CatalogService {
       : 'off';
     return {
       name: input.name,
+      description: input.description === undefined ? (existing?.description ?? null) : input.description,
       type: input.type,
       pricingMode,
       responsesWebsocketMode,

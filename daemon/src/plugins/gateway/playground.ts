@@ -39,7 +39,10 @@ export async function playgroundOptions(db: Database, user: { id: string; role: 
     user,
     and(inArray(effectiveChannelEndpoints.endpoint, endpoints), exists(priced)),
   );
-  const options = new Map<string, { id: string; name: string; isPublic: boolean; models: Map<string, Model> }>();
+  const options = new Map<
+    string,
+    { id: string; name: string; description: string | null; isPublic: boolean; models: Map<string, Model> }
+  >();
   for (const row of rows) {
     if (
       !isPlaygroundEndpoint(row.endpoint) ||
@@ -49,7 +52,13 @@ export async function playgroundOptions(db: Database, user: { id: string; role: 
       continue;
     let channel = options.get(row.channelId);
     if (!channel) {
-      channel = { id: row.channelId, name: row.channelName, isPublic: row.channelIsPublic, models: new Map() };
+      channel = {
+        id: row.channelId,
+        name: row.channelName,
+        description: row.channelDescription,
+        isPublic: row.channelIsPublic,
+        models: new Map(),
+      };
       options.set(row.channelId, channel);
     }
     let model = channel.models.get(row.modelId);
@@ -74,6 +83,7 @@ export async function playgroundOptions(db: Database, user: { id: string; role: 
     .map((channel) => ({
       id: channel.id,
       name: channel.name,
+      description: channel.description,
       models: Array.from(channel.models.values(), (model) => ({
         ...model,
         endpoints: endpoints.filter((endpoint) => model.endpoints.includes(endpoint)),

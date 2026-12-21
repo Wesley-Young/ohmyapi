@@ -26,6 +26,7 @@ import {
   CopyPlus,
   CornerDownRight,
   Ellipsis,
+  FileText,
   Lock,
   Minimize2,
   Pencil,
@@ -182,6 +183,11 @@ function ChannelAttributes({
           : null;
   return (
     <>
+      {c.description && (
+        <Attribute label={`渠道描述：${c.description}`}>
+          <FileText size={13} aria-hidden="true" />
+        </Attribute>
+      )}
       {wsMode !== 'off' && (
         <Attribute label={`Responses WebSocket：${responsesWebsocketModeLabels[wsMode]}`}>
           <Cable size={13} aria-hidden="true" style={{ width: 13, height: 13, flexShrink: 0 }} />
@@ -1538,6 +1544,7 @@ function matchesQuery(channel: CatalogChannel, members: readonly ResolvedMember[
   if (!query) return true;
   const hit = (c: CatalogChannel) =>
     c.name.toLowerCase().includes(query) ||
+    (c.description?.toLowerCase().includes(query) ?? false) ||
     (c.baseUrl?.toLowerCase().includes(query) ?? false) ||
     (c.subscription?.email?.toLowerCase().includes(query) ?? false);
   return hit(channel) || members.some(({ channel: m }) => hit(m));

@@ -149,6 +149,7 @@ export function ChannelForm({
   const initialAggregates = defaultAggregates ?? [];
 
   const [name, setName] = useState(initial?.name ?? '');
+  const [description, setDescription] = useState(initial?.description ?? '');
   const [type, setType] = useState(source?.type ?? 'api');
   const [pricingMode, setPricingMode] = useState(initial?.pricingMode ?? 'passthrough');
   const [responsesWebsocketMode, setResponsesWebsocketMode] = useState<ResponsesWebsocketMode>(
@@ -213,6 +214,7 @@ export function ChannelForm({
   );
   const [createAggregate, setCreateAggregate] = useState<CreateAggregateDraft>({
     name: '',
+    description: '',
     isPublic: true,
     pricingMode: 'passthrough',
     multiplier: '1',
@@ -385,8 +387,9 @@ export function ChannelForm({
         onSaved(result);
         if (continueAdding) {
           setName('');
+          setDescription('');
           if (publishMode === 'create') {
-            setCreateAggregate((previous) => ({ ...previous, name: '' }));
+            setCreateAggregate((previous) => ({ ...previous, name: '', description: '' }));
           }
           const createdLabel = result.createdAggregate
             ? `${variables.name} → ${result.createdAggregate.name}`
@@ -434,6 +437,7 @@ export function ChannelForm({
     task.mutate({
       id: initial?.id,
       name,
+      description,
       type,
       pricingMode: type === 'aggregate' ? pricingMode : 'unified',
       responsesWebsocketMode: supportsResponsesWs ? responsesWebsocketMode : 'off',
@@ -461,6 +465,7 @@ export function ChannelForm({
         !initial && type !== 'aggregate' && publishMode === 'create'
           ? {
               name: createAggregate.name.trim(),
+              description: createAggregate.description,
               isPublic: createAggregate.isPublic,
               pricingMode: createAggregate.pricingMode,
               multiplier: createAggregate.pricingMode === 'unified' ? createAggregate.multiplier : undefined,
@@ -682,6 +687,15 @@ export function ChannelForm({
                 </Field.Root>
               )}
             </Grid>
+            <FormInput
+              label="渠道描述（可选）"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              maxLength={500}
+              placeholder="面向用户的简短说明，如线路特点、使用限制或适用场景"
+              error={formError(task.error)?.fields.description?.[0]}
+              helper="展示在模型广场、API Key 绑定与 Playground 渠道选择中，留空不展示。"
+            />
             {type === 'aggregate' ? (
               <Box tabIndex={-1} data-channel-error={membersError}>
                 <AggregateMembers value={members} onChange={setMembers} channels={data.channels} />

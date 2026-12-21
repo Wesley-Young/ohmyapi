@@ -295,6 +295,13 @@
       "when": 1797815093420,
       "tag": "0041_attempt_ttft_health_metrics",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1797856828933,
+      "tag": "0042_channel_description",
+      "breakpoints": true
     }
   ]
 }

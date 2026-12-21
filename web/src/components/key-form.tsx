@@ -3,7 +3,6 @@ import type { RouterOutputs } from '@ohmyapi/daemon/trpc';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 
-import { channelTypeLabels } from '../lib/channels';
 import { dateTimeInput, displayMultiplier, formError } from '../lib/format';
 import { modelVendorOf } from '../lib/model-brands';
 import { queryClient, trpc } from '../lib/trpc';
@@ -54,7 +53,7 @@ export function KeyForm({
       meta: channel.multiplierRange
         ? displayMultiplier(channel.multiplierRange.minimum, channel.multiplierRange.maximum)
         : displayMultiplier(channel.multiplier),
-      description: channelTypeLabels[channel.type] + (channel.pricingMode === 'passthrough' ? '（透传倍率）' : ''),
+      description: channel.description ?? undefined,
     }));
     if (editing?.channelId && !options.some((channel) => channel.id === editing.channelId))
       options.push({ id: editing.channelId, name: editing.channelName ?? '原渠道', unavailable: true });
@@ -123,11 +122,29 @@ export function KeyForm({
               }}
               options={channelOptions}
             />
-            {channelId && (
-              <Text fontSize="sm" color="fg.muted">
-                支持端点：{selectedChannel?.endpoints.join(', ') ?? '—'}
-              </Text>
-            )}
+            {channelId &&
+              (selectedChannel?.description ? (
+                <Stack
+                  gap="1.5"
+                  bg="bg.subtle"
+                  borderWidth="1px"
+                  borderColor="border.muted"
+                  borderRadius="lg"
+                  px="3"
+                  py="2.5"
+                >
+                  <Text fontSize="sm" color="fg.muted" overflowWrap="anywhere" lineHeight="1.6">
+                    {selectedChannel.description}
+                  </Text>
+                  <Text fontSize="xs" color="fg.subtle">
+                    支持端点：{selectedChannel.endpoints.join(', ') || '—'}
+                  </Text>
+                </Stack>
+              ) : (
+                <Text fontSize="sm" color="fg.muted">
+                  支持端点：{selectedChannel?.endpoints.join(', ') ?? '—'}
+                </Text>
+              ))}
             {!channels.isPending && !channels.data?.length && (
               <Text fontSize="sm" color="fg.muted">
                 暂无可用渠道，请联系管理员配置渠道和授权。

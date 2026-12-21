@@ -21,6 +21,7 @@ import type { ChannelConcurrency } from './concurrency.ts';
 const channelColumns = {
   id: channels.id,
   name: channels.name,
+  description: channels.description,
   type: channels.type,
   pricingMode: channels.pricingMode,
   responsesWebsocketMode: channels.responsesWebsocketMode,
@@ -110,7 +111,7 @@ export class ChannelDirectory {
       : [[], []];
     const now = Date.now();
     return rows.map((row) => {
-      const identity = { id: row.id, name: row.name };
+      const identity = { id: row.id, name: row.name, description: row.description };
       const common = {
         enabled: row.enabled,
         isPublic: row.isPublic,

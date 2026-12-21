@@ -1,0 +1,2 @@
+ALTER TABLE "channels" ADD COLUMN "description" text;--> statement-breakpoint
+ALTER TABLE "channels" ADD CONSTRAINT "channels_description" CHECK ("channels"."description" is null or length("channels"."description") between 1 and 500);

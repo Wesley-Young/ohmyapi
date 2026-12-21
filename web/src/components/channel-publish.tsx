@@ -18,6 +18,7 @@ export type AggregateAttachmentDraft = {
 
 export type CreateAggregateDraft = {
   name: string;
+  description: string;
   isPublic: boolean;
   pricingMode: 'passthrough' | 'unified';
   multiplier: string;
@@ -205,6 +206,13 @@ export function ChannelPublish({
             maxLength={128}
             error={aggNameError}
             data-channel-error={aggNameError}
+          />
+          <FormInput
+            label="聚合渠道描述（可选）"
+            value={createAggregate.description}
+            onChange={(event) => onCreateAggregateChange({ ...createAggregate, description: event.target.value })}
+            maxLength={500}
+            placeholder="对外展示的渠道说明，留空不展示"
           />
           <HStack gap="4" flexWrap="wrap" align="center" justify="space-between">
             <Field.Root w="auto">

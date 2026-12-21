@@ -64,6 +64,8 @@ export const channels = pgTable(
   {
     id: id(),
     name: text('name').notNull(),
+    /** 面向用户的渠道说明，例如线路特点、使用限制或适用场景；null 表示未填写。 */
+    description: text('description'),
     type: channelType('type').default('api').notNull(),
     pricingMode: channelPricingMode('pricing_mode').default('unified').notNull(),
     responsesWebsocketMode: responsesWebsocketMode('responses_websocket_mode').default('off').notNull(),
@@ -89,6 +91,7 @@ export const channels = pgTable(
     deletedAt: timestamp('deleted_at', { withTimezone: true }),
   },
   (table) => [
+    check('channels_description', sql`${table.description} is null or length(${table.description}) between 1 and 500`),
     check(
       'channels_moderation',
       sql`${table.moderationSamplePpm} between 0 and 1000000 and ${table.moderationDailyFloor} between 0 and 100`,

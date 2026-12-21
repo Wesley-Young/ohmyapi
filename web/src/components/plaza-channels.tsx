@@ -1,17 +1,18 @@
-import { Box, Button, Grid, Heading, HStack, Stack, Text } from '@chakra-ui/react';
+import { Box, Button, Flex, Grid, Heading, HStack, Stack, Text } from '@chakra-ui/react';
 import type { RouterOutputs } from '@ohmyapi/daemon/trpc';
 import { useState } from 'react';
 
 import { compareUserChannels } from '../lib/channels';
 import { displayMultiplier } from '../lib/format';
 import type { ModelVendor } from '../lib/model-brands';
+import { textColor } from '../lib/theme';
 import { ChannelVendorIcon } from './brand-icon';
 import { ChannelSelect } from './channel-select';
 import { PlazaModelMeta, PlazaPriceRow, PlazaPriceTables, PlazaRules } from './plaza-pricing';
 
 type Model = RouterOutputs['modelPlaza']['models'][number];
 type Offer = Model['channels'][number];
-type Channel = Pick<Offer, 'id' | 'name' | 'isPublic' | 'multiplier' | 'maxMultiplier'> & {
+type Channel = Pick<Offer, 'id' | 'name' | 'description' | 'isPublic' | 'multiplier' | 'maxMultiplier'> & {
   entries: { model: Model; offer: Offer }[];
 };
 
@@ -25,6 +26,7 @@ function groupByChannel(models: Model[]) {
         channel = {
           id: offer.id,
           name: offer.name,
+          description: offer.description,
           isPublic: offer.isPublic,
           multiplier: passthrough ? offer.multiplier : offer.channelMultiplier,
           maxMultiplier: passthrough ? offer.maxMultiplier : offer.channelMultiplier,
@@ -126,6 +128,7 @@ export function PlazaChannels({
               id: channel.id,
               name: channel.name,
               vendor: vendors?.get(channel.id),
+              description: channel.description ?? undefined,
               meta: displayMultiplier(channel.multiplier, channel.maxMultiplier),
             }))}
           />
@@ -161,7 +164,32 @@ export function PlazaChannels({
         </Stack>
       </Stack>
       <Box minW="0" borderWidth="1px" borderColor="border" borderRadius="xl" p={{ base: '5', md: '6' }}>
-        <ChannelPrices key={selected.id} channel={selected} symbol={symbol} />
+        <Stack gap="5">
+          <Stack gap="2" pb="4" borderBottomWidth="1px" borderColor="border.muted">
+            <Flex align="center" justify="space-between" gap="3" flexWrap="wrap">
+              <HStack gap="2" minW="0">
+                <ChannelVendorIcon vendor={vendors?.get(selected.id)} />
+                <Heading as="h2" fontSize="md" fontWeight="600" color={textColor} overflowWrap="anywhere">
+                  {selected.name}
+                </Heading>
+              </HStack>
+              <HStack gap="1.5" fontSize="xs">
+                <Text as="span" color="fg.muted">
+                  倍率
+                </Text>
+                <Text as="span" fontFamily="mono" fontWeight="600" fontVariantNumeric="tabular-nums" color={textColor}>
+                  {displayMultiplier(selected.multiplier, selected.maxMultiplier)}
+                </Text>
+              </HStack>
+            </Flex>
+            {selected.description && (
+              <Text fontSize="sm" color="fg.muted" overflowWrap="anywhere" lineHeight="1.6">
+                {selected.description}
+              </Text>
+            )}
+          </Stack>
+          <ChannelPrices key={selected.id} channel={selected} symbol={symbol} />
+        </Stack>
       </Box>
     </Grid>
   );
