@@ -25,6 +25,11 @@ const reasoningEffort = z
 const reasoningEffortRule = z
   .object({ from: reasoningEffort, to: reasoningEffort })
   .refine((rule) => rule.from !== rule.to, '映射前后的推理强度不能相同');
+const aggregateAttachmentInput = z.object({
+  channelId: z.uuid(),
+  priority: z.number().int().min(0).max(1000).default(0),
+  weight: z.number().int().min(1).max(1000).default(1),
+});
 export const channelInput = z.object({
   id: z.uuid().optional(),
   name,
@@ -96,12 +101,21 @@ export const channelInput = z.object({
     .refine((v) => new Set(v).size === v.length)
     .transform((paths) => [...new Set(paths.map(channelEndpointFor))])
     .default([]),
-  /** 新建普通渠道时同时作为子渠道加入指定聚合渠道。 */
-  attachToAggregate: z
+  /** 新建普通渠道时同时作为子渠道加入指定聚合渠道（单项兼容字段）。 */
+  attachToAggregate: aggregateAttachmentInput.optional(),
+  /** 新建普通渠道时同时作为子渠道加入多个聚合渠道。 */
+  attachToAggregates: z
+    .array(aggregateAttachmentInput)
+    .max(50, '单次最多同时加入 50 个聚合渠道')
+    .refine((items) => new Set(items.map((item) => item.channelId)).size === items.length, '目标聚合渠道不能重复')
+    .optional(),
+  /** 新建普通渠道时同时创建一个仅包含该渠道的 1:1 聚合渠道对外暴露。 */
+  createAggregate: z
     .object({
-      channelId: z.uuid(),
-      priority: z.number().int().min(0).max(1000).default(0),
-      weight: z.number().int().min(1).max(1000).default(1),
+      name,
+      isPublic: z.boolean().default(true),
+      pricingMode: z.enum(pricingModes).default('passthrough'),
+      multiplier: multiplierInput.optional(),
     })
     .optional(),
 });

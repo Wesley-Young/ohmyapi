@@ -302,11 +302,15 @@ export class CatalogService {
             };
           }) ?? previous);
       const aggregateModels = await this.validateChannelType(tx, input, existing, configuredModels);
-      const [duplicate] = await tx
-        .select({ id: channels.id })
+      const duplicateNames = input.createAggregate ? [input.name, input.createAggregate.name] : [input.name];
+      const duplicates = await tx
+        .select({ id: channels.id, name: channels.name })
         .from(channels)
-        .where(and(eq(channels.name, input.name), isNull(channels.deletedAt)));
-      if (duplicate && duplicate.id !== input.id) throw new AppError('conflict', '渠道名称已存在');
+        .where(and(inArray(channels.name, duplicateNames), isNull(channels.deletedAt)));
+      if (duplicates.some((item) => item.name === input.name && item.id !== input.id))
+        throw new AppError('conflict', '渠道名称已存在');
+      if (input.createAggregate && duplicates.some((item) => item.name === input.createAggregate?.name))
+        throw new AppError('conflict', '聚合渠道名称已存在');
       const names = (input.type === 'aggregate' ? aggregateModels : configuredModels).map((m) => m.name).sort();
       const resolved = await this.ensureModels(
         tx,
@@ -350,31 +354,128 @@ export class CatalogService {
           : null;
       const values = this.channelValues(input, existing, pricingMode, subscriptionAccountId);
       const row = await this.writeChannel(tx, existing, values, input, available, passthrough);
-      let attachedToAggregate: { channelId: string; name: string; priority: number; weight: number } | undefined;
-      if (input.attachToAggregate) {
-        const [aggregate] = await tx
+      const attachments = input.attachToAggregates?.length
+        ? input.attachToAggregates
+        : input.attachToAggregate
+          ? [input.attachToAggregate]
+          : [];
+      const attachedToAggregates: { channelId: string; name: string; priority: number; weight: number }[] = [];
+      if (attachments.length) {
+        const targetIds = attachments.map((item) => item.channelId).sort();
+        const targets = await tx
           .select({ id: channels.id, name: channels.name, type: channels.type })
           .from(channels)
-          .where(and(eq(channels.id, input.attachToAggregate.channelId), isNull(channels.deletedAt)))
+          .where(and(inArray(channels.id, targetIds), isNull(channels.deletedAt)))
+          .orderBy(channels.id)
           .for('update');
-        if (aggregate?.type !== 'aggregate') throw new AppError('bad_request', '目标聚合渠道不存在或已删除');
+        const targetById = new Map(targets.map((target) => [target.id, target]));
+        if (targets.length !== targetIds.length || targets.some((target) => target.type !== 'aggregate'))
+          throw new AppError('bad_request', '目标聚合渠道不存在或已删除');
         const existingMembers = await tx
-          .select({ channelId: aggregateChannelMembers.memberChannelId })
+          .select({ aggregateChannelId: aggregateChannelMembers.aggregateChannelId })
           .from(aggregateChannelMembers)
-          .where(eq(aggregateChannelMembers.aggregateChannelId, aggregate.id));
-        if (existingMembers.length >= 100) throw new AppError('bad_request', '聚合渠道最多包含 100 个子渠道');
+          .where(inArray(aggregateChannelMembers.aggregateChannelId, targetIds));
+        const memberCounts = new Map<string, number>();
+        for (const item of existingMembers)
+          memberCounts.set(item.aggregateChannelId, (memberCounts.get(item.aggregateChannelId) ?? 0) + 1);
+        for (const item of attachments) {
+          const aggregate = targetById.get(item.channelId);
+          if (!aggregate) throw new AppError('bad_request', '目标聚合渠道不存在或已删除');
+          if ((memberCounts.get(aggregate.id) ?? 0) >= 100)
+            throw new AppError('bad_request', `聚合渠道「${aggregate.name}」最多包含 100 个子渠道`);
+        }
+        await tx.insert(aggregateChannelMembers).values(
+          attachments.map((item) => ({
+            aggregateChannelId: item.channelId,
+            memberChannelId: row.id,
+            priority: item.priority,
+            weight: item.weight,
+          })),
+        );
+        for (const item of attachments) {
+          const aggregate = targetById.get(item.channelId);
+          if (aggregate) {
+            attachedToAggregates.push({
+              channelId: aggregate.id,
+              name: aggregate.name,
+              priority: item.priority,
+              weight: item.weight,
+            });
+          }
+        }
+      }
+      let createdAggregate: { id: string; name: string } | undefined;
+      if (input.createAggregate) {
+        const childModels = await this.aggregateMemberModels(tx, [row.id], input.enabled);
+        const aggPricingMode = input.createAggregate.pricingMode;
+        const aggPassthrough = aggPricingMode === 'passthrough';
+        const aggMultiplierMicros = aggPassthrough
+          ? parseMoney('1')
+          : parseMoney(input.createAggregate.multiplier ?? '1');
+        const [aggRow] = await tx
+          .insert(channels)
+          .values({
+            name: input.createAggregate.name,
+            type: 'aggregate',
+            pricingMode: aggPricingMode,
+            responsesWebsocketMode: 'off',
+            responsesRequestCompression: 'off',
+            baseUrl: null,
+            proxyUrlEncrypted: null,
+            subscriptionAccountId: null,
+            enabled: input.enabled,
+            isPublic: input.createAggregate.isPublic,
+            timeoutMs: input.timeoutMs,
+            maxConcurrent: null,
+            multiplierMicros: aggMultiplierMicros,
+            credentialEncrypted: null,
+            moderationSamplePpm: 0,
+            moderationDailyFloor: 0,
+            moderationIncludeOutput: false,
+          })
+          .returning({ id: channels.id });
         await tx.insert(aggregateChannelMembers).values({
-          aggregateChannelId: aggregate.id,
+          aggregateChannelId: aggRow.id,
           memberChannelId: row.id,
-          priority: input.attachToAggregate.priority,
-          weight: input.attachToAggregate.weight,
+          priority: 0,
+          weight: 1,
         });
-        attachedToAggregate = {
-          channelId: aggregate.id,
-          name: aggregate.name,
-          priority: input.attachToAggregate.priority,
-          weight: input.attachToAggregate.weight,
-        };
+        if (!aggPassthrough && childModels.length) {
+          await tx.insert(channelAvailableModels).values(
+            childModels.map((model) => ({
+              channelId: aggRow.id,
+              modelId: model.id,
+              multiplierMicros: null,
+              upstreamModel: null,
+              reasoningEffortRules: [],
+            })),
+          );
+        }
+        await auditCatalog(tx, actor.id, 'channel.save', aggRow.id, {
+          name: input.createAggregate.name,
+          type: 'aggregate',
+          endpoints: [],
+          enabled: input.enabled,
+          isPublic: input.createAggregate.isPublic,
+          pricingMode: aggPricingMode,
+          responsesWebsocketMode: 'off',
+          responsesRequestCompression: 'off',
+          multiplier: formatMoney(aggMultiplierMicros),
+          availableModels: aggPassthrough
+            ? []
+            : childModels.map((model) => ({
+                name: model.name,
+                multiplier: null,
+                upstreamModel: null,
+                reasoningEffortRules: [],
+              })),
+          members: [{ channelId: row.id, priority: 0, weight: 1 }],
+          credentialChanged: false,
+          proxyChanged: false,
+          proxyEnabled: false,
+          moderation: { samplePpm: 0, dailyFloor: 0, includeOutput: false },
+        });
+        createdAggregate = { id: aggRow.id, name: input.createAggregate.name };
       }
       const connectionInvalidated = Boolean(
         existing &&
@@ -398,7 +499,9 @@ export class CatalogService {
         multiplier: formatMoney(values.multiplierMicros),
         availableModels: configuredModels,
         members: input.members,
-        ...(attachedToAggregate ? { attachedToAggregate } : {}),
+        ...(attachedToAggregates.length === 1 ? { attachedToAggregate: attachedToAggregates[0] } : {}),
+        ...(attachedToAggregates.length > 0 ? { attachedToAggregates } : {}),
+        ...(createdAggregate ? { createdAggregate } : {}),
         credentialChanged: Boolean(input.credential || credentials),
         proxyChanged: values.proxyUrlEncrypted !== (existing?.proxyUrlEncrypted ?? null),
         proxyEnabled: Boolean(values.proxyUrlEncrypted),
@@ -425,6 +528,7 @@ export class CatalogService {
         : [];
       return {
         ...row,
+        createdAggregate,
         connectionInvalidated,
         unpricedModels: resolved.filter((m) => !priced.some((p) => p.modelId === m.id)),
       };
@@ -468,10 +572,17 @@ export class CatalogService {
       throw new AppError('bad_request', '聚合渠道的推理强度映射由子渠道配置');
     if (existing && existing.type !== input.type)
       throw new AppError('bad_request', '渠道类型创建后不可更改，请新建渠道');
-    if (input.attachToAggregate) {
-      if (existing) throw new AppError('bad_request', '仅新建渠道时支持自动加入聚合渠道');
-      if (input.type === 'aggregate') throw new AppError('bad_request', '聚合渠道不能作为子渠道加入其他聚合渠道');
+    if (input.attachToAggregate && input.attachToAggregates?.length)
+      throw new AppError('bad_request', '请勿同时传入 attachToAggregate 和 attachToAggregates');
+    const hasAttachments = Boolean(input.attachToAggregate || input.attachToAggregates?.length);
+    if (hasAttachments && input.createAggregate)
+      throw new AppError('bad_request', '新建渠道时不能同时加入已有聚合渠道和创建新的聚合渠道');
+    if (hasAttachments || input.createAggregate) {
+      if (existing) throw new AppError('bad_request', '仅新建渠道时支持加入或创建聚合渠道');
+      if (input.type === 'aggregate') throw new AppError('bad_request', '聚合渠道不能作为子渠道加入或嵌套创建聚合渠道');
     }
+    if (input.createAggregate && input.createAggregate.name === input.name)
+      throw new AppError('bad_request', '聚合渠道名称不能与上游渠道名称相同');
     if (input.type !== 'aggregate' && (!input.endpoints.length || input.members.length))
       throw new AppError('bad_request', '普通渠道需配置端点，且不能配置子渠道');
     if (input.type !== 'api' && input.maxConcurrent != null)

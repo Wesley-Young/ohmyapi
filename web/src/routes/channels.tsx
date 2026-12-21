@@ -509,6 +509,7 @@ function ChannelActions({
   onHealth,
   onGrant,
   onQuickAdd,
+  quickAddLabel = '快捷添加子渠道',
   onClone,
   onSync,
 }: {
@@ -518,6 +519,7 @@ function ChannelActions({
   onHealth: (channel: { id: string; name: string }) => void;
   onGrant: (channel: CatalogChannel) => void;
   onQuickAdd?: () => void;
+  quickAddLabel?: string;
   onClone?: () => void;
   onSync?: () => void;
 }) {
@@ -562,7 +564,7 @@ function ChannelActions({
               {onQuickAdd && (
                 <Menu.Item value="quick-add" borderRadius="lg">
                   <Plus size={14} aria-hidden="true" />
-                  快捷添加订阅号
+                  {quickAddLabel}
                 </Menu.Item>
               )}
               {onClone && (
@@ -641,6 +643,7 @@ function ChannelRowFrame({
   onHealth,
   onGrant,
   onQuickAdd,
+  quickAddLabel,
   onClone,
   onSync,
 }: {
@@ -659,6 +662,7 @@ function ChannelRowFrame({
   onHealth: (channel: { id: string; name: string }) => void;
   onGrant: (channel: CatalogChannel) => void;
   onQuickAdd?: () => void;
+  quickAddLabel?: string;
   onClone?: () => void;
   onSync?: () => void;
 }) {
@@ -746,6 +750,7 @@ function ChannelRowFrame({
             onHealth={onHealth}
             onGrant={onGrant}
             onQuickAdd={onQuickAdd}
+            quickAddLabel={quickAddLabel}
             onClone={onClone}
             onSync={onSync}
           />
@@ -761,12 +766,17 @@ function ChannelRowFrame({
   );
 }
 
+type DefaultAggregate = { id: string; priority: number; weight: number };
+
+type CloneOptions = {
+  sourceAggregateId?: string;
+  defaultAggregates?: DefaultAggregate[];
+};
+
 type ChannelFormState =
   | { mode: 'create' }
   | { mode: 'edit'; id: string }
-  | { mode: 'clone'; templateId: string; defaultAggregate?: { id: string; priority: number; weight: number } };
-
-type DefaultAggregate = { id: string; priority: number; weight: number };
+  | { mode: 'clone'; templateId: string; sourceAggregateId?: string; defaultAggregates?: DefaultAggregate[] };
 
 /** 直接渲染单个底层渠道（独立公开渠道、未编组上游或聚合池展开后的子行）。 */
 function LeafChannelRow({
@@ -799,7 +809,7 @@ function LeafChannelRow({
   onEdit: (id: string) => void;
   onHealth: (channel: { id: string; name: string }) => void;
   onGrant: (channel: CatalogChannel) => void;
-  onClone: (templateId: string, defaultAggregate?: DefaultAggregate) => void;
+  onClone: (templateId: string, options?: CloneOptions) => void;
   onSync: (entry: ChannelSyncEntry) => void;
 }) {
   const subscription = c.subscription;
@@ -831,7 +841,7 @@ function LeafChannelRow({
       onEdit={onEdit}
       onHealth={onHealth}
       onGrant={onGrant}
-      onClone={subscription ? () => onClone(c.id, parentAggregate) : undefined}
+      onClone={() => onClone(c.id, parentAggregate ? { defaultAggregates: [parentAggregate] } : undefined)}
       onSync={
         canSync ? () => onSync({ kind: 'subscription', channelId: c.id, aggregateId: parentAggregate?.id }) : undefined
       }
@@ -926,7 +936,7 @@ function AliasAggregateRow({
   onEdit: (id: string) => void;
   onHealth: (channel: { id: string; name: string }) => void;
   onGrant: (channel: CatalogChannel) => void;
-  onClone: (templateId: string, defaultAggregate?: DefaultAggregate) => void;
+  onClone: (templateId: string, options?: CloneOptions) => void;
   onSync: (entry: ChannelSyncEntry) => void;
 }) {
   const member = resolvedMember.channel;
@@ -953,16 +963,19 @@ function AliasAggregateRow({
       onEdit={onEdit}
       onHealth={onHealth}
       onGrant={onGrant}
-      onQuickAdd={
-        subscription
-          ? () =>
-              onClone(member.id, {
-                id: aggregate.id,
-                priority: resolvedMember.priority,
-                weight: resolvedMember.weight,
-              })
-          : undefined
+      onQuickAdd={() =>
+        onClone(member.id, {
+          sourceAggregateId: aggregate.id,
+          defaultAggregates: [
+            {
+              id: aggregate.id,
+              priority: resolvedMember.priority,
+              weight: resolvedMember.weight,
+            },
+          ],
+        })
       }
+      quickAddLabel={subscription ? '快捷添加订阅号' : '快捷添加子渠道'}
       onSync={
         canSync ? () => onSync({ kind: 'subscription', channelId: member.id, aggregateId: aggregate.id }) : undefined
       }
@@ -1082,13 +1095,18 @@ function PoolAggregateRow({
   onEdit: (id: string) => void;
   onHealth: (channel: { id: string; name: string }) => void;
   onGrant: (channel: CatalogChannel) => void;
-  onClone: (templateId: string, defaultAggregate?: DefaultAggregate) => void;
+  onClone: (templateId: string, options?: CloneOptions) => void;
   onSync: (entry: ChannelSyncEntry) => void;
 }) {
   const tiers = memberTiers(members);
   const memberChannels = members.map((m) => m.channel);
   const subscriptionMembers = members.filter((m) => Boolean(m.channel.subscription));
-  const defaultTemplateMember = subscriptionMembers.find((m) => m.channel.enabled) ?? subscriptionMembers[0];
+  const defaultTemplateMember =
+    subscriptionMembers.find((m) => m.channel.enabled) ??
+    subscriptionMembers[0] ??
+    members.find((m) => m.channel.enabled) ??
+    members[0];
+  const allSubscriptions = members.length > 0 && subscriptionMembers.length === members.length;
   const canSyncPool = subscriptionMembers.some((m) => {
     const provider = m.channel.subscription?.provider;
     return provider ? (providerCounts.get(provider) ?? 0) > 1 : false;
@@ -1161,12 +1179,18 @@ function PoolAggregateRow({
           defaultTemplateMember
             ? () =>
                 onClone(defaultTemplateMember.channel.id, {
-                  id: aggregate.id,
-                  priority: defaultTemplateMember.priority,
-                  weight: defaultTemplateMember.weight,
+                  sourceAggregateId: aggregate.id,
+                  defaultAggregates: [
+                    {
+                      id: aggregate.id,
+                      priority: defaultTemplateMember.priority,
+                      weight: defaultTemplateMember.weight,
+                    },
+                  ],
                 })
             : undefined
         }
+        quickAddLabel={allSubscriptions ? '快捷添加订阅号' : '快捷添加子渠道'}
         onSync={canSyncPool ? () => onSync({ kind: 'aggregate', aggregateId: aggregate.id }) : undefined}
         identity={
           <Stack gap="0.5" minW="0">
@@ -1374,7 +1398,7 @@ function HomogeneousChannelTable({
   onEdit: (id: string) => void;
   onHealth: (channel: { id: string; name: string }) => void;
   onGrant: (channel: CatalogChannel) => void;
-  onClone: (templateId: string, defaultAggregate?: DefaultAggregate) => void;
+  onClone: (templateId: string, options?: CloneOptions) => void;
   onSync: (entry: ChannelSyncEntry) => void;
 }) {
   const showRouting = channels.some((channel) => channel.type === 'aggregate' && resolveMembers(channel).length > 1);
@@ -1476,7 +1500,7 @@ function ChannelTable({
   onEdit: (id: string) => void;
   onHealth: (channel: { id: string; name: string }) => void;
   onGrant: (channel: CatalogChannel) => void;
-  onClone: (templateId: string, defaultAggregate?: DefaultAggregate) => void;
+  onClone: (templateId: string, options?: CloneOptions) => void;
   onSync: (entry: ChannelSyncEntry) => void;
 }) {
   const apiChannels = channels.filter((c) => channelTableKind(c, resolveMembers) === 'api');
@@ -1536,7 +1560,7 @@ function ChannelList({
   onEdit: (id: string) => void;
   onHealth: (channel: { id: string; name: string }) => void;
   onGrant: (channel: CatalogChannel) => void;
-  onClone: (templateId: string, defaultAggregate?: DefaultAggregate) => void;
+  onClone: (templateId: string, options?: CloneOptions) => void;
   onSync: (entry: ChannelSyncEntry) => void;
 }) {
   const [search, setSearch] = useState('');
@@ -1572,23 +1596,30 @@ function ChannelList({
     [catalog.channels],
   );
 
-  const handleClone = (templateId: string, explicitAggregate?: DefaultAggregate) => {
-    if (explicitAggregate) {
-      onClone(templateId, explicitAggregate);
+  const handleClone = (templateId: string, options?: CloneOptions) => {
+    if (options?.sourceAggregateId) {
+      onClone(templateId, options);
       return;
     }
-    const parents = referencedBy.get(templateId);
-    if (parents?.length === 1) {
-      const parent = parents[0];
-      const member = parent.members.find((item) => item.channelId === templateId);
+    const parents = referencedBy.get(templateId) ?? [];
+    const primaryId = options?.defaultAggregates?.[0]?.id;
+    const orderedParents = primaryId
+      ? [...parents].sort((a, b) => Number(b.id === primaryId) - Number(a.id === primaryId))
+      : parents;
+    if (orderedParents.length > 0) {
       onClone(templateId, {
-        id: parent.id,
-        priority: member?.priority ?? 0,
-        weight: member?.weight ?? 1,
+        defaultAggregates: orderedParents.map((parent) => {
+          const member = parent.members.find((item) => item.channelId === templateId);
+          return {
+            id: parent.id,
+            priority: member?.priority ?? 0,
+            weight: member?.weight ?? 1,
+          };
+        }),
       });
       return;
     }
-    onClone(templateId);
+    onClone(templateId, options);
   };
 
   const query = search.trim().toLowerCase();
@@ -1851,14 +1882,15 @@ export default function Channels() {
                   formState.mode === 'edit'
                     ? formState.id
                     : formState.mode === 'clone'
-                      ? `clone:${formState.templateId}:${formState.defaultAggregate?.id ?? ''}`
+                      ? `clone:${formState.templateId}:${formState.sourceAggregateId ?? ''}:${(formState.defaultAggregates ?? []).map((item) => item.id).join(',')}`
                       : 'new'
                 }
                 initial={formState.mode === 'edit' ? data.data.channels.find((c) => c.id === formState.id) : undefined}
                 template={
                   formState.mode === 'clone' ? data.data.channels.find((c) => c.id === formState.templateId) : undefined
                 }
-                defaultAggregate={formState.mode === 'clone' ? formState.defaultAggregate : undefined}
+                sourceAggregateId={formState.mode === 'clone' ? formState.sourceAggregateId : undefined}
+                defaultAggregates={formState.mode === 'clone' ? formState.defaultAggregates : undefined}
                 data={data.data}
                 close={close}
                 onSaved={setSaved}
@@ -1886,10 +1918,15 @@ export default function Channels() {
                 }}
                 onHealth={(c) => setHealthChannel(c)}
                 onGrant={(c) => setGrantChannel({ id: c.id, name: c.name })}
-                onClone={(templateId, defaultAggregate) => {
+                onClone={(templateId, options) => {
                   setSaved(undefined);
                   setSyncNotice(undefined);
-                  setFormState({ mode: 'clone', templateId, defaultAggregate });
+                  setFormState({
+                    mode: 'clone',
+                    templateId,
+                    sourceAggregateId: options?.sourceAggregateId,
+                    defaultAggregates: options?.defaultAggregates,
+                  });
                 }}
                 onSync={(entry) => {
                   setSyncNotice(undefined);

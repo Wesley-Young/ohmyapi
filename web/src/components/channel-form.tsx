@@ -1,8 +1,8 @@
-import { Box, Button, Checkbox, Field, Grid, HStack, Input, Stack, Text } from '@chakra-ui/react';
+import { Box, Button, Checkbox, Field, Grid, HStack, Stack, Text } from '@chakra-ui/react';
 import type { RouterOutputs } from '@ohmyapi/daemon/trpc';
 import { useMutation } from '@tanstack/react-query';
 import { Check, KeyRound } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 
 import { refreshCatalog } from '../lib/cache';
 import {
@@ -20,6 +20,7 @@ import { trpc } from '../lib/trpc';
 import { AggregateMembers, aggregateCapabilities } from './aggregate-members';
 import { ProviderIcon } from './brand-icon';
 import { ChannelDialog, ChannelDisclosure, ChannelMultiplierField, ChannelVisibility } from './channel-form-layout';
+import { ChannelIcon } from './channel-icon';
 import {
   type ChannelModel,
   ChannelModels,
@@ -27,6 +28,12 @@ import {
   channelModelsInput,
   effectiveUpstream,
 } from './channel-models';
+import {
+  type AggregateAttachmentDraft,
+  ChannelPublish,
+  type ChannelPublishMode,
+  type CreateAggregateDraft,
+} from './channel-publish';
 import { SelectCombobox } from './combobox';
 import { SubscriptionAccess, type SubscriptionAccessMode, SubscriptionAccount } from './subscription-access';
 import { ErrorText, FormInput } from './ui';
@@ -104,42 +111,46 @@ function availableModelsFrom(
 export function ChannelForm({
   initial,
   template,
-  defaultAggregate,
+  sourceAggregateId,
+  defaultAggregates,
   data,
   close,
   onSaved,
 }: {
   initial?: CatalogData['channels'][number];
-  /** 复用已有订阅渠道的配置新建渠道。 */
+  /** 复用已有普通渠道（API 或订阅）的配置新建渠道。 */
   template?: CatalogData['channels'][number];
-  /** 从聚合渠道快捷添加或从聚合内子渠道复制时，默认挂载到该聚合渠道。 */
-  defaultAggregate?: { id: string; priority: number; weight: number };
+  /** 从聚合渠道快捷添加子渠道时指定来源聚合渠道。 */
+  sourceAggregateId?: string;
+  /** 复制或快捷添加时默认挂载的目标聚合渠道列表。 */
+  defaultAggregates?: { id: string; priority: number; weight: number }[];
   data: CatalogData;
   close: () => void;
   onSaved: (result: RouterOutputs['admin']['catalog']['saveChannel']) => void;
 }) {
-  const fromTemplate = !initial && Boolean(template?.subscription);
+  const fromTemplate = !initial && Boolean(template && template.type !== 'aggregate');
   const [activeTemplateId, setActiveTemplateId] = useState(template?.id ?? '');
   const [pickedTemplateId, setPickedTemplateId] = useState('');
   const entryTemplate = fromTemplate
-    ? (data.channels.find((channel) => channel.id === activeTemplateId && Boolean(channel.subscription)) ?? template)
+    ? (data.channels.find((channel) => channel.id === activeTemplateId && channel.type !== 'aggregate') ?? template)
     : undefined;
   const source = initial ?? entryTemplate;
   const aggregates = data.channels.filter((channel) => channel.type === 'aggregate');
-  const sourceAggregate = defaultAggregate
-    ? aggregates.find((channel) => channel.id === defaultAggregate.id)
+  const sourceAggregate = sourceAggregateId
+    ? aggregates.find((channel) => channel.id === sourceAggregateId)
     : undefined;
   const templateChoices =
     fromTemplate && sourceAggregate
       ? sourceAggregate.members.flatMap((member) => {
-          const channel = data.channels.find((item) => item.id === member.channelId && Boolean(item.subscription));
+          const channel = data.channels.find((item) => item.id === member.channelId && item.type !== 'aggregate');
           return channel ? [{ channel, priority: member.priority, weight: member.weight }] : [];
         })
       : [];
+  const initialAggregates = defaultAggregates ?? [];
 
   const [name, setName] = useState(initial?.name ?? '');
   const [type, setType] = useState(source?.type ?? 'api');
-  const [pricingMode, setPricingMode] = useState(initial?.pricingMode ?? 'unified');
+  const [pricingMode, setPricingMode] = useState(initial?.pricingMode ?? 'passthrough');
   const [responsesWebsocketMode, setResponsesWebsocketMode] = useState<ResponsesWebsocketMode>(
     source?.responsesWebsocketMode ?? 'off',
   );
@@ -149,7 +160,9 @@ export function ChannelForm({
   const passthrough = type === 'aggregate' && pricingMode === 'passthrough';
   const [members, setMembers] = useState<CatalogData['channels'][number]['members']>(initial?.members ?? []);
   const [maximum, setMaximum] = useState(String(source?.subscription?.maxConcurrent ?? 5));
-  const [channelMaximum, setChannelMaximum] = useState(String(initial?.maxConcurrent ?? ''));
+  const [channelMaximum, setChannelMaximum] = useState(
+    source?.maxConcurrent != null ? String(source.maxConcurrent) : '',
+  );
   const [provider, setProvider] = useState<SubscriptionProvider>(source?.subscription?.provider ?? 'openai');
   const [mode, setMode] = useState<SubscriptionAccessMode>(
     (source?.subscription?.provider ?? 'openai') === 'zhipu' ? 'import' : 'oauth',
@@ -164,15 +177,22 @@ export function ChannelForm({
       onError: refreshCatalog,
     }),
   );
-  const [baseUrl, setBaseUrl] = useState(initial?.baseUrl ?? '');
+  const [baseUrl, setBaseUrl] = useState(source?.baseUrl ?? '');
   const [proxyUrl, setProxyUrl] = useState(source?.proxyUrl ?? '');
   const proxyInput = proxyUrl.trim() || null;
   const [replacingCredential, setReplacingCredential] = useState(false);
   const [credential, setCredential] = useState('');
   const [timeout, setTimeout] = useState(String(source?.timeoutMs ?? 120000));
   const [enabled, setEnabled] = useState(initial?.enabled ?? true);
+  const isPublicTouchedRef = useRef(false);
   const [isPublic, setIsPublic] = useState(
-    initial ? initial.isPublic : defaultAggregate ? false : (template?.isPublic ?? true),
+    initial
+      ? initial.isPublic
+      : (source?.type ?? 'api') === 'aggregate'
+        ? true
+        : initialAggregates.length > 0
+          ? false
+          : (template?.isPublic ?? false),
   );
   const [scopes, setScopes] = useState<Endpoint[]>(source?.endpoints ?? []);
   const [multiplier, setMultiplier] = useState(source?.multiplier ?? '1');
@@ -181,10 +201,22 @@ export function ChannelForm({
   const [includeOutput, setIncludeOutput] = useState(source?.moderation.includeOutput ?? false);
   const samplePpm = percentToPpm(samplePercent);
   const [available, setAvailable] = useState<ChannelModel[]>(() => availableModelsFrom(source, data.models));
-  const [attachEnabled, setAttachEnabled] = useState(fromTemplate && Boolean(defaultAggregate));
-  const [attachChannelId, setAttachChannelId] = useState(defaultAggregate?.id ?? aggregates[0]?.id ?? '');
-  const [attachPriority, setAttachPriority] = useState(String(defaultAggregate?.priority ?? 0));
-  const [attachWeight, setAttachWeight] = useState(String(defaultAggregate?.weight ?? 1));
+  const [publishMode, setPublishMode] = useState<ChannelPublishMode>(() =>
+    !initial && initialAggregates.length > 0 ? 'attach' : 'none',
+  );
+  const [attachments, setAttachments] = useState<AggregateAttachmentDraft[]>(() =>
+    initialAggregates.map((item) => ({
+      channelId: item.id,
+      priority: String(item.priority),
+      weight: String(item.weight),
+    })),
+  );
+  const [createAggregate, setCreateAggregate] = useState<CreateAggregateDraft>({
+    name: '',
+    isPublic: true,
+    pricingMode: 'passthrough',
+    multiplier: '1',
+  });
   const [savingMode, setSavingMode] = useState<'save' | 'continue'>('save');
   const savingModeRef = useRef<'save' | 'continue'>('save');
   const nameInputRef = useRef<HTMLInputElement>(null);
@@ -193,13 +225,18 @@ export function ChannelForm({
   const [fetchNotice, setFetchNotice] = useState<string>();
   // 最近一次拉取的结果：导入列表关闭后仍用于标记上游未返回的模型。
   const [fetched, setFetched] = useState<{ id: number; result: FetchedModels; open: boolean }>();
-  const sameProviderTemplates =
-    !initial && !fromTemplate && type === 'subscription'
-      ? data.channels.filter(
-          (channel) => channel.type === 'subscription' && channel.subscription?.provider === provider,
-        )
+  const existingChannelNames = useMemo(() => new Set(data.channels.map((channel) => channel.name)), [data.channels]);
+  const reusableTemplates =
+    !initial && !fromTemplate
+      ? type === 'subscription'
+        ? data.channels.filter(
+            (channel) => channel.type === 'subscription' && channel.subscription?.provider === provider,
+          )
+        : type === 'api'
+          ? data.channels.filter((channel) => channel.type === 'api')
+          : []
       : [];
-  const pickedTemplate = sameProviderTemplates.find((channel) => channel.id === pickedTemplateId);
+  const pickedTemplate = reusableTemplates.find((channel) => channel.id === pickedTemplateId);
   const activeTemplate = fromTemplate ? entryTemplate : pickedTemplate;
   const usingTemplate = Boolean(activeTemplate);
 
@@ -207,6 +244,27 @@ export function ChannelForm({
     setAvailable([]);
     setFetched(undefined);
     setFetchNotice(undefined);
+  };
+  const resetPublish = () => {
+    setPublishMode('none');
+    setAttachments([]);
+  };
+  const resetApiDefaults = () => {
+    setBaseUrl('');
+    setChannelMaximum('');
+    setScopes([]);
+    setResponsesWebsocketMode('off');
+    setResponsesRequestCompression('off');
+    setTimeout('120000');
+    setProxyUrl('');
+    setIsPublic(false);
+    isPublicTouchedRef.current = false;
+    setMultiplier('1');
+    setSamplePercent('0');
+    setDailyFloor('0');
+    setIncludeOutput(false);
+    resetPublish();
+    resetModels();
   };
   const resetSubscriptionDefaults = (nextProvider: SubscriptionProvider) => {
     const nextScopes = data.subscriptionEndpoints[nextProvider];
@@ -218,15 +276,18 @@ export function ChannelForm({
     setMaximum('5');
     setTimeout('120000');
     setProxyUrl('');
-    setIsPublic(true);
+    setIsPublic(false);
+    isPublicTouchedRef.current = false;
     setMultiplier('1');
     setSamplePercent('0');
     setDailyFloor('1');
     setIncludeOutput(false);
-    setAttachEnabled(false);
+    resetPublish();
     resetModels();
   };
   const applyChannelConfig = (next: CatalogData['channels'][number]) => {
+    setBaseUrl(next.baseUrl ?? '');
+    setChannelMaximum(next.maxConcurrent != null ? String(next.maxConcurrent) : '');
     setScopes(next.endpoints);
     setResponsesWebsocketMode(next.responsesWebsocketMode);
     setResponsesRequestCompression(next.responsesRequestCompression);
@@ -243,13 +304,24 @@ export function ChannelForm({
   };
   const applyTemplate = (choice: { channel: CatalogData['channels'][number]; priority: number; weight: number }) => {
     const next = choice.channel;
-    const nextProvider = next.subscription?.provider ?? 'openai';
     setActiveTemplateId(next.id);
-    setProvider(nextProvider);
-    setMode(nextProvider === 'zhipu' ? 'import' : 'oauth');
+    setType(next.type);
+    if (next.type === 'subscription') {
+      const nextProvider = next.subscription?.provider ?? 'openai';
+      setProvider(nextProvider);
+      setMode(nextProvider === 'zhipu' ? 'import' : 'oauth');
+    }
     applyChannelConfig(next);
-    setAttachPriority(String(choice.priority));
-    setAttachWeight(String(choice.weight));
+    if (sourceAggregate) {
+      setAttachments((previous) =>
+        previous.map((item) =>
+          item.channelId === sourceAggregate.id
+            ? { ...item, priority: String(choice.priority), weight: String(choice.weight) }
+            : item,
+        ),
+      );
+    }
+    setCredential('');
     setCredentials('');
     setCallback('');
     startOAuth.reset();
@@ -257,23 +329,23 @@ export function ChannelForm({
   const pickTemplate = (nextId: string) => {
     setPickedTemplateId(nextId);
     if (!nextId) {
-      resetSubscriptionDefaults(provider);
+      if (type === 'subscription') resetSubscriptionDefaults(provider);
+      else resetApiDefaults();
       return;
     }
-    const next = sameProviderTemplates.find((channel) => channel.id === nextId);
+    const next = reusableTemplates.find((channel) => channel.id === nextId);
     if (!next) return;
     applyChannelConfig(next);
-    const parentAggregates = aggregates.filter((agg) => agg.members.some((member) => member.channelId === next.id));
-    if (parentAggregates.length === 1) {
-      const parent = parentAggregates[0];
-      const member = parent.members.find((item) => item.channelId === next.id);
-      setAttachEnabled(true);
-      setAttachChannelId(parent.id);
-      setAttachPriority(String(member?.priority ?? 0));
-      setAttachWeight(String(member?.weight ?? 1));
+    const parentAttachments = aggregates.flatMap((agg) => {
+      const member = agg.members.find((item) => item.channelId === next.id);
+      return member ? [{ channelId: agg.id, priority: String(member.priority), weight: String(member.weight) }] : [];
+    });
+    if (parentAttachments.length > 0) {
+      setPublishMode('attach');
+      setAttachments(parentAttachments);
       setIsPublic(false);
     } else {
-      setAttachEnabled(false);
+      resetPublish();
       setIsPublic(next.isPublic);
     }
   };
@@ -313,7 +385,13 @@ export function ChannelForm({
         onSaved(result);
         if (continueAdding) {
           setName('');
-          setCreatedNames((previous) => [...previous, variables.name]);
+          if (publishMode === 'create') {
+            setCreateAggregate((previous) => ({ ...previous, name: '' }));
+          }
+          const createdLabel = result.createdAggregate
+            ? `${variables.name} → ${result.createdAggregate.name}`
+            : variables.name;
+          setCreatedNames((previous) => [...previous, createdLabel]);
           requestAnimationFrame(() => nameInputRef.current?.focus());
           return;
         }
@@ -336,9 +414,23 @@ export function ChannelForm({
     : enabled && (!aggregateModels.length || !aggregateEndpoints.length)
       ? '请选择提供模型和端点的子渠道'
       : undefined;
+  const createAggregateModelsError =
+    !initial && type !== 'aggregate' && publishMode === 'create' && enabled && !available.length
+      ? '同时创建启用的聚合渠道时，请至少添加一个模型'
+      : undefined;
   const submitChannel = (nextMode: 'save' | 'continue') => {
     savingModeRef.current = nextMode;
     setSavingMode(nextMode);
+    const attachTargets =
+      !initial && type !== 'aggregate' && publishMode === 'attach'
+        ? attachments
+            .filter((item) => item.channelId)
+            .map((item) => ({
+              channelId: item.channelId,
+              priority: Number(item.priority),
+              weight: Number(item.weight),
+            }))
+        : [];
     task.mutate({
       id: initial?.id,
       name,
@@ -364,12 +456,14 @@ export function ChannelForm({
       isPublic,
       endpoints: type === 'aggregate' ? [] : scopes,
       members: type === 'aggregate' ? members : [],
-      attachToAggregate:
-        usingTemplate && attachEnabled && attachChannelId
+      attachToAggregates: attachTargets.length ? attachTargets : undefined,
+      createAggregate:
+        !initial && type !== 'aggregate' && publishMode === 'create'
           ? {
-              channelId: attachChannelId,
-              priority: Number(attachPriority),
-              weight: Number(attachWeight),
+              name: createAggregate.name.trim(),
+              isPublic: createAggregate.isPublic,
+              pricingMode: createAggregate.pricingMode,
+              multiplier: createAggregate.pricingMode === 'unified' ? createAggregate.multiplier : undefined,
             }
           : undefined,
       multiplier: passthrough ? undefined : multiplier,
@@ -398,9 +492,32 @@ export function ChannelForm({
       }
     />
   );
+  const publishField = !initial && type !== 'aggregate' && (
+    <ChannelPublish
+      mode={publishMode}
+      onModeChange={(next) => {
+        setPublishMode(next);
+        if (next === 'attach' || next === 'create') {
+          setIsPublic(false);
+        }
+      }}
+      aggregates={aggregates}
+      attachments={attachments}
+      onAttachmentsChange={setAttachments}
+      createAggregate={createAggregate}
+      onCreateAggregateChange={setCreateAggregate}
+      upstreamName={name}
+      existingChannelNames={existingChannelNames}
+      disabled={busy}
+    />
+  );
+  const allTemplateSubscriptions =
+    templateChoices.length > 0 && templateChoices.every(({ channel }) => Boolean(channel.subscription));
   const dialogTitle = fromTemplate
     ? sourceAggregate
-      ? `向「${sourceAggregate.name}」添加订阅号`
+      ? allTemplateSubscriptions
+        ? `向「${sourceAggregate.name}」添加订阅号`
+        : `向「${sourceAggregate.name}」添加子渠道`
       : '复制配置新建'
     : undefined;
   return (
@@ -445,9 +562,11 @@ export function ChannelForm({
             {fromTemplate && activeTemplate && (
               <Stack gap="2.5" bg="bg.subtle" borderWidth="1px" borderColor="border" borderRadius="lg" px="3.5" py="3">
                 <HStack gap="2" minW="0" flexWrap="wrap">
-                  <ProviderIcon provider={provider} size={15} />
+                  <ChannelIcon channel={activeTemplate} ring="bg.subtle" />
                   <Text fontSize="sm" fontWeight="500">
-                    {subscriptionProviderLabels[provider]}
+                    {activeTemplate.subscription
+                      ? subscriptionProviderLabels[activeTemplate.subscription.provider]
+                      : channelTypeLabels[activeTemplate.type]}
                   </Text>
                   <Text fontSize="xs" color="fg.muted" minW="0">
                     已复用「{activeTemplate.name}」的 {available.length} 个模型、端点及运行配置
@@ -467,7 +586,7 @@ export function ChannelForm({
                       value={activeTemplate.id}
                       options={templateChoices.map(({ channel }) => ({
                         id: channel.id,
-                        name: `${channel.name}${channel.subscription ? ` (${subscriptionProviderLabels[channel.subscription.provider]})` : ''}`,
+                        name: `${channel.name} (${channel.subscription ? subscriptionProviderLabels[channel.subscription.provider] : channelTypeLabels[channel.type]})`,
                       }))}
                       onChange={(nextId) => {
                         const choice = templateChoices.find((item) => item.channel.id === nextId);
@@ -529,7 +648,7 @@ export function ChannelForm({
                     onChange={(next) => {
                       const hadPickedTemplate = Boolean(pickedTemplateId);
                       setPickedTemplateId('');
-                      setAttachEnabled(false);
+                      resetPublish();
                       setType(next);
                       const nextScopes = next === 'subscription' ? data.subscriptionEndpoints[provider] : [];
                       setScopes(nextScopes);
@@ -544,11 +663,15 @@ export function ChannelForm({
                           : 'off',
                       );
                       setDailyFloor(next === 'subscription' ? '1' : '0');
+                      if (!isPublicTouchedRef.current) {
+                        setIsPublic(next === 'aggregate');
+                      }
                       if (hadPickedTemplate) {
+                        setBaseUrl('');
+                        setChannelMaximum('');
                         setMaximum('5');
                         setTimeout('120000');
                         setProxyUrl('');
-                        setIsPublic(true);
                         setMultiplier('1');
                         setSamplePercent('0');
                         setIncludeOutput(false);
@@ -607,16 +730,17 @@ export function ChannelForm({
                     />
                   </Field.Root>
                 ) : null}
-                {!initial && !fromTemplate && sameProviderTemplates.length > 0 && (
+                {!initial && !fromTemplate && reusableTemplates.length > 0 && (
                   <SelectCombobox
                     label="复用已有配置（可选）"
                     placeholder="不复用（使用默认配置）"
                     clearable
                     disabled={busy}
                     value={pickedTemplateId}
-                    options={sameProviderTemplates.map((channel) => ({
+                    options={reusableTemplates.map((channel) => ({
                       id: channel.id,
-                      name: `${channel.name}${channel.subscription?.email ? `（${channel.subscription.email}）` : ''}`,
+                      name: channel.name,
+                      description: channel.subscription?.email ?? undefined,
                     }))}
                     helper={
                       pickedTemplate
@@ -647,69 +771,30 @@ export function ChannelForm({
 
                 <ErrorText>{formError(startOAuth.error)?.message}</ErrorText>
                 {proxyField}
-                {usingTemplate && aggregates.length > 0 && (
-                  <Stack gap="3" borderWidth="1px" borderColor="border" borderRadius="lg" p="3.5">
-                    <Checkbox.Root
-                      checked={attachEnabled}
-                      onCheckedChange={(event) => setAttachEnabled(event.checked === true)}
-                    >
-                      <Checkbox.HiddenInput />
-                      <Checkbox.Control />
-                      <Checkbox.Label fontSize="sm" fontWeight="500">
-                        保存后自动加入聚合渠道
-                      </Checkbox.Label>
-                    </Checkbox.Root>
-                    {attachEnabled && (
-                      <Grid
-                        gap="3"
-                        templateColumns={{ base: 'minmax(0, 1fr)', sm: 'minmax(0, 1fr) 5.5rem 5.5rem' }}
-                        alignItems="end"
-                      >
-                        <SelectCombobox
-                          size="sm"
-                          label="目标聚合渠道"
-                          labelFontSize="xs"
-                          labelColor="fg.muted"
-                          disabled={busy}
-                          value={attachChannelId}
-                          options={aggregates.map((channel) => ({ id: channel.id, name: channel.name }))}
-                          onChange={setAttachChannelId}
-                        />
-                        <Field.Root>
-                          <Field.Label fontSize="xs" color="fg.muted">
-                            优先级
-                          </Field.Label>
-                          <Input
-                            size="sm"
-                            type="number"
-                            min={0}
-                            max={1000}
-                            required
-                            value={attachPriority}
-                            onChange={(event) => setAttachPriority(event.target.value)}
-                          />
-                        </Field.Root>
-                        <Field.Root>
-                          <Field.Label fontSize="xs" color="fg.muted">
-                            权重
-                          </Field.Label>
-                          <Input
-                            size="sm"
-                            type="number"
-                            min={1}
-                            max={1000}
-                            required
-                            value={attachWeight}
-                            onChange={(event) => setAttachWeight(event.target.value)}
-                          />
-                        </Field.Root>
-                      </Grid>
-                    )}
-                  </Stack>
-                )}
+                {publishField}
               </>
             ) : (
               <>
+                {!initial && !fromTemplate && reusableTemplates.length > 0 && (
+                  <SelectCombobox
+                    label="复用已有配置（可选）"
+                    placeholder="不复用（使用默认配置）"
+                    clearable
+                    disabled={busy}
+                    value={pickedTemplateId}
+                    options={reusableTemplates.map((channel) => ({
+                      id: channel.id,
+                      name: channel.name,
+                      description: channel.baseUrl ?? undefined,
+                    }))}
+                    helper={
+                      pickedTemplate
+                        ? `已预填「${pickedTemplate.name}」的 Base URL、${available.length} 个模型、端点及运行配置`
+                        : undefined
+                    }
+                    onChange={pickTemplate}
+                  />
+                )}
                 <FormInput
                   label="Base URL"
                   value={baseUrl}
@@ -754,6 +839,7 @@ export function ChannelForm({
                   />
                 )}
                 {proxyField}
+                {publishField}
               </>
             )}
             <ChannelDisclosure
@@ -850,37 +936,39 @@ export function ChannelForm({
               </Field.Root>
             )}
             {!passthrough && <ChannelMultiplierField overall value={multiplier} onChange={setMultiplier} />}
-            <ChannelModels
-              derived={type === 'aggregate'}
-              editableMultipliers={!passthrough}
-              value={type === 'aggregate' ? aggregateModels : available}
-              onChange={setAvailable}
-              models={data.models}
-              disabled={busy}
-              fetching={fetching}
-              onFetch={
-                type === 'subscription' && provider === 'zhipu'
-                  ? undefined
-                  : () =>
-                      type === 'subscription'
-                        ? fetchSubscriptionModels.mutate({
-                            channelId: initial?.id,
-                            provider,
-                            proxyUrl: proxyInput,
-                            credentials: mode === 'import' ? credentials || undefined : undefined,
-                            callbackUrl: mode === 'oauth' ? callback || undefined : undefined,
-                          })
-                        : fetchModels.mutate({
-                            id: initial?.id,
-                            baseUrl,
-                            credential: credential || undefined,
-                            proxyUrl: proxyInput,
-                          })
-              }
-              fetchError={formError(fetchModels.error ?? fetchSubscriptionModels.error)?.message}
-              fetchNotice={fetchNotice}
-              upstreamNames={fetched ? new Set(fetched.result.names) : undefined}
-            />
+            <Box tabIndex={-1} data-channel-error={createAggregateModelsError}>
+              <ChannelModels
+                derived={type === 'aggregate'}
+                editableMultipliers={!passthrough}
+                value={type === 'aggregate' ? aggregateModels : available}
+                onChange={setAvailable}
+                models={data.models}
+                disabled={busy}
+                fetching={fetching}
+                onFetch={
+                  type === 'subscription' && provider === 'zhipu'
+                    ? undefined
+                    : () =>
+                        type === 'subscription'
+                          ? fetchSubscriptionModels.mutate({
+                              channelId: initial?.id,
+                              provider,
+                              proxyUrl: proxyInput,
+                              credentials: mode === 'import' ? credentials || undefined : undefined,
+                              callbackUrl: mode === 'oauth' ? callback || undefined : undefined,
+                            })
+                          : fetchModels.mutate({
+                              id: initial?.id,
+                              baseUrl,
+                              credential: credential || undefined,
+                              proxyUrl: proxyInput,
+                            })
+                }
+                fetchError={formError(fetchModels.error ?? fetchSubscriptionModels.error)?.message}
+                fetchNotice={fetchNotice}
+                upstreamNames={fetched ? new Set(fetched.result.names) : undefined}
+              />
+            </Box>
           </Stack>
         ),
         policy: (
@@ -924,7 +1012,14 @@ export function ChannelForm({
             </Grid>
 
             <Box borderTopWidth="1px" pt="4">
-              <ChannelVisibility isPublic={isPublic} onChange={setIsPublic} disabled={busy} />
+              <ChannelVisibility
+                isPublic={isPublic}
+                onChange={(next) => {
+                  isPublicTouchedRef.current = true;
+                  setIsPublic(next);
+                }}
+                disabled={busy}
+              />
             </Box>
             <ChannelDisclosure title="内容审计" summary={auditSummary}>
               <Stack gap="4">
