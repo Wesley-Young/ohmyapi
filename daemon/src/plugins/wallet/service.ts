@@ -1,5 +1,5 @@
 import { serviceToken } from '@fraqjs/kernel';
-import { and, desc, eq, gte, lt, lte, type SQL, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, isNotNull, lt, lte, type SQL, sql } from 'drizzle-orm';
 
 import { AppError } from '../../core/errors.ts';
 import { formatMoney, parseMoney } from '../../core/money.ts';
@@ -20,7 +20,7 @@ import {
   wallets,
 } from '../database/schema/index.ts';
 import { type LedgerEntry, ledgerAmounts, lockWallet, postLedgerEntry } from './ledger.ts';
-import type { AdjustWalletInput, StatsRange, TrendRange } from './schemas.ts';
+import type { AdjustWalletInput, LedgerFilter, StatsRange, TrendRange } from './schemas.ts';
 
 const ledgerDto = (entry: LedgerEntry) => ({
   id: entry.id,
@@ -327,13 +327,17 @@ export class WalletService {
     return review.count;
   }
 
-  async ledger(userId: string, page: number) {
+  async ledger(userId: string, page: number, filter: LedgerFilter = 'all') {
+    const where =
+      filter === 'manual'
+        ? and(eq(walletLedger.userId, userId), isNotNull(walletLedger.actorId))
+        : eq(walletLedger.userId, userId);
     const rows = await paginate(
       this.db
         .select({ entry: walletLedger, actorName: users.username })
         .from(walletLedger)
         .leftJoin(users, eq(walletLedger.actorId, users.id))
-        .where(eq(walletLedger.userId, userId))
+        .where(where)
         .orderBy(desc(walletLedger.createdAt), desc(walletLedger.id))
         .$dynamic(),
       page,
@@ -343,7 +347,10 @@ export class WalletService {
   }
 
   /** 按创建时间倒序的资金流水游标分页；钱包不存在时抛 not_found。 */
-  async ledgerPage(userId: string, { cursor, limit }: { cursor?: string; limit: number }) {
+  async ledgerPage(
+    userId: string,
+    { cursor, limit, filter = 'all' }: { cursor?: string; limit: number; filter?: LedgerFilter },
+  ) {
     const [wallet] = await this.db.select({ userId: wallets.userId }).from(wallets).where(eq(wallets.userId, userId));
     if (!wallet) throw new AppError('not_found', '钱包不存在');
     const after = cursor ? decodeCursor(cursor, createdCursor) : undefined;
@@ -351,7 +358,13 @@ export class WalletService {
       .select({ entry: walletLedger, actorName: users.username, position: createdPosition(walletLedger.createdAt) })
       .from(walletLedger)
       .leftJoin(users, eq(walletLedger.actorId, users.id))
-      .where(and(eq(walletLedger.userId, userId), createdBefore(walletLedger.createdAt, walletLedger.id, after)))
+      .where(
+        and(
+          eq(walletLedger.userId, userId),
+          filter === 'manual' ? isNotNull(walletLedger.actorId) : undefined,
+          createdBefore(walletLedger.createdAt, walletLedger.id, after),
+        ),
+      )
       .orderBy(desc(walletLedger.createdAt), desc(walletLedger.id))
       .limit(limit + 1);
     const { items, nextCursor } = toCursorPage(rows, limit, (row) => ({ createdAt: row.position, id: row.entry.id }));

@@ -91,6 +91,10 @@ const adminLedgerEntrySchema = z
 const ledgerQuery = z.object({
   cursor: z.string().max(512).optional().meta({ description: '上一页响应中的 `nextCursor`' }),
   limit: cursorLimitInput.meta({ description: '每页条数，1–100', example: 20 }),
+  filter: z
+    .enum(['all', 'manual'], { error: '筛选条件需为 all 或 manual' })
+    .default('all')
+    .meta({ description: '流水来源筛选：all 返回全部，manual 仅返回非系统操作（含充值、余额调整与人工核对修正）' }),
 });
 
 const spendingRankingQuery = z

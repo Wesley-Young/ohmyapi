@@ -1,7 +1,6 @@
-import { paginationInput } from '../../core/pagination.ts';
 import { adminProcedure, protectedProcedure } from '../../trpc/procedures.ts';
 import { userIdInput } from '../users/schemas.ts';
-import { adjustWalletInput, statsRangeInput, trendRangeInput, userLedgerInput } from './schemas.ts';
+import { adjustWalletInput, ledgerInput, statsRangeInput, trendRangeInput, userLedgerInput } from './schemas.ts';
 import type { WalletService } from './service.ts';
 
 export function walletRoutes(wallet: WalletService) {
@@ -17,8 +16,8 @@ export function walletRoutes(wallet: WalletService) {
         .input(statsRangeInput)
         .query(({ ctx, input }) => wallet.models(ctx.principal.user.id, input.range)),
       ledger: protectedProcedure
-        .input(paginationInput)
-        .query(({ ctx, input }) => wallet.ledger(ctx.principal.user.id, input.page)),
+        .input(ledgerInput)
+        .query(({ ctx, input }) => wallet.ledger(ctx.principal.user.id, input.page, input.filter)),
     },
     /** 全站统计。 */
     platform: {
@@ -32,7 +31,9 @@ export function walletRoutes(wallet: WalletService) {
     /** 管理员查看和调整任意用户的钱包。 */
     admin: {
       get: adminProcedure.input(userIdInput).query(({ input }) => wallet.get(input.userId)),
-      ledger: adminProcedure.input(userLedgerInput).query(({ input }) => wallet.ledger(input.userId, input.page)),
+      ledger: adminProcedure
+        .input(userLedgerInput)
+        .query(({ input }) => wallet.ledger(input.userId, input.page, input.filter)),
       adjust: adminProcedure.input(adjustWalletInput).mutation(({ ctx, input }) => wallet.adjust(ctx.principal, input)),
     },
   };

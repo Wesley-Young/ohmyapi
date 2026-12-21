@@ -1,6 +1,6 @@
 import { Badge, Dialog, HStack, Portal, Separator, Stack, Switch, Tabs, Text } from '@chakra-ui/react';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { CreditCard, Shield, X } from 'lucide-react';
+import { CreditCard, Pencil, Shield, X } from 'lucide-react';
 import { useState } from 'react';
 
 import { refreshUser } from '../lib/cache';
@@ -22,7 +22,8 @@ import {
   SettingRow,
 } from './ui';
 import { UserRoleAction } from './user-role-action';
-import { Ledger, WalletSummary } from './wallet';
+import { Ledger, type LedgerFilter, LedgerFilterSwitch, WalletSummary } from './wallet';
+import { WalletAdjustmentDialog } from './wallet-adjustment';
 import { WalletReconciliation } from './wallet-reconciliation';
 
 function ResetPassword({ userId }: { userId: string }) {
@@ -273,15 +274,49 @@ function Account({ user, onDeleted }: { user: AccountUser; onDeleted: () => void
   );
 }
 
+function UserLedgerSection({ userId }: { userId: string }) {
+  const [page, setPage] = useState(0);
+  const [filter, setFilter] = useState<LedgerFilter>('all');
+  const ledger = useQuery(trpc.admin.wallet.ledger.queryOptions({ userId, page, filter }));
+  return (
+    <Section
+      title="资金流水"
+      action={
+        <HStack gap="2" flexWrap="wrap">
+          <LedgerFilterSwitch
+            value={filter}
+            onChange={(next) => {
+              setFilter(next);
+              setPage(0);
+            }}
+          />
+          <WalletReconciliation userId={userId} />
+        </HStack>
+      }
+    >
+      <ErrorText>{formError(ledger.error)?.message}</ErrorText>
+      {ledger.isPending ? (
+        <Loading />
+      ) : (
+        ledger.data && (
+          <>
+            <Ledger items={ledger.data.items} empty={filter === 'manual' ? '暂无充值或人工流水' : undefined} />
+            <PageControls page={page} hasMore={ledger.data.hasMore} pending={ledger.isFetching} onPage={setPage} />
+          </>
+        )
+      )}
+    </Section>
+  );
+}
+
 type UserTab = 'account' | 'groups' | 'grants' | 'blocks' | 'wallet';
 
 /** 管理单个用户：账号状态与角色、用户名、并发上限、钱包、密码、用户组、渠道授权与屏蔽、资金流水。 */
 export function UserDialog({ userId, onClose }: { userId: string; onClose: () => void }) {
-  const [page, setPage] = useState(0);
   const [tab, setTab] = useState<UserTab>('account');
+  const [adjusting, setAdjusting] = useState(false);
   const user = useQuery(trpc.admin.users.get.queryOptions({ userId }));
   const wallet = useQuery(trpc.admin.wallet.get.queryOptions({ userId }));
-  const ledger = useQuery(trpc.admin.wallet.ledger.queryOptions({ userId, page }));
   const managed = user.data?.role === 'user' && !user.data.deleted;
   const userGroups = useQuery(trpc.admin.groups.userGroups.queryOptions({ userId }, { enabled: managed }));
   const grants = useQuery(trpc.admin.catalog.grants.queryOptions({ userId }, { enabled: managed }));
@@ -299,8 +334,23 @@ export function UserDialog({ userId, onClose }: { userId: string; onClose: () =>
     { value: 'wallet', label: '钱包流水' },
   ];
   const activeTab = tabs.some((item) => item.value === tab) ? tab : 'account';
-  const errorMessage = formError(user.error ?? wallet.error ?? ledger.error)?.message;
-  const ready = !user.isPending && !wallet.isPending && !ledger.isPending && user.data && wallet.data && ledger.data;
+  const errorMessage = formError(user.error ?? wallet.error)?.message;
+  const ready = !user.isPending && !wallet.isPending && user.data && wallet.data;
+  const editBalanceButton = user.data && !user.data.deleted && (
+    <IconButton
+      type="button"
+      variant="ghost"
+      size="2xs"
+      minW="5"
+      h="5"
+      color="fg.muted"
+      aria-label={`调整「${user.data.username}」的余额`}
+      title="调整余额"
+      onClick={() => setAdjusting(true)}
+    >
+      <Pencil size={13} strokeWidth={1.75} aria-hidden="true" focusable="false" />
+    </IconButton>
+  );
 
   return (
     <Dialog.Root
@@ -363,7 +413,7 @@ export function UserDialog({ userId, onClose }: { userId: string; onClose: () =>
               <Dialog.Body px={{ base: '4', sm: '6' }} py="5" minH="0" css={{ scrollbarGutter: 'stable' }}>
                 <Stack gap="4">
                   <ErrorText>{errorMessage}</ErrorText>
-                  {(user.isPending || wallet.isPending || ledger.isPending) && <Loading />}
+                  {(user.isPending || wallet.isPending) && <Loading />}
                 </Stack>
               </Dialog.Body>
             ) : user.data.deleted ? (
@@ -372,10 +422,7 @@ export function UserDialog({ userId, onClose }: { userId: string; onClose: () =>
                   <ErrorText>{errorMessage}</ErrorText>
                   <Facts items={[{ label: '创建时间', value: localDate(user.data.createdAt) }]} />
                   <WalletSummary wallet={wallet.data} />
-                  <Section title="资金流水" action={<WalletReconciliation userId={userId} />}>
-                    <Ledger items={ledger.data.items} />
-                    <PageControls page={page} hasMore={ledger.data.hasMore} onPage={setPage} />
-                  </Section>
+                  <UserLedgerSection userId={userId} />
                 </Stack>
               </Dialog.Body>
             ) : (
@@ -422,7 +469,14 @@ export function UserDialog({ userId, onClose }: { userId: string; onClose: () =>
                         items={[
                           {
                             label: '可用余额',
-                            value: `${displayMoney(wallet.data.available)} ${wallet.data.currency}`,
+                            value: (
+                              <HStack gap="1" fontVariantNumeric="tabular-nums">
+                                <Text as="span">
+                                  {displayMoney(wallet.data.available)} {wallet.data.currency}
+                                </Text>
+                                {editBalanceButton}
+                              </HStack>
+                            ),
                           },
                           { label: '创建时间', value: localDate(user.data.createdAt) },
                           {
@@ -459,15 +513,22 @@ export function UserDialog({ userId, onClose }: { userId: string; onClose: () =>
                   )}
                   <Tabs.Content value="wallet" py="5">
                     <Stack gap="6">
-                      <WalletSummary wallet={wallet.data} />
-                      <Section title="资金流水" action={<WalletReconciliation userId={userId} />}>
-                        <Ledger items={ledger.data.items} />
-                        <PageControls page={page} hasMore={ledger.data.hasMore} onPage={setPage} />
-                      </Section>
+                      <WalletSummary wallet={wallet.data} availableAction={editBalanceButton} />
+                      <UserLedgerSection userId={userId} />
                     </Stack>
                   </Tabs.Content>
                 </Dialog.Body>
               </Tabs.Root>
+            )}
+            {adjusting && user.data && !user.data.deleted && wallet.data && (
+              <WalletAdjustmentDialog
+                userId={userId}
+                username={user.data.username}
+                balance={wallet.data.balance}
+                allowOverdraft={user.data.allowOverdraft}
+                currency={wallet.data.currency}
+                onClose={() => setAdjusting(false)}
+              />
             )}
           </Dialog.Content>
         </Dialog.Positioner>

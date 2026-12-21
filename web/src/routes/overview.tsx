@@ -9,7 +9,7 @@ import { ErrorText, FormDialog, Loading, PageControls, Panel, Title } from '../c
 import UsageTrend from '../components/usage-trend';
 import UserUsage from '../components/user-usage';
 import { ViewSwitch } from '../components/view-switch';
-import { Ledger } from '../components/wallet';
+import { Ledger, type LedgerFilter, LedgerFilterSwitch } from '../components/wallet';
 import { useAuth } from '../lib/auth';
 import { displayMoney, formatCount, formError } from '../lib/format';
 import { brandColor } from '../lib/theme';
@@ -17,13 +17,21 @@ import { trpc } from '../lib/trpc';
 
 function LedgerDialog({ onClose }: { onClose: () => void }) {
   const [page, setPage] = useState(0);
+  const [filter, setFilter] = useState<LedgerFilter>('all');
   const ledger = useQuery(
-    trpc.wallet.ledger.queryOptions({ page }, { refetchOnMount: 'always', refetchInterval: 10000 }),
+    trpc.wallet.ledger.queryOptions({ page, filter }, { refetchOnMount: 'always', refetchInterval: 10000 }),
   );
   return (
     <FormDialog open onClose={onClose} title="账户流水" size="xl">
       <Stack gap="4">
-        <HStack justify="end">
+        <HStack justify="space-between" gap="3" flexWrap="wrap">
+          <LedgerFilterSwitch
+            value={filter}
+            onChange={(next) => {
+              setFilter(next);
+              setPage(0);
+            }}
+          />
           <Button size="sm" variant="outline" loading={ledger.isFetching} onClick={() => void ledger.refetch()}>
             刷新
           </Button>
@@ -34,8 +42,8 @@ function LedgerDialog({ onClose }: { onClose: () => void }) {
         ) : (
           ledger.data && (
             <>
-              <Ledger items={ledger.data.items} />
-              <PageControls page={page} hasMore={ledger.data.hasMore} onPage={setPage} />
+              <Ledger items={ledger.data.items} empty={filter === 'manual' ? '暂无充值或人工流水' : undefined} />
+              <PageControls page={page} hasMore={ledger.data.hasMore} pending={ledger.isFetching} onPage={setPage} />
             </>
           )
         )}
