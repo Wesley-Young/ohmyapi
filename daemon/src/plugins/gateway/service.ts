@@ -701,7 +701,7 @@ export class GatewayService implements Disposable {
           moderation = this.moderation.sample(moderationInput);
           session.collector.output = moderation?.output;
         }
-        session.dispatched = true;
+        session.markDispatched();
         let upstream: Response;
         try {
           upstream = await request(url, {
@@ -854,7 +854,7 @@ export class GatewayService implements Disposable {
     );
     if (abort.signal.aborted)
       throw new GatewayError(400, 'request_cancelled', 'Request was cancelled before forwarding');
-    session.dispatched = true;
+    session.markDispatched();
     const upstream = await request(prepared.url, {
       method: 'POST',
       headers: prepared.headers,

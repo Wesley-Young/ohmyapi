@@ -48,11 +48,19 @@ export class ForwardBillingSession {
   unbilled = false;
   private finalCheckpoint = false;
   private blockedCheckpoint = false;
+  private readonly receivedMonotonic = performance.now();
+  private attemptDispatchedAt?: number;
   private readonly options: Options;
 
   constructor(options: Options) {
     this.options = options;
     this.collector = new UsageCollector(options.endpoint);
+  }
+
+  /** 标记当前尝试已发出上游请求，并记录单调时钟起点用于尝试级 TTFT 计量。 */
+  markDispatched() {
+    this.dispatched = true;
+    this.attemptDispatchedAt = performance.now();
   }
 
   summary(errorCode?: string): BillingSummary {
@@ -117,12 +125,14 @@ export class ForwardBillingSession {
     };
   }
 
-  /** TTFT 从网关收到请求算到首块内容，流式 TPS 按首末内容块之间的输出量和耗时计算。 */
+  /** 请求级 TTFT 从网关收到请求算到首块内容，流式 TPS 按首末内容块之间的输出量和耗时计算。 */
   private timing(): { ttftMs?: number; outputTps?: number } {
     const { collector, streaming } = this;
-    const start = this.options.receivedAt.getTime();
     const { firstOutputAt, lastOutputAt } = collector.estimate;
-    const ttftMs = streaming && firstOutputAt !== undefined ? Math.max(0, firstOutputAt - start) : undefined;
+    const ttftMs =
+      streaming && firstOutputAt !== undefined
+        ? Math.max(0, Math.round(firstOutputAt - this.receivedMonotonic))
+        : undefined;
     const usage = collector.usage;
     if (!usage || !this.dispatched) return { ttftMs };
     let windowMs: number;
@@ -132,12 +142,19 @@ export class ForwardBillingSession {
       windowMs = lastOutputAt - firstOutputAt;
       tokens = collector.tokensAfterFirst(usage);
     } else {
-      windowMs = Date.now() - start;
+      windowMs = performance.now() - this.receivedMonotonic;
       tokens = Number(usage.outputTokens);
     }
     // 内容被缓冲后一次性到达时窗口过短，速度没有意义。
     if (windowMs < 100 || !Number.isFinite(tokens)) return { ttftMs };
     return { ttftMs, outputTps: (tokens / windowMs) * 1000 };
+  }
+
+  /** 尝试级 TTFT 从本次尝试发往上游算到首块内容，排除网关前置耗时与前序 failover 重试。 */
+  private attemptTtftMs(): number | undefined {
+    const { firstOutputAt } = this.collector.estimate;
+    if (!this.streaming || firstOutputAt === undefined || this.attemptDispatchedAt === undefined) return undefined;
+    return Math.max(0, Math.round(firstOutputAt - this.attemptDispatchedAt));
   }
 
   // 最终用量与阻止结算分别保存，后续异常仍能覆盖已有的最终用量状态。
@@ -192,6 +209,7 @@ export class ForwardBillingSession {
     this.httpStatus = undefined;
     this.upstreamStatus = undefined;
     this.dispatched = false;
+    this.attemptDispatchedAt = undefined;
     this.notSent = false;
     this.failureDetails = {};
   }
@@ -206,6 +224,7 @@ export class ForwardBillingSession {
             status: result.errorCode ? (result.noExecution || result.usageFinal ? 'failed' : 'unknown') : 'completed',
             noExecution: result.noExecution,
             finishedAt: new Date(),
+            ttftMs: this.attemptTtftMs(),
             httpStatus: this.upstreamStatus,
             upstreamRequestId: result.upstreamRequestId,
             errorCode: result.errorCode,

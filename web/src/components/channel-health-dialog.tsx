@@ -74,9 +74,13 @@ function AvailabilityTimeline({
     <Stack gap="2">
       <HStack gap="1" h="32px" align="stretch" role="img" aria-label="可用性时间线">
         {points.map((point) => {
+          const ttftTip =
+            point.p50TtftMs !== null || point.p95TtftMs !== null
+              ? ` · TTFT P50 ${formatLatencyMs(point.p50TtftMs)} / P95 ${formatLatencyMs(point.p95TtftMs)}`
+              : '';
           const tip =
             point.effectiveAttempts > 0
-              ? `${localDateTime(point.bucketStart)} · 可用率 ${formatAvailabilityRate(point.availabilityRate)}（成功 ${point.successCount} / 故障 ${point.faultCount}）${point.p95TtftMs !== null ? ` · P95 TTFT ${formatLatencyMs(point.p95TtftMs)}` : ''}`
+              ? `${localDateTime(point.bucketStart)} · 可用率 ${formatAvailabilityRate(point.availabilityRate)}（成功 ${point.successCount} / 故障 ${point.faultCount}）${ttftTip}`
               : `${localDateTime(point.bucketStart)} · 暂无有效样本`;
           return (
             <Tooltip key={point.bucketStart} content={tip}>
@@ -188,10 +192,26 @@ export function ChannelHealthDialog({
                     ),
                   },
                   {
+                    label: 'P50 TTFT',
+                    value: (
+                      <Text as="span" fontVariantNumeric="tabular-nums">
+                        {formatLatencyMs(data.channel.metrics.p50TtftMs)}
+                      </Text>
+                    ),
+                  },
+                  {
                     label: 'P95 TTFT',
                     value: (
                       <Text as="span" fontVariantNumeric="tabular-nums">
                         {formatLatencyMs(data.channel.metrics.p95TtftMs)}
+                      </Text>
+                    ),
+                  },
+                  {
+                    label: '流式 TTFT 样本',
+                    value: (
+                      <Text as="span" fontVariantNumeric="tabular-nums">
+                        {data.channel.metrics.ttftCount.toLocaleString()}
                       </Text>
                     ),
                   },
@@ -259,7 +279,7 @@ export function ChannelHealthDialog({
                   <Box borderWidth="1px" borderColor="border" borderRadius="xl" bg="bg.panel" overflow="hidden">
                     <Grid
                       display={{ base: 'none', sm: 'grid' }}
-                      templateColumns="minmax(0, 1.5fr) 88px 80px 80px"
+                      templateColumns="minmax(0, 1.4fr) 84px 72px 76px 80px"
                       columnGap="3"
                       px="3.5"
                       py="2"
@@ -273,12 +293,13 @@ export function ChannelHealthDialog({
                       <Text>子渠道</Text>
                       <Text>状态</Text>
                       <Text textAlign="end">可用率</Text>
+                      <Text textAlign="end">P50 TTFT</Text>
                       <Text textAlign="end">故障/有效</Text>
                     </Grid>
                     {data.members.map((member) => (
                       <Grid
                         key={member.channelId}
-                        templateColumns={{ base: 'minmax(0, 1fr) auto', sm: 'minmax(0, 1.5fr) 88px 80px 80px' }}
+                        templateColumns={{ base: 'minmax(0, 1fr) auto', sm: 'minmax(0, 1.4fr) 84px 72px 76px 80px' }}
                         columnGap="3"
                         rowGap="1"
                         px="3.5"
@@ -316,6 +337,15 @@ export function ChannelHealthDialog({
                           {formatAvailabilityRate(member.availabilityRate)}
                         </Text>
                         <Text
+                          display={{ base: 'none', sm: 'block' }}
+                          fontSize="xs"
+                          fontVariantNumeric="tabular-nums"
+                          textAlign="end"
+                          color="fg.muted"
+                        >
+                          {formatLatencyMs(member.p50TtftMs)}
+                        </Text>
+                        <Text
                           fontSize="xs"
                           fontVariantNumeric="tabular-nums"
                           textAlign={{ base: 'end', sm: 'end' }}
@@ -334,7 +364,7 @@ export function ChannelHealthDialog({
                   <Box borderWidth="1px" borderColor="border" borderRadius="xl" bg="bg.panel" overflow="hidden">
                     <Grid
                       display={{ base: 'none', sm: 'grid' }}
-                      templateColumns="minmax(0, 1.8fr) 76px 80px 56px 76px"
+                      templateColumns="minmax(0, 1.6fr) 72px 76px 48px 72px 72px"
                       columnGap="3"
                       px="3.5"
                       py="2"
@@ -349,14 +379,15 @@ export function ChannelHealthDialog({
                       <Text textAlign="end">可用率</Text>
                       <Text textAlign="end">故障/有效</Text>
                       <Text textAlign="end">404</Text>
-                      <Text textAlign="end">平均 TTFT</Text>
+                      <Text textAlign="end">P50 TTFT</Text>
+                      <Text textAlign="end">P95 TTFT</Text>
                     </Grid>
                     {data.models.map((item) => (
                       <Grid
                         key={item.model}
                         templateColumns={{
                           base: 'minmax(0, 1fr) auto',
-                          sm: 'minmax(0, 1.8fr) 76px 80px 56px 76px',
+                          sm: 'minmax(0, 1.6fr) 72px 76px 48px 72px 72px',
                         }}
                         columnGap="3"
                         rowGap="1"
@@ -410,7 +441,16 @@ export function ChannelHealthDialog({
                           textAlign="end"
                           color="fg.muted"
                         >
-                          {formatLatencyMs(item.avgTtftMs)}
+                          {formatLatencyMs(item.p50TtftMs)}
+                        </Text>
+                        <Text
+                          display={{ base: 'none', sm: 'block' }}
+                          fontSize="xs"
+                          fontVariantNumeric="tabular-nums"
+                          textAlign="end"
+                          color="fg.muted"
+                        >
+                          {formatLatencyMs(item.p95TtftMs)}
                         </Text>
                       </Grid>
                     ))}

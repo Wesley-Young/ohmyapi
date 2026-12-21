@@ -42,6 +42,7 @@ import {
   emptyMetrics,
   evaluateAggregateChannel,
   evaluateLeafChannel,
+  normalizeMetrics,
   shouldRecordTransition,
 } from './evaluator.ts';
 import type { ChannelHealthEventListInput } from './schemas.ts';
@@ -105,6 +106,8 @@ export type ChannelHealthDetail = {
     availabilityRate: number | null;
     effectiveAttempts: number;
     faultCount: number;
+    p50TtftMs: number | null;
+    p95TtftMs: number | null;
     reasons: ChannelHealthReason[];
   }>;
   recentErrors: RecentErrorSample[];
@@ -405,7 +408,7 @@ export class ChannelHealthService implements Disposable {
     const metricsByChannel = new Map<string, ChannelHealthMetrics>();
     let latestEvaluatedAt = 0;
     for (const row of persistedRows) {
-      metricsByChannel.set(row.channelId, row.metrics);
+      metricsByChannel.set(row.channelId, normalizeMetrics(row.metrics));
       const ts = row.evaluatedAt.getTime();
       if (ts > latestEvaluatedAt) latestEvaluatedAt = ts;
     }
@@ -541,6 +544,8 @@ export class ChannelHealthService implements Disposable {
           availabilityRate: health.metrics.availabilityRate,
           effectiveAttempts: health.metrics.effectiveAttempts,
           faultCount: health.metrics.faultCount,
+          p50TtftMs: health.metrics.p50TtftMs,
+          p95TtftMs: health.metrics.p95TtftMs,
           reasons: health.reasons,
         });
         return {
@@ -729,7 +734,7 @@ export class ChannelHealthService implements Disposable {
       currentStatus: event.currentStatus,
       score: event.score,
       reasons: event.reasons,
-      metrics: event.metrics,
+      metrics: normalizeMetrics(event.metrics),
       acknowledgedAt: event.acknowledgedAt?.toISOString() ?? null,
       createdAt: event.createdAt.toISOString(),
     };

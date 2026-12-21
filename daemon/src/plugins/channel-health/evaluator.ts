@@ -83,8 +83,22 @@ export function emptyMetrics(windowMinutes: number): ChannelHealthMetrics {
     availabilityRate: null,
     avgDurationMs: null,
     p95DurationMs: null,
+    ttftCount: 0,
     avgTtftMs: null,
+    p50TtftMs: null,
     p95TtftMs: null,
+  };
+}
+
+/** 兼容升级前持久化的健康指标快照，补齐新增的 TTFT 样本数与 P50 字段。 */
+export function normalizeMetrics(
+  metrics: Omit<ChannelHealthMetrics, 'ttftCount' | 'p50TtftMs'> &
+    Partial<Pick<ChannelHealthMetrics, 'ttftCount' | 'p50TtftMs'>>,
+): ChannelHealthMetrics {
+  return {
+    ...metrics,
+    ttftCount: metrics.ttftCount ?? 0,
+    p50TtftMs: metrics.p50TtftMs ?? null,
   };
 }
 
@@ -106,8 +120,11 @@ export function mergeMetrics(list: readonly ChannelHealthMetrics[], windowMinute
   let weightedDuration = 0;
   let durationWeight = 0;
   let maxP95Duration: number | null = null;
+  let ttftCount = 0;
   let weightedTtft = 0;
   let ttftWeight = 0;
+  let weightedP50Ttft = 0;
+  let p50TtftWeight = 0;
   let maxP95Ttft: number | null = null;
 
   for (const m of list) {
@@ -130,9 +147,15 @@ export function mergeMetrics(list: readonly ChannelHealthMetrics[], windowMinute
     if (m.p95DurationMs !== null) {
       maxP95Duration = maxP95Duration === null ? m.p95DurationMs : Math.max(maxP95Duration, m.p95DurationMs);
     }
-    if (m.avgTtftMs !== null && m.successCount > 0) {
-      weightedTtft += m.avgTtftMs * m.successCount;
-      ttftWeight += m.successCount;
+    ttftCount += m.ttftCount;
+    const avgWeight = m.ttftCount > 0 ? m.ttftCount : m.avgTtftMs !== null ? m.successCount : 0;
+    if (m.avgTtftMs !== null && avgWeight > 0) {
+      weightedTtft += m.avgTtftMs * avgWeight;
+      ttftWeight += avgWeight;
+    }
+    if (m.p50TtftMs !== null && m.ttftCount > 0) {
+      weightedP50Ttft += m.p50TtftMs * m.ttftCount;
+      p50TtftWeight += m.ttftCount;
     }
     if (m.p95TtftMs !== null) {
       maxP95Ttft = maxP95Ttft === null ? m.p95TtftMs : Math.max(maxP95Ttft, m.p95TtftMs);
@@ -156,7 +179,9 @@ export function mergeMetrics(list: readonly ChannelHealthMetrics[], windowMinute
     availabilityRate: effectiveAttempts > 0 ? roundRate(successCount / effectiveAttempts) : null,
     avgDurationMs: durationWeight > 0 ? Math.round(weightedDuration / durationWeight) : null,
     p95DurationMs: maxP95Duration,
+    ttftCount,
     avgTtftMs: ttftWeight > 0 ? Math.round(weightedTtft / ttftWeight) : null,
+    p50TtftMs: p50TtftWeight > 0 ? Math.round(weightedP50Ttft / p50TtftWeight) : null,
     p95TtftMs: maxP95Ttft,
   };
 }

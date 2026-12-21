@@ -150,6 +150,8 @@ export const requestAttempts = pgTable(
     startedAt: timestamp('started_at', { withTimezone: true }).defaultNow().notNull(),
     dispatchedAt: timestamp('dispatched_at', { withTimezone: true }),
     finishedAt: timestamp('finished_at', { withTimezone: true }),
+    /** 仅流式尝试：从本次尝试发往上游到收到首个非空生成内容的耗时（毫秒）。 */
+    ttftMs: integer('ttft_ms'),
     noExecution: boolean('no_execution'),
     httpStatus: integer('http_status'),
     upstreamRequestId: text('upstream_request_id'),
@@ -162,6 +164,7 @@ export const requestAttempts = pgTable(
     index('request_attempts_time_idx').on(table.startedAt),
     check('request_attempt_sequence_positive', sql`${table.sequence} > 0`),
     check('request_attempt_leaf_channel', sql`${table.channelType} <> 'aggregate'`),
+    check('request_attempt_ttft_nonnegative', sql`${table.ttftMs} is null or ${table.ttftMs} >= 0`),
   ],
 );
 

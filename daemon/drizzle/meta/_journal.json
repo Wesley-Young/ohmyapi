@@ -288,6 +288,13 @@
       "when": 1797813629216,
       "tag": "0040_channel_health_audit",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1797815093420,
+      "tag": "0041_attempt_ttft_health_metrics",
+      "breakpoints": true
     }
   ]
 }

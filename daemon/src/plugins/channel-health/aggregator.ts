@@ -24,7 +24,9 @@ type RawMetricsRow = {
   failover_count: number;
   avg_duration_ms: number | null;
   p95_duration_ms: number | null;
+  ttft_count: number;
   avg_ttft_ms: number | null;
+  p50_ttft_ms: number | null;
   p95_ttft_ms: number | null;
 };
 
@@ -45,7 +47,9 @@ export type TimelinePoint = {
   availabilityRate: number | null;
   avgDurationMs: number | null;
   p95DurationMs: number | null;
+  ttftCount: number;
   avgTtftMs: number | null;
+  p50TtftMs: number | null;
   p95TtftMs: number | null;
 };
 
@@ -63,7 +67,10 @@ export type ModelHealthBreakdown = {
   otherErrorCount: number;
   availabilityRate: number | null;
   avgDurationMs: number | null;
+  ttftCount: number;
   avgTtftMs: number | null;
+  p50TtftMs: number | null;
+  p95TtftMs: number | null;
 };
 
 export type RecentErrorSample = {
@@ -109,6 +116,20 @@ const classifiedCaseSql = sql`
   END
 `;
 
+/**
+ * 尝试级 TTFT：优先使用本次尝试从发往上游开始计量的 ttft_ms，避免 failover 前序尝试与网关前置耗时污染；
+ * 对迁移前的历史记录仅在首次尝试（sequence = 1）时回退到请求级 r.ttft_ms。
+ */
+const attemptTtftSql = sql`
+  CASE
+    WHEN ra.status = 'completed' AND ra.ttft_ms IS NOT NULL
+      THEN ra.ttft_ms::double precision
+    WHEN ra.status = 'completed' AND ra.sequence = 1 AND r.ttft_ms IS NOT NULL
+      THEN r.ttft_ms::double precision
+    ELSE NULL
+  END
+`;
+
 /** 将指定时间起点之后的叶子渠道尝试按 5 分钟分桶写入 channel_health_buckets（幂等 upsert）。 */
 export async function rollupHealthBuckets(db: Executor, since: Date) {
   const bucketSince = floorToBucket(since);
@@ -124,11 +145,7 @@ export async function rollupHealthBuckets(db: Executor, since: Date) {
             THEN GREATEST(0, EXTRACT(EPOCH FROM (ra.finished_at - ra.started_at)) * 1000)::double precision
           ELSE NULL
         END AS duration_ms,
-        CASE
-          WHEN ra.status = 'completed' AND r.ttft_ms IS NOT NULL
-            THEN r.ttft_ms::double precision
-          ELSE NULL
-        END AS ttft_ms
+        ${attemptTtftSql} AS ttft_ms
       FROM request_attempts ra
       LEFT JOIN requests r ON r.id = ra.request_id
       WHERE ra.started_at >= ${bucketSince}
@@ -152,6 +169,7 @@ export async function rollupHealthBuckets(db: Executor, since: Date) {
       p95_duration_ms,
       ttft_sum_ms,
       ttft_count,
+      p50_ttft_ms,
       p95_ttft_ms,
       updated_at
     )
@@ -173,6 +191,7 @@ export async function rollupHealthBuckets(db: Executor, since: Date) {
       round(percentile_cont(0.95) WITHIN GROUP (ORDER BY duration_ms))::int AS p95_duration_ms,
       coalesce(round(sum(ttft_ms))::bigint, 0) AS ttft_sum_ms,
       count(ttft_ms)::int AS ttft_count,
+      round(percentile_cont(0.50) WITHIN GROUP (ORDER BY ttft_ms))::int AS p50_ttft_ms,
       round(percentile_cont(0.95) WITHIN GROUP (ORDER BY ttft_ms))::int AS p95_ttft_ms,
       now()
     FROM classified
@@ -193,6 +212,7 @@ export async function rollupHealthBuckets(db: Executor, since: Date) {
       p95_duration_ms = EXCLUDED.p95_duration_ms,
       ttft_sum_ms = EXCLUDED.ttft_sum_ms,
       ttft_count = EXCLUDED.ttft_count,
+      p50_ttft_ms = EXCLUDED.p50_ttft_ms,
       p95_ttft_ms = EXCLUDED.p95_ttft_ms,
       updated_at = now()
   `);
@@ -223,11 +243,7 @@ export async function queryWindowMetrics(
             THEN GREATEST(0, EXTRACT(EPOCH FROM (ra.finished_at - ra.started_at)) * 1000)::double precision
           ELSE NULL
         END AS duration_ms,
-        CASE
-          WHEN ra.status = 'completed' AND r.ttft_ms IS NOT NULL
-            THEN r.ttft_ms::double precision
-          ELSE NULL
-        END AS ttft_ms
+        ${attemptTtftSql} AS ttft_ms
       FROM request_attempts ra
       LEFT JOIN requests r ON r.id = ra.request_id
       WHERE ra.started_at >= ${since}
@@ -248,7 +264,9 @@ export async function queryWindowMetrics(
       count(*) FILTER (WHERE is_failover)::int AS failover_count,
       round(avg(duration_ms))::int AS avg_duration_ms,
       round(percentile_cont(0.95) WITHIN GROUP (ORDER BY duration_ms))::int AS p95_duration_ms,
+      count(ttft_ms)::int AS ttft_count,
       round(avg(ttft_ms))::int AS avg_ttft_ms,
+      round(percentile_cont(0.50) WITHIN GROUP (ORDER BY ttft_ms))::int AS p50_ttft_ms,
       round(percentile_cont(0.95) WITHIN GROUP (ORDER BY ttft_ms))::int AS p95_ttft_ms
     FROM classified
     GROUP BY channel_id
@@ -281,7 +299,9 @@ export async function queryWindowMetrics(
       availabilityRate: effectiveAttempts > 0 ? roundRate(successCount / effectiveAttempts) : null,
       avgDurationMs: row.avg_duration_ms === null ? null : Number(row.avg_duration_ms),
       p95DurationMs: row.p95_duration_ms === null ? null : Number(row.p95_duration_ms),
+      ttftCount: Number(row.ttft_count),
       avgTtftMs: row.avg_ttft_ms === null ? null : Number(row.avg_ttft_ms),
+      p50TtftMs: row.p50_ttft_ms === null ? null : Number(row.p50_ttft_ms),
       p95TtftMs: row.p95_ttft_ms === null ? null : Number(row.p95_ttft_ms),
     });
   }
@@ -323,7 +343,9 @@ export async function queryBucketTimeline(
         availabilityRate: null,
         avgDurationMs: null,
         p95DurationMs: null,
+        ttftCount: 0,
         avgTtftMs: null,
+        p50TtftMs: null,
         p95TtftMs: null,
       },
     };
@@ -346,6 +368,8 @@ export async function queryBucketTimeline(
     p95_duration_ms: number | null;
     ttft_sum_ms: string | number;
     ttft_count: number;
+    p50_ttft_ms: number | null;
+    p50_ttft_count: number;
     p95_ttft_ms: number | null;
   };
 
@@ -367,6 +391,11 @@ export async function queryBucketTimeline(
       max(p95_duration_ms)::int AS p95_duration_ms,
       sum(ttft_sum_ms)::bigint AS ttft_sum_ms,
       sum(ttft_count)::int AS ttft_count,
+      round(
+        sum(p50_ttft_ms::double precision * ttft_count) FILTER (WHERE p50_ttft_ms IS NOT NULL)
+        / nullif(sum(ttft_count) FILTER (WHERE p50_ttft_ms IS NOT NULL), 0)
+      )::int AS p50_ttft_ms,
+      coalesce(sum(ttft_count) FILTER (WHERE p50_ttft_ms IS NOT NULL), 0)::int AS p50_ttft_count,
       max(p95_ttft_ms)::int AS p95_ttft_ms
     FROM channel_health_buckets
     WHERE channel_id IN (${sql.join(
@@ -393,6 +422,8 @@ export async function queryBucketTimeline(
   let p95Duration: number | null = null;
   let ttftSum = 0;
   let ttftCount = 0;
+  let p50TtftWeighted = 0;
+  let p50TtftWeight = 0;
   let p95Ttft: number | null = null;
 
   const byStart = new Map<number, TimelinePoint>();
@@ -412,6 +443,8 @@ export async function queryBucketTimeline(
     const tSum = Number(row.ttft_sum_ms);
     const tCnt = Number(row.ttft_count);
     const p95D = row.p95_duration_ms === null ? null : Number(row.p95_duration_ms);
+    const p50T = row.p50_ttft_ms === null ? null : Number(row.p50_ttft_ms);
+    const p50Cnt = Number(row.p50_ttft_count);
     const p95T = row.p95_ttft_ms === null ? null : Number(row.p95_ttft_ms);
 
     totalAttempts += Number(row.total_count);
@@ -429,6 +462,10 @@ export async function queryBucketTimeline(
     if (p95D !== null) p95Duration = p95Duration === null ? p95D : Math.max(p95Duration, p95D);
     ttftSum += tSum;
     ttftCount += tCnt;
+    if (p50T !== null && p50Cnt > 0) {
+      p50TtftWeighted += p50T * p50Cnt;
+      p50TtftWeight += p50Cnt;
+    }
     if (p95T !== null) p95Ttft = p95Ttft === null ? p95T : Math.max(p95Ttft, p95T);
 
     byStart.set(startMs, {
@@ -448,7 +485,9 @@ export async function queryBucketTimeline(
       availabilityRate: effective > 0 ? roundRate(s / effective) : null,
       avgDurationMs: dCnt > 0 ? Math.round(dSum / dCnt) : null,
       p95DurationMs: p95D,
+      ttftCount: tCnt,
       avgTtftMs: tCnt > 0 ? Math.round(tSum / tCnt) : null,
+      p50TtftMs: p50T,
       p95TtftMs: p95T,
     });
   }
@@ -478,7 +517,9 @@ export async function queryBucketTimeline(
         availabilityRate: null,
         avgDurationMs: null,
         p95DurationMs: null,
+        ttftCount: 0,
         avgTtftMs: null,
+        p50TtftMs: null,
         p95TtftMs: null,
       },
     );
@@ -505,7 +546,9 @@ export async function queryBucketTimeline(
       availabilityRate: effectiveAttempts > 0 ? roundRate(successCount / effectiveAttempts) : null,
       avgDurationMs: durationCount > 0 ? Math.round(durationSum / durationCount) : null,
       p95DurationMs: p95Duration,
+      ttftCount,
       avgTtftMs: ttftCount > 0 ? Math.round(ttftSum / ttftCount) : null,
+      p50TtftMs: p50TtftWeight > 0 ? Math.round(p50TtftWeighted / p50TtftWeight) : null,
       p95TtftMs: p95Ttft,
     },
   };
@@ -530,7 +573,10 @@ export async function queryModelBreakdown(
     upstream_error_count: number;
     other_error_count: number;
     avg_duration_ms: number | null;
+    ttft_count: number;
     avg_ttft_ms: number | null;
+    p50_ttft_ms: number | null;
+    p95_ttft_ms: number | null;
   };
   const result = await db.execute<Row>(sql`
     WITH classified AS (
@@ -542,11 +588,7 @@ export async function queryModelBreakdown(
             THEN GREATEST(0, EXTRACT(EPOCH FROM (ra.finished_at - ra.started_at)) * 1000)::double precision
           ELSE NULL
         END AS duration_ms,
-        CASE
-          WHEN ra.status = 'completed' AND r.ttft_ms IS NOT NULL
-            THEN r.ttft_ms::double precision
-          ELSE NULL
-        END AS ttft_ms
+        ${attemptTtftSql} AS ttft_ms
       FROM request_attempts ra
       LEFT JOIN requests r ON r.id = ra.request_id
       WHERE ra.channel_id IN (${sql.join(
@@ -567,7 +609,10 @@ export async function queryModelBreakdown(
       count(*) FILTER (WHERE category = 'upstream')::int AS upstream_error_count,
       count(*) FILTER (WHERE category = 'other')::int AS other_error_count,
       round(avg(duration_ms))::int AS avg_duration_ms,
-      round(avg(ttft_ms))::int AS avg_ttft_ms
+      count(ttft_ms)::int AS ttft_count,
+      round(avg(ttft_ms))::int AS avg_ttft_ms,
+      round(percentile_cont(0.50) WITHIN GROUP (ORDER BY ttft_ms))::int AS p50_ttft_ms,
+      round(percentile_cont(0.95) WITHIN GROUP (ORDER BY ttft_ms))::int AS p95_ttft_ms
     FROM classified
     GROUP BY model
     ORDER BY
@@ -601,7 +646,10 @@ export async function queryModelBreakdown(
       otherErrorCount,
       availabilityRate: effectiveAttempts > 0 ? roundRate(successCount / effectiveAttempts) : null,
       avgDurationMs: row.avg_duration_ms === null ? null : Number(row.avg_duration_ms),
+      ttftCount: Number(row.ttft_count),
       avgTtftMs: row.avg_ttft_ms === null ? null : Number(row.avg_ttft_ms),
+      p50TtftMs: row.p50_ttft_ms === null ? null : Number(row.p50_ttft_ms),
+      p95TtftMs: row.p95_ttft_ms === null ? null : Number(row.p95_ttft_ms),
     };
   });
 }

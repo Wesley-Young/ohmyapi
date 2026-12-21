@@ -77,7 +77,9 @@ export type ChannelHealthMetrics = {
   availabilityRate: number | null;
   avgDurationMs: number | null;
   p95DurationMs: number | null;
+  ttftCount: number;
   avgTtftMs: number | null;
+  p50TtftMs: number | null;
   p95TtftMs: number | null;
 };
 
@@ -104,6 +106,7 @@ export const channelHealthBuckets = pgTable(
     p95DurationMs: integer('p95_duration_ms'),
     ttftSumMs: bigint('ttft_sum_ms', { mode: 'number' }).default(0).notNull(),
     ttftCount: integer('ttft_count').default(0).notNull(),
+    p50TtftMs: integer('p50_ttft_ms'),
     p95TtftMs: integer('p95_ttft_ms'),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
   },

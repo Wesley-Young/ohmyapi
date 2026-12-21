@@ -25,7 +25,7 @@ type Tab = 'overview' | 'alerts' | 'all';
 
 const overviewOuterColumns = {
   base: 'minmax(0, 1fr) auto',
-  lg: 'minmax(0, 1.35fr) minmax(0, 2.65fr) 52px',
+  lg: 'minmax(0, 1.2fr) minmax(0, 2.8fr) 52px',
 };
 const overviewOuterAreas = {
   base: `"identity actions" "metrics metrics"`,
@@ -33,7 +33,7 @@ const overviewOuterAreas = {
 };
 const overviewMetricColumns = {
   base: 'repeat(2, minmax(0, 1fr))',
-  lg: '104px 96px 96px 96px 76px',
+  lg: '96px 84px 84px 84px 92px 68px',
 };
 
 const eventOuterColumns = {
@@ -171,6 +171,7 @@ export default function ChannelHealth() {
                 <Grid templateColumns={overviewMetricColumns} columnGap={{ base: '3', xl: '4' }} minW="0">
                   <Text>状态</Text>
                   <Text textAlign="end">可用率</Text>
+                  <Text textAlign="end">P50 TTFT</Text>
                   <Text textAlign="end">P95 TTFT</Text>
                   <Text textAlign="end">故障 / 有效</Text>
                   <Text textAlign="end">健康分</Text>
@@ -273,6 +274,15 @@ export default function ChannelHealth() {
                               }
                             >
                               {formatAvailabilityRate(item.metrics.availabilityRate)}
+                            </Text>
+                          </HStack>
+
+                          <HStack justify={{ base: 'start', lg: 'end' }} gap="1.5" minW="0">
+                            <Text as="span" display={{ base: 'inline', lg: 'none' }} fontSize="xs" color="fg.muted">
+                              P50 TTFT
+                            </Text>
+                            <Text fontSize="sm" color="fg.muted" fontVariantNumeric="tabular-nums">
+                              {formatLatencyMs(item.metrics.p50TtftMs)}
                             </Text>
                           </HStack>
 

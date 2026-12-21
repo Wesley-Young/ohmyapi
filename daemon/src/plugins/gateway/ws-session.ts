@@ -1013,7 +1013,7 @@ export class ResponsesWebSocketSession implements ManagedWebSocketSession {
         options.onModeration(moderation);
       }
 
-      session.dispatched = true;
+      session.markDispatched();
       let opened: Awaited<ReturnType<OutboundHttp['openWebSocket']>>;
       try {
         opened = await deps.outbound.openWebSocket(prepared.url, {
@@ -1220,7 +1220,7 @@ export class ResponsesWebSocketSession implements ManagedWebSocketSession {
     session.collector.output = moderation?.output;
     options.onModeration(moderation);
 
-    session.dispatched = true;
+    session.markDispatched();
     session.httpStatus = 200;
     session.upstreamStatus = 101;
     const outboundPayload = buildResponsesWebSocketCreate(prepared.body, {

@@ -6,7 +6,7 @@ import { OutputTokenEstimate } from '../billing/estimation.ts';
 export class StreamUsageEstimate implements OutputSink {
   started = false;
   readonly output = new OutputTokenEstimate();
-  /** 首末非空内容事件的到达时间，正文、推理和工具调用都计入。 */
+  /** 首末非空内容事件的单调时钟到达时刻（ms），正文、推理和工具调用都计入。 */
   firstOutputAt?: number;
   lastOutputAt?: number;
   private eventAt = 0;
@@ -29,7 +29,7 @@ export class StreamUsageEstimate implements OutputSink {
   }
 
   observe(protocol: ApiProtocol, data: Record<string, unknown>) {
-    this.eventAt = Date.now();
+    this.eventAt = performance.now();
     const hadOutput = this.hasOutput;
     protocol.observeOutput(data, this);
     return !hadOutput && this.hasOutput;

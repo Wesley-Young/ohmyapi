@@ -64,8 +64,10 @@ const healthMetricsSchema = z
     availabilityRate: z.number().nullable().meta({ description: '可用率，0–1；无有效样本时为 null' }),
     avgDurationMs: z.number().int().nullable().meta({ description: '成功尝试的平均总耗时，毫秒' }),
     p95DurationMs: z.number().int().nullable().meta({ description: '成功尝试的 P95 总耗时，毫秒' }),
-    avgTtftMs: z.number().int().nullable().meta({ description: '流式请求的平均首字延迟，毫秒' }),
-    p95TtftMs: z.number().int().nullable().meta({ description: '流式请求的 P95 首字延迟，毫秒' }),
+    ttftCount: z.number().int().meta({ description: '计入首字延迟统计的成功流式尝试数' }),
+    avgTtftMs: z.number().int().nullable().meta({ description: '单次成功流式尝试的平均首字延迟，毫秒' }),
+    p50TtftMs: z.number().int().nullable().meta({ description: '单次成功流式尝试的 P50 首字延迟，毫秒' }),
+    p95TtftMs: z.number().int().nullable().meta({ description: '单次成功流式尝试的 P95 首字延迟，毫秒' }),
   })
   .meta({ id: 'ChannelHealthMetrics' });
 
@@ -140,7 +142,9 @@ const timelinePointSchema = z
     availabilityRate: z.number().nullable(),
     avgDurationMs: z.number().int().nullable(),
     p95DurationMs: z.number().int().nullable(),
+    ttftCount: z.number().int(),
     avgTtftMs: z.number().int().nullable(),
+    p50TtftMs: z.number().int().nullable(),
     p95TtftMs: z.number().int().nullable(),
   })
   .meta({ id: 'ChannelHealthTimelinePoint' });
@@ -160,7 +164,10 @@ const modelBreakdownSchema = z
     otherErrorCount: z.number().int(),
     availabilityRate: z.number().nullable(),
     avgDurationMs: z.number().int().nullable(),
+    ttftCount: z.number().int(),
     avgTtftMs: z.number().int().nullable(),
+    p50TtftMs: z.number().int().nullable(),
+    p95TtftMs: z.number().int().nullable(),
   })
   .meta({ id: 'ChannelHealthModelBreakdown' });
 
@@ -193,6 +200,8 @@ const memberHealthSchema = z.object({
   availabilityRate: z.number().nullable(),
   effectiveAttempts: z.number().int(),
   faultCount: z.number().int(),
+  p50TtftMs: z.number().int().nullable(),
+  p95TtftMs: z.number().int().nullable(),
   reasons: z.array(healthReasonSchema),
 });
 
