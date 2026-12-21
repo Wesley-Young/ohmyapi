@@ -203,6 +203,8 @@ export function ModelImport({
                 />
                 <SelectField
                   label="供应商（留空显示全部）"
+                  placeholder="全部供应商"
+                  clearable
                   value={providerId}
                   options={providers}
                   onChange={(value) => {

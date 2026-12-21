@@ -1,4 +1,6 @@
-import { Checkbox, Field, NativeSelect } from '@chakra-ui/react';
+import { Checkbox } from '@chakra-ui/react';
+
+import { SelectCombobox, type SelectComboboxProps } from './combobox';
 
 export function EnabledField({ value, onChange }: { value: boolean; onChange: (value: boolean) => void }) {
   return (
@@ -10,33 +12,6 @@ export function EnabledField({ value, onChange }: { value: boolean; onChange: (v
   );
 }
 
-export function SelectField({
-  label,
-  value,
-  onChange,
-  options,
-  disabled,
-}: {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  options: { id: string; name: string }[];
-  disabled?: boolean;
-}) {
-  return (
-    <Field.Root>
-      <Field.Label>{label}</Field.Label>
-      <NativeSelect.Root disabled={disabled}>
-        <NativeSelect.Field aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}>
-          <option value="">请选择</option>
-          {options.map((o) => (
-            <option key={o.id} value={o.id}>
-              {o.name}
-            </option>
-          ))}
-        </NativeSelect.Field>
-        <NativeSelect.Indicator />
-      </NativeSelect.Root>
-    </Field.Root>
-  );
+export function SelectField(props: SelectComboboxProps) {
+  return <SelectCombobox {...props} />;
 }

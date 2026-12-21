@@ -1,5 +1,5 @@
-import { Field, HStack, NativeSelect, Stack } from '@chakra-ui/react';
-import { useState } from 'react';
+import { HStack, Stack } from '@chakra-ui/react';
+import { useMemo, useState } from 'react';
 
 import { type AccessEndpoint, pickAccessEndpoint, storedAccessEndpointId } from '../lib/access-endpoints';
 import {
@@ -10,6 +10,7 @@ import {
   supportsCCSwitch,
 } from '../lib/cc-switch';
 import { AccessEndpointField } from './access-endpoint-field';
+import { SelectCombobox } from './combobox';
 import { type ExportKey, KeyExportDialog, keyExpired } from './key-export-dialog';
 import { ErrorText, FormInput, PrimaryButton } from './ui';
 
@@ -47,6 +48,11 @@ function ExportForm({
   const [submitted, setSubmitted] = useState(false);
   const [launchError, setLaunchError] = useState<string>();
   const fields = ccSwitchModelFields(app.id);
+  const appOptions = useMemo(() => applications.map((item) => ({ id: item.id, name: item.label })), [applications]);
+  const modelOptions = useMemo(
+    () => apiKey.models.map((model) => ({ id: model.name, name: model.name })),
+    [apiKey.models],
+  );
   const modelError = (field: (typeof fields)[number]) => {
     const value = models[field.key];
     if (!value) return field.required ? '请选择主模型' : undefined;
@@ -82,29 +88,19 @@ function ExportForm({
       }}
     >
       <Stack gap="5">
-        <Field.Root>
-          <Field.Label>配置类型</Field.Label>
-          <NativeSelect.Root>
-            <NativeSelect.Field
-              value={app.id}
-              onChange={(event) => {
-                const nextApp = applications.find((item) => item.id === event.target.value);
-                if (!nextApp) return;
-                setAppId(nextApp.id);
-                setModels({});
-                setSubmitted(false);
-                setLaunchError(undefined);
-              }}
-            >
-              {applications.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.label}
-                </option>
-              ))}
-            </NativeSelect.Field>
-            <NativeSelect.Indicator />
-          </NativeSelect.Root>
-        </Field.Root>
+        <SelectCombobox
+          label="配置类型"
+          value={app.id}
+          options={appOptions}
+          onChange={(nextId) => {
+            const nextApp = applications.find((item) => item.id === nextId);
+            if (!nextApp) return;
+            setAppId(nextApp.id);
+            setModels({});
+            setSubmitted(false);
+            setLaunchError(undefined);
+          }}
+        />
         <AccessEndpointField options={accessEndpoints} value={accessEndpoint} onChange={setAccessEndpointId} />
         <FormInput
           label="配置名称"
@@ -117,27 +113,18 @@ function ExportForm({
         {fields.map((field) => {
           const error = modelError(field);
           return (
-            <Field.Root key={field.key} required={field.required} invalid={submitted && Boolean(error)}>
-              <Field.Label>
-                {field.label}
-                {field.required && <Field.RequiredIndicator />}
-              </Field.Label>
-              <NativeSelect.Root>
-                <NativeSelect.Field
-                  value={models[field.key] ?? ''}
-                  onChange={(event) => setModels({ ...models, [field.key]: event.target.value })}
-                >
-                  <option value="">{field.required ? '选择模型' : '不指定'}</option>
-                  {apiKey.models.map((model) => (
-                    <option key={model.id} value={model.name}>
-                      {model.name}
-                    </option>
-                  ))}
-                </NativeSelect.Field>
-                <NativeSelect.Indicator />
-              </NativeSelect.Root>
-              {submitted && error && <Field.ErrorText>{error}</Field.ErrorText>}
-            </Field.Root>
+            <SelectCombobox
+              key={field.key}
+              label={field.label}
+              required={field.required}
+              clearable={!field.required}
+              placeholder={field.required ? '选择模型' : '不指定'}
+              emptyText="没有匹配的模型"
+              value={models[field.key] ?? ''}
+              options={modelOptions}
+              error={submitted ? error : undefined}
+              onChange={(next) => setModels({ ...models, [field.key]: next })}
+            />
           );
         })}
         <ErrorText>{launchError}</ErrorText>

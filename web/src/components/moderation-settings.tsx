@@ -42,6 +42,7 @@ export function ModerationSettings({ settings, onClose }: { settings: Settings; 
             <SelectField
               label="审核接口"
               value={endpoint}
+              disabled={task.isPending}
               onChange={(value) => {
                 const next = settings.endpoints.find((candidate) => candidate === value);
                 if (!next) return;
@@ -54,6 +55,9 @@ export function ModerationSettings({ settings, onClose }: { settings: Settings; 
             <Stack gap="2">
               <SelectField
                 label="审核渠道"
+                placeholder="不选择（停用审计）"
+                clearable
+                disabled={task.isPending}
                 value={channelId}
                 onChange={setChannelId}
                 options={channels.map((channel) => ({

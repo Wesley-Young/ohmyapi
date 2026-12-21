@@ -1,6 +1,8 @@
-import { Input, NativeSelect, Stack, type StackProps } from '@chakra-ui/react';
+import { Input, Stack, type StackProps } from '@chakra-ui/react';
+import { useMemo } from 'react';
 
 import { type BrandFilter, brandOptions } from '../lib/model-brands';
+import { SelectCombobox } from './combobox';
 
 export type ModelFilterValue = { search: string; brand: BrandFilter | '' };
 export const emptyModelFilter: ModelFilterValue = { search: '', brand: '' };
@@ -16,7 +18,7 @@ export function ModelFilter({
   value: ModelFilterValue;
   onChange: (value: ModelFilterValue) => void;
 } & Omit<StackProps, 'onChange'>) {
-  const options = brandOptions(models);
+  const options = useMemo(() => brandOptions(models), [models]);
   return (
     <Stack direction={{ base: 'column', sm: 'row' }} gap="2" {...props}>
       <Input
@@ -27,23 +29,17 @@ export function ModelFilter({
         value={value.search}
         onChange={(e) => onChange({ ...value, search: e.target.value })}
       />
-      <NativeSelect.Root size="sm">
-        <NativeSelect.Field
-          aria-label="厂商"
-          value={value.brand}
-          onChange={(e) =>
-            onChange({ ...value, brand: options.find((option) => option.id === e.target.value)?.id ?? '' })
-          }
-        >
-          <option value="">全部厂商</option>
-          {options.map((option) => (
-            <option key={option.id} value={option.id}>
-              {option.name}
-            </option>
-          ))}
-        </NativeSelect.Field>
-        <NativeSelect.Indicator />
-      </NativeSelect.Root>
+      <SelectCombobox
+        size="sm"
+        label="厂商"
+        hideLabel
+        placeholder="全部厂商"
+        emptyText="没有匹配的厂商"
+        clearable
+        value={value.brand}
+        options={options}
+        onChange={(next) => onChange({ ...value, brand: options.find((option) => option.id === next)?.id ?? '' })}
+      />
     </Stack>
   );
 }

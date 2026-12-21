@@ -1,4 +1,4 @@
-import { Button, Checkbox, Field, HStack, NativeSelect, Stack, Text } from '@chakra-ui/react';
+import { Button, Checkbox, HStack, Stack, Text } from '@chakra-ui/react';
 import type { RouterOutputs } from '@ohmyapi/daemon/trpc';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
@@ -9,9 +9,15 @@ import { modelVendorOf } from '../lib/model-brands';
 import { queryClient, trpc } from '../lib/trpc';
 import { ModelLabel } from './brand-icon';
 import { type ChannelOption, ChannelSelect } from './channel-select';
+import { SelectCombobox } from './combobox';
 import { ErrorText, FormDialog, FormInput, PrimaryButton } from './ui';
 
 type ApiKey = RouterOutputs['keys']['list']['items'][number];
+
+const modelPermissionOptions = [
+  { id: 'all', name: '渠道内全部模型' },
+  { id: 'selected', name: '指定模型' },
+] as const;
 
 /** 创建或编辑 Key。编辑时以现有 Key 的设置为初始值。 */
 export function KeyForm({
@@ -136,20 +142,12 @@ export function KeyForm({
             onChange={(e) => setExpiresAt(e.target.value)}
             helper="留空表示长期有效"
           />
-          <Field.Root>
-            <Field.Label>模型权限</Field.Label>
-            <NativeSelect.Root>
-              <NativeSelect.Field
-                aria-label="模型权限"
-                value={restricted ? 'selected' : 'all'}
-                onChange={(e) => setRestricted(e.target.value === 'selected')}
-              >
-                <option value="all">渠道内全部模型</option>
-                <option value="selected">指定模型</option>
-              </NativeSelect.Field>
-              <NativeSelect.Indicator />
-            </NativeSelect.Root>
-          </Field.Root>
+          <SelectCombobox
+            label="模型权限"
+            value={restricted ? 'selected' : 'all'}
+            options={modelPermissionOptions}
+            onChange={(next) => setRestricted(next === 'selected')}
+          />
           {restricted && (
             <Stack gap="2">
               {models.map((m) => (

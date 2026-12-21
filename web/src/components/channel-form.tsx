@@ -1,4 +1,4 @@
-import { Box, Button, Checkbox, Field, Grid, HStack, Input, NativeSelect, Stack, Text } from '@chakra-ui/react';
+import { Box, Button, Checkbox, Field, Grid, HStack, Input, Stack, Text } from '@chakra-ui/react';
 import type { RouterOutputs } from '@ohmyapi/daemon/trpc';
 import { useMutation } from '@tanstack/react-query';
 import { Check, KeyRound } from 'lucide-react';
@@ -27,6 +27,7 @@ import {
   channelModelsInput,
   effectiveUpstream,
 } from './channel-models';
+import { SelectCombobox } from './combobox';
 import { SubscriptionAccess, type SubscriptionAccessMode, SubscriptionAccount } from './subscription-access';
 import { ErrorText, FormInput } from './ui';
 import { type FetchedModels, UpstreamImport } from './upstream-import';
@@ -457,26 +458,22 @@ export function ChannelForm({
                     <Text fontSize="xs" color="fg.muted" flexShrink="0">
                       配置模板
                     </Text>
-                    <NativeSelect.Root size="xs" maxW="240px">
-                      <NativeSelect.Field
-                        aria-label="选择配置模板"
-                        value={activeTemplate.id}
-                        onChange={(event) => {
-                          const choice = templateChoices.find((item) => item.channel.id === event.target.value);
-                          if (choice) applyTemplate(choice);
-                        }}
-                      >
-                        {templateChoices.map(({ channel }) => (
-                          <option key={channel.id} value={channel.id}>
-                            {channel.name}
-                            {channel.subscription
-                              ? ` (${subscriptionProviderLabels[channel.subscription.provider]})`
-                              : ''}
-                          </option>
-                        ))}
-                      </NativeSelect.Field>
-                      <NativeSelect.Indicator />
-                    </NativeSelect.Root>
+                    <SelectCombobox
+                      size="xs"
+                      maxW="240px"
+                      label="选择配置模板"
+                      hideLabel
+                      disabled={busy}
+                      value={activeTemplate.id}
+                      options={templateChoices.map(({ channel }) => ({
+                        id: channel.id,
+                        name: `${channel.name}${channel.subscription ? ` (${subscriptionProviderLabels[channel.subscription.provider]})` : ''}`,
+                      }))}
+                      onChange={(nextId) => {
+                        const choice = templateChoices.find((item) => item.channel.id === nextId);
+                        if (choice) applyTemplate(choice);
+                      }}
+                    />
                   </HStack>
                 )}
               </Stack>
@@ -611,30 +608,23 @@ export function ChannelForm({
                   </Field.Root>
                 ) : null}
                 {!initial && !fromTemplate && sameProviderTemplates.length > 0 && (
-                  <Field.Root>
-                    <Field.Label>复用已有配置（可选）</Field.Label>
-                    <NativeSelect.Root disabled={busy}>
-                      <NativeSelect.Field
-                        aria-label="复用已有配置"
-                        value={pickedTemplateId}
-                        onChange={(event) => pickTemplate(event.target.value)}
-                      >
-                        <option value="">不复用（使用默认配置）</option>
-                        {sameProviderTemplates.map((channel) => (
-                          <option key={channel.id} value={channel.id}>
-                            {channel.name}
-                            {channel.subscription?.email ? `（${channel.subscription.email}）` : ''}
-                          </option>
-                        ))}
-                      </NativeSelect.Field>
-                      <NativeSelect.Indicator />
-                    </NativeSelect.Root>
-                    {pickedTemplate && (
-                      <Field.HelperText>
-                        已预填「{pickedTemplate.name}」的 {available.length} 个模型、端点、代理及运行配置
-                      </Field.HelperText>
-                    )}
-                  </Field.Root>
+                  <SelectCombobox
+                    label="复用已有配置（可选）"
+                    placeholder="不复用（使用默认配置）"
+                    clearable
+                    disabled={busy}
+                    value={pickedTemplateId}
+                    options={sameProviderTemplates.map((channel) => ({
+                      id: channel.id,
+                      name: `${channel.name}${channel.subscription?.email ? `（${channel.subscription.email}）` : ''}`,
+                    }))}
+                    helper={
+                      pickedTemplate
+                        ? `已预填「${pickedTemplate.name}」的 ${available.length} 个模型、端点、代理及运行配置`
+                        : undefined
+                    }
+                    onChange={pickTemplate}
+                  />
                 )}
                 <SubscriptionAccess
                   provider={provider}
@@ -675,25 +665,16 @@ export function ChannelForm({
                         templateColumns={{ base: 'minmax(0, 1fr)', sm: 'minmax(0, 1fr) 5.5rem 5.5rem' }}
                         alignItems="end"
                       >
-                        <Field.Root>
-                          <Field.Label fontSize="xs" color="fg.muted">
-                            目标聚合渠道
-                          </Field.Label>
-                          <NativeSelect.Root size="sm">
-                            <NativeSelect.Field
-                              aria-label="目标聚合渠道"
-                              value={attachChannelId}
-                              onChange={(event) => setAttachChannelId(event.target.value)}
-                            >
-                              {aggregates.map((channel) => (
-                                <option key={channel.id} value={channel.id}>
-                                  {channel.name}
-                                </option>
-                              ))}
-                            </NativeSelect.Field>
-                            <NativeSelect.Indicator />
-                          </NativeSelect.Root>
-                        </Field.Root>
+                        <SelectCombobox
+                          size="sm"
+                          label="目标聚合渠道"
+                          labelFontSize="xs"
+                          labelColor="fg.muted"
+                          disabled={busy}
+                          value={attachChannelId}
+                          options={aggregates.map((channel) => ({ id: channel.id, name: channel.name }))}
+                          onChange={setAttachChannelId}
+                        />
                         <Field.Root>
                           <Field.Label fontSize="xs" color="fg.muted">
                             优先级

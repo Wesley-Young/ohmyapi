@@ -165,6 +165,7 @@ function ResolutionForm({ r, close }: { r: Detail; close: () => void }) {
           <SelectField
             label="核对方式"
             value={action}
+            disabled={locked}
             onChange={(v) => {
               if (!locked && v) setAction(v as Resolution['action']);
             }}

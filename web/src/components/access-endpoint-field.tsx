@@ -1,6 +1,8 @@
-import { Field, NativeSelect, Text } from '@chakra-ui/react';
+import { Text } from '@chakra-ui/react';
+import { useMemo } from 'react';
 
 import { type AccessEndpoint, storeAccessEndpointId } from '../lib/access-endpoints';
+import { SelectCombobox } from './combobox';
 
 function removeScheme(url: string) {
   return url.replace(/^[a-z]+:\/\//, '');
@@ -16,6 +18,14 @@ export function AccessEndpointField({
   value: AccessEndpoint;
   onChange: (id: string) => void;
 }) {
+  const items = useMemo(
+    () =>
+      options.map((option) => ({
+        id: option.id,
+        name: `${option.label} (${removeScheme(option.baseUrl)})`,
+      })),
+    [options],
+  );
   if (options.length < 2) {
     return (
       value.description && (
@@ -26,29 +36,15 @@ export function AccessEndpointField({
     );
   }
   return (
-    <Field.Root>
-      <Field.Label>接入节点</Field.Label>
-      <NativeSelect.Root>
-        <NativeSelect.Field
-          value={value.id}
-          onChange={(event) => {
-            storeAccessEndpointId(event.target.value);
-            onChange(event.target.value);
-          }}
-        >
-          {options.map((option) => (
-            <option key={option.id} value={option.id}>
-              {option.label} ({removeScheme(option.baseUrl)})
-            </option>
-          ))}
-        </NativeSelect.Field>
-        <NativeSelect.Indicator />
-      </NativeSelect.Root>
-      {value.description && (
-        <Field.HelperText color="fg.muted" whiteSpace="pre-line">
-          {value.description}
-        </Field.HelperText>
-      )}
-    </Field.Root>
+    <SelectCombobox
+      label="接入节点"
+      value={value.id}
+      options={items}
+      helper={value.description || undefined}
+      onChange={(nextId) => {
+        storeAccessEndpointId(nextId);
+        onChange(nextId);
+      }}
+    />
   );
 }

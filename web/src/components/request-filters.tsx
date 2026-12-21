@@ -1,4 +1,4 @@
-import { Button, Field, HStack, Input, NativeSelect, Stack } from '@chakra-ui/react';
+import { Button, Field, HStack, Input, Stack } from '@chakra-ui/react';
 import { useQuery } from '@tanstack/react-query';
 import { X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
@@ -7,10 +7,9 @@ import { type ChannelType, channelTypeLabels } from '../lib/channels';
 import { dateTimeInput, formError } from '../lib/format';
 import { emptyRequestFilters, type RequestFilters, type RequestRange, requestRanges } from '../lib/request-filters';
 import { trpc } from '../lib/trpc';
+import { SelectCombobox } from './combobox';
 import { FilterAutocomplete } from './filter-autocomplete';
 import { ErrorText, PrimaryButton } from './ui';
-
-type Option = { id: string; name: string };
 
 const channelTypeShort = {
   api: 'API',
@@ -18,33 +17,7 @@ const channelTypeShort = {
   aggregate: '聚合',
 } satisfies Record<ChannelType, string>;
 
-function FilterSelect({
-  label,
-  value,
-  options,
-  onChange,
-}: {
-  label: string;
-  value: string;
-  options: Option[];
-  onChange: (value: string) => void;
-}) {
-  return (
-    <Field.Root minW="0">
-      <Field.Label>{label}</Field.Label>
-      <NativeSelect.Root size="sm">
-        <NativeSelect.Field value={value} onChange={(e) => onChange(e.target.value)}>
-          {options.map((o) => (
-            <option key={o.id} value={o.id}>
-              {o.name}
-            </option>
-          ))}
-        </NativeSelect.Field>
-        <NativeSelect.Indicator />
-      </NativeSelect.Root>
-    </Field.Root>
-  );
-}
+const rangeOptions = Object.entries(requestRanges).map(([id, name]) => ({ id, name }));
 
 export function RequestFilterBar({
   applied,
@@ -81,8 +54,7 @@ export function RequestFilterBar({
       })),
     [all.data?.channels],
   );
-  const rangeOptions = Object.entries(requestRanges).map(([id, name]) => ({ id, name }));
-  const allOption = { id: '', name: '全部' };
+  const apiKeyOptions = useMemo(() => own.data ?? [], [own.data]);
   const set = <K extends keyof RequestFilters>(key: K, value: RequestFilters[K]) =>
     onChange({ ...applied, [key]: value });
   const chips = [
@@ -124,7 +96,8 @@ export function RequestFilterBar({
           flexWrap="wrap"
           css={{ '& > [data-scope="field"], & > [data-scope="combobox"]': { flex: '1 1 145px', minWidth: 0 } }}
         >
-          <FilterSelect
+          <SelectCombobox
+            size="sm"
             label="时间范围"
             options={rangeOptions}
             value={applied.range}
@@ -200,9 +173,14 @@ export function RequestFilterBar({
               />
             </>
           ) : (
-            <FilterSelect
+            <SelectCombobox
+              size="sm"
               label="API Key"
-              options={[allOption, ...(own.data ?? [])]}
+              placeholder="全部"
+              emptyText="没有匹配的 API Key"
+              clearable
+              loading={own.isPending}
+              options={apiKeyOptions}
               value={applied.apiKeyId}
               onChange={(v) => set('apiKeyId', v)}
             />

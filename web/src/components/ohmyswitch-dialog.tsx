@@ -8,14 +8,13 @@ import {
   IconButton,
   Link,
   Menu,
-  NativeSelect,
   Portal,
   Select,
   Stack,
   Text,
 } from '@chakra-ui/react';
 import { Check, ChevronDown, Copy } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 
 import { type AccessEndpoint, pickAccessEndpoint, storedAccessEndpointId } from '../lib/access-endpoints';
 import {
@@ -34,6 +33,7 @@ import {
 } from '../lib/ohmyswitch';
 import { brandColor } from '../lib/theme';
 import { AccessEndpointField } from './access-endpoint-field';
+import { SelectCombobox } from './combobox';
 import { type ExportKey, KeyExportDialog, keyExpired } from './key-export-dialog';
 import { ErrorText, FormInput, PrimaryButton } from './ui';
 import { VendorIcon } from './vendor-icon';
@@ -83,6 +83,7 @@ function ExportForm({
   const accessEndpoint = pickAccessEndpoint(accessEndpoints, accessEndpointId);
   const [name, setName] = useState(`ohmyapi - ${apiKey.name}`);
   const endpoints = ohmyswitchEndpointsOf(apiKey.endpoints);
+  const endpointOptions = useMemo(() => endpoints.map((item) => ({ id: item, name: item })), [endpoints]);
   const [selectedEndpoint, setSelectedEndpoint] = useState(endpoints[0]);
   const endpoint = endpoints.find((item) => item === selectedEndpoint) ?? endpoints[0];
   const [vendor, setVendor] = useState<OhmyswitchVendor | ''>(
@@ -175,28 +176,18 @@ function ExportForm({
           }}
         />
         {endpoints.length > 1 ? (
-          <Field.Root>
-            <Field.Label>端点</Field.Label>
-            <NativeSelect.Root>
-              <NativeSelect.Field
-                fontFamily="mono"
-                value={endpoint}
-                onChange={(event) => {
-                  const next = endpoints.find((item) => item === event.target.value);
-                  if (!next) return;
-                  setSelectedEndpoint(next);
-                  edited();
-                }}
-              >
-                {endpoints.map((item) => (
-                  <option key={item} value={item}>
-                    {item}
-                  </option>
-                ))}
-              </NativeSelect.Field>
-              <NativeSelect.Indicator />
-            </NativeSelect.Root>
-          </Field.Root>
+          <SelectCombobox
+            label="端点"
+            fontFamily="mono"
+            value={endpoint}
+            options={endpointOptions}
+            onChange={(nextValue) => {
+              const next = endpoints.find((item) => item === nextValue);
+              if (!next) return;
+              setSelectedEndpoint(next);
+              edited();
+            }}
+          />
         ) : (
           <Stack gap="1.5" fontSize="sm">
             <Text fontWeight="500">端点</Text>

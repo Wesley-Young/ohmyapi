@@ -1,4 +1,4 @@
-import { Box, Button, Checkbox, Dialog, HStack, Input, NativeSelect, Portal, Stack, Text } from '@chakra-ui/react';
+import { Box, Button, Checkbox, Dialog, HStack, Input, Portal, Stack, Text } from '@chakra-ui/react';
 import type { RouterInputs, RouterOutputs } from '@ohmyapi/daemon/trpc';
 import { useMutation } from '@tanstack/react-query';
 import { X } from 'lucide-react';
@@ -13,6 +13,7 @@ import { subscriptionProviderLabels } from '../lib/subscription';
 import { textColor } from '../lib/theme';
 import { trpc } from '../lib/trpc';
 import { ChannelIcon } from './channel-icon';
+import { SelectCombobox } from './combobox';
 import { IconButton } from './icon-button';
 import { ErrorText, PrimaryButton } from './ui';
 
@@ -406,24 +407,17 @@ export function ChannelSyncDialog({
                     模板渠道
                   </Text>
                   {entry.kind === 'aggregate' && aggregateTemplates.length > 1 ? (
-                    <NativeSelect.Root disabled={syncTask.isPending}>
-                      <NativeSelect.Field
-                        aria-label="选择模板渠道"
-                        value={source.id}
-                        onChange={(event) => handleSourceChange(event.target.value)}
-                      >
-                        {aggregateTemplates.map((channel) => (
-                          <option key={channel.id} value={channel.id}>
-                            {channel.name}
-                            {channel.subscription?.email ? `（${channel.subscription.email}）` : ''}
-                            {channel.subscription
-                              ? ` - ${subscriptionProviderLabels[channel.subscription.provider]}`
-                              : ''}
-                          </option>
-                        ))}
-                      </NativeSelect.Field>
-                      <NativeSelect.Indicator />
-                    </NativeSelect.Root>
+                    <SelectCombobox
+                      label="选择模板渠道"
+                      hideLabel
+                      disabled={syncTask.isPending}
+                      value={source.id}
+                      options={aggregateTemplates.map((channel) => ({
+                        id: channel.id,
+                        name: `${channel.name}${channel.subscription?.email ? `（${channel.subscription.email}）` : ''}${channel.subscription ? ` - ${subscriptionProviderLabels[channel.subscription.provider]}` : ''}`,
+                      }))}
+                      onChange={handleSourceChange}
+                    />
                   ) : (
                     <HStack
                       gap="2.5"

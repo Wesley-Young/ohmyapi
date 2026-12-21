@@ -112,8 +112,14 @@ export function PricingPreview({
             >
               <SelectField
                 label="渠道"
+                placeholder="不使用渠道（自定义倍率）"
+                clearable
+                loading={catalog.isPending}
                 value={channelId}
-                onChange={setChannelId}
+                onChange={(next) => {
+                  if (!task.isPending) task.reset();
+                  setChannelId(next);
+                }}
                 options={(catalog.data?.channels ?? [])
                   .filter((c) => c.availableModels.some((m) => m.modelId === modelId))
                   .map((c) => ({ id: c.id, name: c.name }))}
