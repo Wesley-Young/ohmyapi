@@ -4,6 +4,7 @@ import { ArrowRight, Check, CheckCheck, Eye } from 'lucide-react';
 import { type MouseEvent, useMemo, useState } from 'react';
 
 import { ChannelHealthDialog, HealthStatusLabel } from '../components/channel-health-dialog';
+import { StatusDot } from '../components/channel-icon';
 import { IconButton } from '../components/icon-button';
 import { ErrorText, Loading, NameAction, PageControls, Title } from '../components/ui';
 import { ViewSwitch } from '../components/view-switch';
@@ -253,9 +254,10 @@ export default function ChannelHealth() {
                             {item.enabled ? (
                               <HealthStatusLabel status={item.status} />
                             ) : (
-                              <Text fontSize="sm" color="fg.subtle">
-                                已停用
-                              </Text>
+                              <HStack as="span" gap="1.5" fontSize="sm" color="fg.subtle" whiteSpace="nowrap">
+                                <StatusDot color="fg.subtle" ring="transparent" />
+                                <Text as="span">已停用</Text>
+                              </HStack>
                             )}
                           </Box>
 

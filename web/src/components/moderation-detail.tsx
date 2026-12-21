@@ -1,42 +1,47 @@
-import { Badge, Box, Button, HStack, Stack, Text } from '@chakra-ui/react';
+import { Box, Button, HStack, Stack, Text } from '@chakra-ui/react';
 import type { RouterOutputs } from '@ohmyapi/daemon/trpc';
 import { useMutation } from '@tanstack/react-query';
 import { Eye } from 'lucide-react';
 
 import { refreshModeration } from '../lib/cache';
 import { formError, localDateTime } from '../lib/format';
-import {
-  categoryLabels,
-  reasonLabels,
-  severityLabels,
-  statusLabels,
-  verdictColors,
-  verdictLabels,
-} from '../lib/moderation';
+import { categoryLabels, reasonLabels, severityLabels, statusLabels, verdictLabels } from '../lib/moderation';
 import { trpc } from '../lib/trpc';
 import { StatusDot } from './channel-icon';
 import { ErrorText, Facts, FormDialog, PrimaryButton, Section } from './ui';
 
 type Item = RouterOutputs['admin']['moderation']['list']['items'][number];
 
+const verdictStyles = {
+  pass: { dot: 'green.500', text: 'fg.muted', fontWeight: undefined },
+  suspect: { dot: 'yellow.500', text: 'yellow.fg', fontWeight: '500' },
+  violation: { dot: 'red.500', text: 'fg.error', fontWeight: '500' },
+} as const;
+
 export function VerdictBadge({ item }: { item: Item }) {
   if (!item.verdict) {
-    if (item.status === 'failed') return <Badge colorPalette="red">{statusLabels[item.status]}</Badge>;
+    const failed = item.status === 'failed';
     return (
-      <Text as="span" fontSize="sm" color="fg.muted">
-        {statusLabels[item.status]}
-      </Text>
-    );
-  }
-  if (item.verdict === 'pass') {
-    return (
-      <HStack as="span" gap="1.5" fontSize="sm" color="fg.muted">
-        <StatusDot color="green.500" ring="transparent" />
-        <Text as="span">{verdictLabels.pass}</Text>
+      <HStack
+        as="span"
+        gap="1.5"
+        fontSize="sm"
+        fontWeight={failed ? '500' : undefined}
+        color={failed ? 'fg.error' : 'fg.muted'}
+        whiteSpace="nowrap"
+      >
+        <StatusDot color={failed ? 'red.500' : 'fg.subtle'} ring="transparent" />
+        <Text as="span">{statusLabels[item.status]}</Text>
       </HStack>
     );
   }
-  return <Badge colorPalette={verdictColors[item.verdict]}>{verdictLabels[item.verdict]}</Badge>;
+  const style = verdictStyles[item.verdict];
+  return (
+    <HStack as="span" gap="1.5" fontSize="sm" fontWeight={style.fontWeight} color={style.text} whiteSpace="nowrap">
+      <StatusDot color={style.dot} ring="transparent" />
+      <Text as="span">{verdictLabels[item.verdict]}</Text>
+    </HStack>
+  );
 }
 
 function TextBlock({ label, text }: { label: string; text: string }) {

@@ -1,4 +1,4 @@
-import { Badge, Box, Button, Grid, HStack, Stack, Text } from '@chakra-ui/react';
+import { Box, Button, Grid, HStack, Stack, Text } from '@chakra-ui/react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { ArrowRight, Check, CheckCheck, CircleAlert } from 'lucide-react';
 import { useState } from 'react';
@@ -33,12 +33,25 @@ const rangeItems = [
   { value: '7d' as const, label: healthRangeLabels['7d'] },
 ];
 
-/** 健康状态呈现：异常与亚健康用 Badge 作为视觉锚点，健康与暂无流量用状态点配克制文本。 */
+const healthStatusTextColors = {
+  healthy: 'fg.muted',
+  degraded: 'orange.fg',
+  unhealthy: 'fg.error',
+  idle: 'fg.muted',
+} satisfies Record<ChannelHealthStatus, string>;
+
+/** 健康状态呈现：统一使用状态点配文本，异常与亚健康以语义色和字重区分。 */
 export function HealthStatusLabel({ status }: { status: ChannelHealthStatus }) {
-  if (status === 'unhealthy') return <Badge colorPalette="red">{healthStatusLabels[status]}</Badge>;
-  if (status === 'degraded') return <Badge colorPalette="orange">{healthStatusLabels[status]}</Badge>;
+  const alert = status === 'unhealthy' || status === 'degraded';
   return (
-    <HStack as="span" gap="1.5" fontSize="sm" color="fg.muted">
+    <HStack
+      as="span"
+      gap="1.5"
+      fontSize="sm"
+      fontWeight={alert ? '500' : undefined}
+      color={healthStatusTextColors[status]}
+      whiteSpace="nowrap"
+    >
       <StatusDot color={healthStatusColors[status]} ring="transparent" />
       <Text as="span">{healthStatusLabels[status]}</Text>
     </HStack>
@@ -323,9 +336,10 @@ export function ChannelHealthDialog({
                           {member.enabled ? (
                             <HealthStatusLabel status={member.status} />
                           ) : (
-                            <Text fontSize="xs" color="fg.subtle">
-                              已停用
-                            </Text>
+                            <HStack as="span" gap="1.5" fontSize="sm" color="fg.subtle" whiteSpace="nowrap">
+                              <StatusDot color="fg.subtle" ring="transparent" />
+                              <Text as="span">已停用</Text>
+                            </HStack>
                           )}
                         </Box>
                         <Text
