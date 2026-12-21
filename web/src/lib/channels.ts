@@ -29,6 +29,10 @@ export type ResolvedMember = { channel: CatalogChannel; priority: number; weight
 
 const channelNameCollator = new Intl.Collator('zh-CN', { numeric: true, sensitivity: 'base' });
 
+export function compareChannelNames(a: string, b: string) {
+  return channelNameCollator.compare(a, b);
+}
+
 /** 面向用户的渠道排序：公开渠道优先，组内按名称自然顺序排列。 */
 export function compareUserChannels(
   a: { id: string; name: string; isPublic: boolean },
