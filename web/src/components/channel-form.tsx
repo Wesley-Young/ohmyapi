@@ -692,9 +692,8 @@ export function ChannelForm({
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               maxLength={500}
-              placeholder="面向用户的简短说明，如线路特点、使用限制或适用场景"
+              placeholder="面向用户的简短说明"
               error={formError(task.error)?.fields.description?.[0]}
-              helper="展示在模型广场、API Key 绑定与 Playground 渠道选择中，留空不展示。"
             />
             {type === 'aggregate' ? (
               <Box tabIndex={-1} data-channel-error={membersError}>
