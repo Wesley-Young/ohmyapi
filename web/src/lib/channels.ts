@@ -1,5 +1,6 @@
 import type { RouterOutputs } from '@ohmyapi/daemon/trpc';
 
+import { type ChannelHealthSummary, formatAvailabilityRate } from './channel-health';
 import { localDateTime } from './format';
 
 /** 渠道类型，与后端定义保持一致。 */
@@ -45,8 +46,14 @@ export function subscriptionErrorLabel(code: string) {
   return code === 'subscription_refresh_uncertain' ? '需重新导入凭据' : '需要重新授权';
 }
 
+const subscriptionNoticeReasonCodes = new Set([
+  'subscription_reauth_required',
+  'subscription_cooldown',
+  'subscription_model_cooldown',
+]);
+
 /** 渠道的健康状态，以类型图标上的状态点表示。 */
-export function channelStatus(c: CatalogChannel): ChannelStatus {
+export function channelStatus(c: CatalogChannel, health?: ChannelHealthSummary): ChannelStatus {
   if (!c.enabled) return { color: 'fg.subtle', label: '已禁用' };
   const sub = c.subscription;
   if (sub?.errorCode)
@@ -54,48 +61,83 @@ export function channelStatus(c: CatalogChannel): ChannelStatus {
       color: 'red.500',
       label: subscriptionErrorLabel(sub.errorCode),
     };
+  if (health?.status === 'unhealthy') {
+    const primary = health.reasons.find((r) => r.severity === 'error') ?? health.reasons[0];
+    return {
+      color: 'red.500',
+      label: primary?.message ?? '渠道异常',
+    };
+  }
   if (sub && (coolingDown(sub.cooldownUntil) || Object.values(sub.modelCooldowns).some(coolingDown)))
     return { color: 'orange.400', label: '冷却中' };
+  if (health?.status === 'degraded') {
+    const primary = health.reasons[0];
+    return {
+      color: 'orange.400',
+      label: primary?.message ?? '渠道亚健康',
+    };
+  }
+  if (health?.status === 'healthy' && health.metrics.availabilityRate !== null) {
+    return {
+      color: 'green.500',
+      label: `健康 · 近 ${health.metrics.windowMinutes} 分钟可用率 ${formatAvailabilityRate(health.metrics.availabilityRate)}`,
+    };
+  }
   return { color: 'green.500', label: '已启用' };
 }
 
 /** 聚合渠道的综合健康状态：结合自身启用状态与子渠道状态。 */
-export function aggregateStatus(c: CatalogChannel, members: readonly ResolvedMember[]): ChannelStatus {
+export function aggregateStatus(
+  c: CatalogChannel,
+  members: readonly ResolvedMember[],
+  healthByChannel?: ReadonlyMap<string, ChannelHealthSummary>,
+): ChannelStatus {
   if (!c.enabled) return { color: 'fg.subtle', label: '已禁用' };
   if (!members.length) return { color: 'fg.subtle', label: '无子渠道' };
   if (members.length === 1) {
     const member = members[0].channel;
     if (!member.enabled) return { color: 'fg.subtle', label: `上游「${member.name}」已禁用` };
-    return channelStatus(member);
+    return channelStatus(member, healthByChannel?.get(member.id));
   }
   const enabledMembers = members.filter(({ channel }) => channel.enabled);
   if (!enabledMembers.length) return { color: 'fg.subtle', label: '全部子渠道已禁用' };
-  const statuses = enabledMembers.map(({ channel }) => channelStatus(channel));
+  const statuses = enabledMembers.map(({ channel }) => channelStatus(channel, healthByChannel?.get(channel.id)));
   const errors = statuses.filter((s) => s.color === 'red.500').length;
   const warnings = statuses.filter((s) => s.color === 'orange.400').length;
   if (errors === enabledMembers.length) return { color: 'red.500', label: '全部启用子渠道异常' };
   if (errors > 0) return { color: 'orange.400', label: `${errors} 个子渠道异常` };
-  if (warnings === enabledMembers.length) return { color: 'orange.400', label: '全部启用子渠道冷却中' };
-  if (warnings > 0) return { color: 'orange.400', label: `${warnings} 个子渠道冷却中` };
+  if (warnings === enabledMembers.length) return { color: 'orange.400', label: '全部启用子渠道亚健康或冷却中' };
+  if (warnings > 0) return { color: 'orange.400', label: `${warnings} 个子渠道亚健康或冷却中` };
   return { color: 'green.500', label: `${enabledMembers.length}/${members.length} 个子渠道可用` };
 }
 
 /** 需要处理的异常，以通栏提示显示在行下方。 */
-export function channelNotices(c: CatalogChannel): ChannelNotice[] {
+export function channelNotices(c: CatalogChannel, health?: ChannelHealthSummary): ChannelNotice[] {
   const notices: ChannelNotice[] = [];
   const sub = c.subscription;
-  if (!sub) return notices;
-  if (sub.errorCode)
-    notices.push({
-      key: 'error',
-      tone: 'red',
-      text: subscriptionErrorLabel(sub.errorCode),
-    });
-  if (sub.cooldownUntil && coolingDown(sub.cooldownUntil))
-    notices.push({ key: 'cooldown', tone: 'orange', text: `限流冷却中，${localDateTime(sub.cooldownUntil)} 恢复` });
-  for (const [model, until] of Object.entries(sub.modelCooldowns))
-    if (coolingDown(until))
-      notices.push({ key: `model:${model}`, tone: 'orange', text: `${model} 冷却中，${localDateTime(until)} 恢复` });
+  if (sub) {
+    if (sub.errorCode)
+      notices.push({
+        key: 'error',
+        tone: 'red',
+        text: subscriptionErrorLabel(sub.errorCode),
+      });
+    if (sub.cooldownUntil && coolingDown(sub.cooldownUntil))
+      notices.push({ key: 'cooldown', tone: 'orange', text: `限流冷却中，${localDateTime(sub.cooldownUntil)} 恢复` });
+    for (const [model, until] of Object.entries(sub.modelCooldowns))
+      if (coolingDown(until))
+        notices.push({ key: `model:${model}`, tone: 'orange', text: `${model} 冷却中，${localDateTime(until)} 恢复` });
+  }
+  if (c.enabled && health && (health.status === 'degraded' || health.status === 'unhealthy')) {
+    for (const reason of health.reasons) {
+      if (subscriptionNoticeReasonCodes.has(reason.code)) continue;
+      notices.push({
+        key: `health:${reason.code}`,
+        tone: reason.severity === 'error' ? 'red' : 'orange',
+        text: reason.message,
+      });
+    }
+  }
   return notices;
 }
 

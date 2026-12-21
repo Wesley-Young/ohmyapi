@@ -10,6 +10,8 @@ import type { ChannelGrants } from '../plugins/catalog/grants.ts';
 import type { ModelCatalog } from '../plugins/catalog/models.ts';
 import { catalogAdminRoutes } from '../plugins/catalog/router.ts';
 import type { CatalogService } from '../plugins/catalog/service.ts';
+import { channelHealthAdminRoutes } from '../plugins/channel-health/router.ts';
+import type { ChannelHealthService } from '../plugins/channel-health/service.ts';
 import type { RequestHistory } from '../plugins/gateway/history.ts';
 import { playgroundRoutes, requestRoutes } from '../plugins/gateway/router.ts';
 import type { GatewayService } from '../plugins/gateway/service.ts';
@@ -44,6 +46,7 @@ export interface RouterServices {
   catalog: CatalogService;
   modelCatalog: ModelCatalog;
   channelGrants: ChannelGrants;
+  channelHealth: ChannelHealthService;
   subscription: SubscriptionService;
   requestHistory: RequestHistory;
   moderation: ModerationService;
@@ -82,6 +85,7 @@ export function createAppRouter(services: RouterServices) {
       wallet: wallet.admin,
       tokens: adminTokenRoutes(services.adminTokens),
       moderation: moderationAdminRoutes(services.moderation),
+      channelHealth: channelHealthAdminRoutes(services.channelHealth),
     },
   });
 }

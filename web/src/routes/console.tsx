@@ -1,5 +1,6 @@
 import { Box, Flex, HStack, Link, Stack, Text } from '@chakra-ui/react';
 import {
+  Activity,
   CircleDollarSign,
   FlaskConical,
   Info,
@@ -18,7 +19,13 @@ import { NavLink, Outlet, Link as RouterLink, useMatch } from 'react-router';
 import { ColorModeToggle } from '../components/color-mode-toggle';
 import { Tooltip } from '../components/icon-button';
 import { Logo } from '../components/logo';
-import { ReviewBadge, ReviewDot, useModerationAlertCount, useReviewCount } from '../components/review-badge';
+import {
+  ReviewBadge,
+  ReviewDot,
+  useChannelHealthAlertCount,
+  useModerationAlertCount,
+  useReviewCount,
+} from '../components/review-badge';
 import { useAuth } from '../lib/auth';
 import { brandColor, textColor } from '../lib/theme';
 
@@ -29,6 +36,7 @@ const navigationIcons = {
   users: Users,
   groups: Tags,
   channels: Network,
+  channelHealth: Activity,
   models: Layers,
   moderation: ShieldAlert,
   plaza: CircleDollarSign,
@@ -46,6 +54,7 @@ export default function Console() {
   const playground = Boolean(useMatch('/console/playground'));
   const reviews = useReviewCount(auth.data?.role === 'admin');
   const moderationAlerts = useModerationAlertCount(auth.data?.role === 'admin');
+  const channelHealthAlerts = useChannelHealthAlertCount(auth.data?.role === 'admin');
   if (!auth.data) return null;
   const links: {
     to: string;
@@ -63,6 +72,14 @@ export default function Console() {
     ...(auth.data.role === 'admin'
       ? [
           { to: '/console/channels', label: '渠道', end: false, icon: 'channels' as const },
+          {
+            to: '/console/channel-health',
+            label: '健康审计',
+            end: false,
+            icon: 'channelHealth' as const,
+            badge: channelHealthAlerts,
+            badgeLabel: '条待确认异常',
+          },
           { to: '/console/models', label: '模型', end: false, icon: 'models' as const },
           { to: '/console/users', label: '用户', end: false, icon: 'users' as const },
           { to: '/console/groups', label: '用户组', end: false, icon: 'groups' as const },

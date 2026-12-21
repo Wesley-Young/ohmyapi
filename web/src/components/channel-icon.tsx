@@ -1,6 +1,7 @@
 import { Box } from '@chakra-ui/react';
 import { Layers, Plug } from 'lucide-react';
 
+import type { ChannelHealthSummary } from '../lib/channel-health';
 import { type CatalogChannel, type ChannelStatus, channelStatus } from '../lib/channels';
 import { ProviderIcon } from './brand-icon';
 
@@ -11,14 +12,16 @@ export function StatusDot({ color, ring }: { color: string; ring: string }) {
 /** 渠道类型图标，右下角的状态点表示健康状态。 */
 export function ChannelIcon({
   channel: c,
+  health,
   ring = 'bg.panel',
   status: statusOverride,
 }: {
   channel: CatalogChannel;
+  health?: ChannelHealthSummary;
   ring?: string;
   status?: ChannelStatus;
 }) {
-  const status = statusOverride ?? channelStatus(c);
+  const status = statusOverride ?? channelStatus(c, health);
   return (
     <Box
       position="relative"

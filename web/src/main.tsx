@@ -12,6 +12,7 @@ import { system } from './lib/theme';
 import { queryClient } from './lib/trpc';
 import About from './routes/about';
 import ChangePassword from './routes/change-password';
+import ChannelHealth from './routes/channel-health';
 import Channels from './routes/channels';
 import Console from './routes/console';
 import Groups from './routes/groups';
@@ -85,6 +86,7 @@ createRoot(root).render(
                   <Route path="profile" element={<Profile />} />
                   <Route element={<AdminOnly />}>
                     <Route path="channels" element={<Channels />} />
+                    <Route path="channel-health" element={<ChannelHealth />} />
                     <Route path="models" element={<Models />} />
                     <Route path="models/:modelId/pricing" element={<Models />} />
                     <Route path="users" element={<Users />} />

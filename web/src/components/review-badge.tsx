@@ -15,6 +15,14 @@ export function useModerationAlertCount(enabled: boolean) {
   );
 }
 
+/** 待确认的渠道健康异常事件数量，轮询方式与待核对数量相同。 */
+export function useChannelHealthAlertCount(enabled: boolean) {
+  return (
+    useQuery(trpc.admin.channelHealth.alertCount.queryOptions(undefined, { enabled, refetchInterval: 30_000 })).data ??
+    0
+  );
+}
+
 const display = (count: number) => (count > 99 ? '99+' : String(count));
 
 /** 数量为 0 时不显示；读屏信息由调用方写入可访问名称。 */

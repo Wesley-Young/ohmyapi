@@ -22,6 +22,7 @@ export const refreshCatalog = () =>
   Promise.all([
     queryClient.invalidateQueries(trpc.admin.pricing.list.pathFilter()),
     queryClient.invalidateQueries(trpc.admin.catalog.list.queryFilter()),
+    queryClient.invalidateQueries(trpc.admin.channelHealth.pathFilter()),
     queryClient.invalidateQueries(trpc.admin.catalog.openAIQuota.pathFilter()),
     queryClient.invalidateQueries(trpc.admin.catalog.claudeQuota.pathFilter()),
     queryClient.invalidateQueries(trpc.admin.catalog.zhipuQuota.pathFilter()),
@@ -77,3 +78,6 @@ export const refreshBatchBilling = (userIds: string[]) =>
 
 /** 确认预警或修改审核设置后，刷新审计列表、预警计数和设置。 */
 export const refreshModeration = () => queryClient.invalidateQueries(trpc.admin.moderation.pathFilter());
+
+/** 确认渠道健康异常事件后，刷新健康汇总、详情、事件列表与角标计数。 */
+export const refreshChannelHealth = () => queryClient.invalidateQueries(trpc.admin.channelHealth.pathFilter());

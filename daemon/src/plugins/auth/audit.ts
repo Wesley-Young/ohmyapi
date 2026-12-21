@@ -14,7 +14,8 @@ export type AuditAction =
   | `channel.${'save' | 'enable' | 'disable' | 'delete' | 'users' | 'sync'}`
   | `model.${'save' | 'delete' | 'import' | 'placeholder'}`
   | 'subscription.cycle_reset'
-  | `moderation.${'settings' | 'view_content' | 'acknowledge'}`;
+  | `moderation.${'settings' | 'view_content' | 'acknowledge'}`
+  | 'channel_health.acknowledge';
 
 export type AuditTargetType =
   | 'user'
@@ -26,7 +27,8 @@ export type AuditTargetType =
   | 'subscription_account'
   | 'user_group'
   | 'moderation_session'
-  | 'moderation_settings';
+  | 'moderation_settings'
+  | 'channel_health_event';
 
 /** 事务中操作的来源，记录在该事务所有审计条目的 metadata 中。 */
 type AuditAttribution = { adminTokenId: string };

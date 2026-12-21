@@ -158,6 +158,8 @@ export const requestAttempts = pgTable(
   },
   (table) => [
     unique('request_attempt_sequence_unique').on(table.requestId, table.sequence),
+    index('request_attempts_channel_time_idx').on(table.channelId, table.startedAt),
+    index('request_attempts_time_idx').on(table.startedAt),
     check('request_attempt_sequence_positive', sql`${table.sequence} > 0`),
     check('request_attempt_leaf_channel', sql`${table.channelType} <> 'aggregate'`),
   ],

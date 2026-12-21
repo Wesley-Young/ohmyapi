@@ -225,6 +225,7 @@
                       "**/auth/**",
                       "**/billing/**",
                       "**/catalog/**",
+                      "**/channel-health/**",
                       "**/gateway/**",
                       "**/http/**",
                       "**/keys/**",

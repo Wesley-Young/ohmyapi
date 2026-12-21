@@ -1,5 +1,6 @@
 export * from './capabilities.ts';
 export * from './catalog.ts';
+export * from './channel-health.ts';
 export * from './common.ts';
 export * from './identity.ts';
 export * from './moderation.ts';

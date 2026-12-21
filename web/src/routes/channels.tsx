@@ -17,6 +17,7 @@ import {
 import type { RouterOutputs } from '@ohmyapi/daemon/trpc';
 import { useMutation, useQueries, useQuery } from '@tanstack/react-query';
 import {
+  Activity,
   ArrowLeftRight,
   Cable,
   ChevronRight,
@@ -40,6 +41,7 @@ import { Link as RouterLink } from 'react-router';
 import { ModelIcon } from '../components/brand-icon';
 import { ChannelForm } from '../components/channel-form';
 import { ChannelUsersDialog } from '../components/channel-grants';
+import { ChannelHealthDialog } from '../components/channel-health-dialog';
 import { ChannelIcon } from '../components/channel-icon';
 import { ChannelSyncDialog, type ChannelSyncEntry } from '../components/channel-sync-dialog';
 import { IconButton, Tooltip } from '../components/icon-button';
@@ -48,6 +50,7 @@ import { SubscriptionQuota, subscriptionQuotaQuery } from '../components/subscri
 import { Attribute, ConfirmAction, ErrorText, Loading, NameAction, PrimaryButton, Title } from '../components/ui';
 import { ViewSwitch } from '../components/view-switch';
 import { refreshCatalog } from '../lib/cache';
+import type { ChannelHealthSummary } from '../lib/channel-health';
 import {
   aggregateStatus,
   type CatalogChannel,
@@ -68,6 +71,7 @@ import { trpc, trpcClient } from '../lib/trpc';
 type Catalog = RouterOutputs['admin']['catalog']['list'];
 type Spending = RouterOutputs['admin']['channelSpending']['channels'][number];
 type SpendingInfo = { currency: string; byChannel: Map<string, Spending> } | undefined;
+type HealthMap = ReadonlyMap<string, ChannelHealthSummary>;
 type StatusFilter = 'all' | 'enabled' | 'issues';
 
 const outerColumns = {
@@ -502,6 +506,7 @@ function ChannelActions({
   channel: c,
   upstream,
   onEdit,
+  onHealth,
   onGrant,
   onQuickAdd,
   onClone,
@@ -510,6 +515,7 @@ function ChannelActions({
   channel: CatalogChannel;
   upstream?: CatalogChannel;
   onEdit: (id: string) => void;
+  onHealth: (channel: { id: string; name: string }) => void;
   onGrant: (channel: CatalogChannel) => void;
   onQuickAdd?: () => void;
   onClone?: () => void;
@@ -523,6 +529,7 @@ function ChannelActions({
         onSelect={({ value }) => {
           if (value === 'edit') onEdit(c.id);
           else if (value === 'edit-upstream' && upstream) onEdit(upstream.id);
+          else if (value === 'health') onHealth({ id: c.id, name: c.name });
           else if (value === 'quick-add') onQuickAdd?.();
           else if (value === 'clone') onClone?.();
           else if (value === 'sync') onSync?.();
@@ -548,6 +555,10 @@ function ChannelActions({
                   <Text truncate>编辑上游（{upstream.name}）</Text>
                 </Menu.Item>
               )}
+              <Menu.Item value="health" borderRadius="lg">
+                <Activity size={14} aria-hidden="true" />
+                健康度审计
+              </Menu.Item>
               {onQuickAdd && (
                 <Menu.Item value="quick-add" borderRadius="lg">
                   <Plus size={14} aria-hidden="true" />
@@ -627,6 +638,7 @@ function ChannelRowFrame({
   tierBoundary = false,
   onRowClick,
   onEdit,
+  onHealth,
   onGrant,
   onQuickAdd,
   onClone,
@@ -644,6 +656,7 @@ function ChannelRowFrame({
   tierBoundary?: boolean;
   onRowClick?: () => void;
   onEdit: (id: string) => void;
+  onHealth: (channel: { id: string; name: string }) => void;
   onGrant: (channel: CatalogChannel) => void;
   onQuickAdd?: () => void;
   onClone?: () => void;
@@ -730,6 +743,7 @@ function ChannelRowFrame({
             channel={c}
             upstream={upstream}
             onEdit={onEdit}
+            onHealth={onHealth}
             onGrant={onGrant}
             onQuickAdd={onQuickAdd}
             onClone={onClone}
@@ -760,12 +774,14 @@ function LeafChannelRow({
   tableKind,
   showRouting = false,
   spending,
+  healthByChannel,
   modelNames,
   providerCounts,
   parentAggregate,
   routing,
   indented = false,
   onEdit,
+  onHealth,
   onGrant,
   onClone,
   onSync,
@@ -774,17 +790,20 @@ function LeafChannelRow({
   tableKind: TableKind;
   showRouting?: boolean;
   spending: SpendingInfo;
+  healthByChannel: HealthMap;
   modelNames: Map<string, string>;
   providerCounts: ReadonlyMap<string, number>;
   parentAggregate?: DefaultAggregate;
   routing?: MemberRouting;
   indented?: boolean;
   onEdit: (id: string) => void;
+  onHealth: (channel: { id: string; name: string }) => void;
   onGrant: (channel: CatalogChannel) => void;
   onClone: (templateId: string, defaultAggregate?: DefaultAggregate) => void;
   onSync: (entry: ChannelSyncEntry) => void;
 }) {
   const subscription = c.subscription;
+  const health = healthByChannel.get(c.id);
   const canSync = Boolean(subscription && (providerCounts.get(subscription.provider) ?? 0) > 1);
   const quotaOptions: ReturnType<typeof subscriptionQuotaQuery>[] =
     subscription && c.enabled && !subscription.errorCode
@@ -808,8 +827,9 @@ function LeafChannelRow({
       showRouting={showRouting}
       indented={indented}
       tierBoundary={routing?.tierBoundary}
-      notices={channelNotices(c)}
+      notices={channelNotices(c, health)}
       onEdit={onEdit}
+      onHealth={onHealth}
       onGrant={onGrant}
       onClone={subscription ? () => onClone(c.id, parentAggregate) : undefined}
       onSync={
@@ -819,7 +839,7 @@ function LeafChannelRow({
       identity={
         <Stack gap="0.5" minW="0">
           <HStack gap="2" minW="0">
-            <ChannelIcon channel={c} ring={ring} />
+            <ChannelIcon channel={c} health={health} ring={ring} />
             <NameAction
               aria-haspopup="dialog"
               fontSize="sm"
@@ -886,9 +906,11 @@ function AliasAggregateRow({
   tableKind,
   showRouting = false,
   spending,
+  healthByChannel,
   modelNames,
   providerCounts,
   onEdit,
+  onHealth,
   onGrant,
   onClone,
   onSync,
@@ -898,9 +920,11 @@ function AliasAggregateRow({
   tableKind: TableKind;
   showRouting?: boolean;
   spending: SpendingInfo;
+  healthByChannel: HealthMap;
   modelNames: Map<string, string>;
   providerCounts: ReadonlyMap<string, number>;
   onEdit: (id: string) => void;
+  onHealth: (channel: { id: string; name: string }) => void;
   onGrant: (channel: CatalogChannel) => void;
   onClone: (templateId: string, defaultAggregate?: DefaultAggregate) => void;
   onSync: (entry: ChannelSyncEntry) => void;
@@ -916,7 +940,7 @@ function AliasAggregateRow({
   const quota = quotaQuery?.data;
   const memberSubtitle =
     subscription?.provider === 'zhipu' ? quota?.email : subscription ? subscription.email : member.baseUrl;
-  const status = aggregateStatus(aggregate, [resolvedMember]);
+  const status = aggregateStatus(aggregate, [resolvedMember], healthByChannel);
   const rowSpending = spending?.byChannel.get(member.id);
   const ring = aggregate.enabled ? 'bg.panel' : 'bg.subtle';
   return (
@@ -925,8 +949,9 @@ function AliasAggregateRow({
       upstream={member}
       tableKind={tableKind}
       showRouting={showRouting}
-      notices={channelNotices(member)}
+      notices={channelNotices(member, healthByChannel.get(member.id))}
       onEdit={onEdit}
+      onHealth={onHealth}
       onGrant={onGrant}
       onQuickAdd={
         subscription
@@ -1033,11 +1058,13 @@ function PoolAggregateRow({
   tableKind,
   showRouting = false,
   spending,
+  healthByChannel,
   modelNames,
   providerCounts,
   expanded,
   onToggle,
   onEdit,
+  onHealth,
   onGrant,
   onClone,
   onSync,
@@ -1047,11 +1074,13 @@ function PoolAggregateRow({
   tableKind: TableKind;
   showRouting?: boolean;
   spending: SpendingInfo;
+  healthByChannel: HealthMap;
   modelNames: Map<string, string>;
   providerCounts: ReadonlyMap<string, number>;
   expanded: boolean;
   onToggle: () => void;
   onEdit: (id: string) => void;
+  onHealth: (channel: { id: string; name: string }) => void;
   onGrant: (channel: CatalogChannel) => void;
   onClone: (templateId: string, defaultAggregate?: DefaultAggregate) => void;
   onSync: (entry: ChannelSyncEntry) => void;
@@ -1088,7 +1117,7 @@ function PoolAggregateRow({
   const collapsedNotices: ChannelNotice[] = expanded
     ? []
     : memberChannels.flatMap((m) =>
-        channelNotices(m).map((notice) => ({
+        channelNotices(m, healthByChannel.get(m.id)).map((notice) => ({
           ...notice,
           key: `${m.id}:${notice.key}`,
           text: `${m.name}：${notice.text}`,
@@ -1115,7 +1144,7 @@ function PoolAggregateRow({
           .join('、')}`
       : undefined;
   const previewNames = memberChannels.map((m) => m.name).join('、');
-  const status = aggregateStatus(aggregate, members);
+  const status = aggregateStatus(aggregate, members, healthByChannel);
   const ring = aggregate.enabled ? 'bg.panel' : 'bg.subtle';
   return (
     <>
@@ -1126,6 +1155,7 @@ function PoolAggregateRow({
         notices={collapsedNotices}
         onRowClick={members.length > 0 ? onToggle : undefined}
         onEdit={onEdit}
+        onHealth={onHealth}
         onGrant={onGrant}
         onQuickAdd={
           defaultTemplateMember
@@ -1252,12 +1282,14 @@ function PoolAggregateRow({
                     tableKind={tableKind}
                     showRouting={showRouting}
                     spending={spending}
+                    healthByChannel={healthByChannel}
                     modelNames={modelNames}
                     providerCounts={providerCounts}
                     parentAggregate={{ id: aggregate.id, priority, weight }}
                     routing={routing}
                     indented
                     onEdit={onEdit}
+                    onHealth={onHealth}
                     onGrant={onGrant}
                     onClone={onClone}
                     onSync={onSync}
@@ -1319,11 +1351,13 @@ function HomogeneousChannelTable({
   channels,
   resolveMembers,
   spending,
+  healthByChannel,
   modelNames,
   providerCounts,
   isPoolExpanded,
   onTogglePool,
   onEdit,
+  onHealth,
   onGrant,
   onClone,
   onSync,
@@ -1332,11 +1366,13 @@ function HomogeneousChannelTable({
   channels: readonly CatalogChannel[];
   resolveMembers: (c: CatalogChannel) => ResolvedMember[];
   spending: SpendingInfo;
+  healthByChannel: HealthMap;
   modelNames: Map<string, string>;
   providerCounts: ReadonlyMap<string, number>;
   isPoolExpanded: (channel: CatalogChannel) => boolean;
   onTogglePool: (channel: CatalogChannel) => void;
   onEdit: (id: string) => void;
+  onHealth: (channel: { id: string; name: string }) => void;
   onGrant: (channel: CatalogChannel) => void;
   onClone: (templateId: string, defaultAggregate?: DefaultAggregate) => void;
   onSync: (entry: ChannelSyncEntry) => void;
@@ -1355,9 +1391,11 @@ function HomogeneousChannelTable({
                 tableKind={kind}
                 showRouting={showRouting}
                 spending={spending}
+                healthByChannel={healthByChannel}
                 modelNames={modelNames}
                 providerCounts={providerCounts}
                 onEdit={onEdit}
+                onHealth={onHealth}
                 onGrant={onGrant}
                 onClone={onClone}
                 onSync={onSync}
@@ -1374,9 +1412,11 @@ function HomogeneousChannelTable({
                 tableKind={kind}
                 showRouting={showRouting}
                 spending={spending}
+                healthByChannel={healthByChannel}
                 modelNames={modelNames}
                 providerCounts={providerCounts}
                 onEdit={onEdit}
+                onHealth={onHealth}
                 onGrant={onGrant}
                 onClone={onClone}
                 onSync={onSync}
@@ -1391,11 +1431,13 @@ function HomogeneousChannelTable({
               tableKind={kind}
               showRouting={showRouting}
               spending={spending}
+              healthByChannel={healthByChannel}
               modelNames={modelNames}
               providerCounts={providerCounts}
               expanded={isPoolExpanded(channel)}
               onToggle={() => onTogglePool(channel)}
               onEdit={onEdit}
+              onHealth={onHealth}
               onGrant={onGrant}
               onClone={onClone}
               onSync={onSync}
@@ -1412,11 +1454,13 @@ function ChannelTable({
   channels,
   resolveMembers,
   spending,
+  healthByChannel,
   modelNames,
   providerCounts,
   isPoolExpanded,
   onTogglePool,
   onEdit,
+  onHealth,
   onGrant,
   onClone,
   onSync,
@@ -1424,11 +1468,13 @@ function ChannelTable({
   channels: readonly CatalogChannel[];
   resolveMembers: (c: CatalogChannel) => ResolvedMember[];
   spending: SpendingInfo;
+  healthByChannel: HealthMap;
   modelNames: Map<string, string>;
   providerCounts: ReadonlyMap<string, number>;
   isPoolExpanded: (channel: CatalogChannel) => boolean;
   onTogglePool: (channel: CatalogChannel) => void;
   onEdit: (id: string) => void;
+  onHealth: (channel: { id: string; name: string }) => void;
   onGrant: (channel: CatalogChannel) => void;
   onClone: (templateId: string, defaultAggregate?: DefaultAggregate) => void;
   onSync: (entry: ChannelSyncEntry) => void;
@@ -1448,11 +1494,13 @@ function ChannelTable({
           channels={items}
           resolveMembers={resolveMembers}
           spending={spending}
+          healthByChannel={healthByChannel}
           modelNames={modelNames}
           providerCounts={providerCounts}
           isPoolExpanded={isPoolExpanded}
           onTogglePool={onTogglePool}
           onEdit={onEdit}
+          onHealth={onHealth}
           onGrant={onGrant}
           onClone={onClone}
           onSync={onSync}
@@ -1471,20 +1519,22 @@ function matchesQuery(channel: CatalogChannel, members: readonly ResolvedMember[
   return hit(channel) || members.some(({ channel: m }) => hit(m));
 }
 
-function hasIssue(channel: CatalogChannel, members: readonly ResolvedMember[]) {
-  if (channelNotices(channel).length > 0) return true;
-  return members.some(({ channel: m }) => channelNotices(m).length > 0);
+function hasIssue(channel: CatalogChannel, members: readonly ResolvedMember[], healthByChannel: HealthMap) {
+  if (channelNotices(channel, healthByChannel.get(channel.id)).length > 0) return true;
+  return members.some(({ channel: m }) => channelNotices(m, healthByChannel.get(m.id)).length > 0);
 }
 
 function ChannelList({
   catalog,
   onEdit,
+  onHealth,
   onGrant,
   onClone,
   onSync,
 }: {
   catalog: Catalog;
   onEdit: (id: string) => void;
+  onHealth: (channel: { id: string; name: string }) => void;
   onGrant: (channel: CatalogChannel) => void;
   onClone: (templateId: string, defaultAggregate?: DefaultAggregate) => void;
   onSync: (entry: ChannelSyncEntry) => void;
@@ -1504,6 +1554,7 @@ function ChannelList({
     return counts;
   }, [catalog.channels]);
   const spendingQuery = useQuery(trpc.admin.channelSpending.queryOptions());
+  const healthQuery = useQuery(trpc.admin.channelHealth.summary.queryOptions(undefined, { refetchInterval: 30_000 }));
   const spending: SpendingInfo = useMemo(
     () =>
       spendingQuery.data && {
@@ -1511,6 +1562,10 @@ function ChannelList({
         byChannel: new Map(spendingQuery.data.channels.map((row) => [row.channelId, row])),
       },
     [spendingQuery.data],
+  );
+  const healthByChannel: HealthMap = useMemo(
+    () => new Map((healthQuery.data?.items ?? []).map((item) => [item.channelId, item])),
+    [healthQuery.data],
   );
   const { exposed, ungrouped, referencedBy, resolveMembers } = useMemo(
     () => organizeChannels(catalog.channels),
@@ -1538,8 +1593,8 @@ function ChannelList({
 
   const query = search.trim().toLowerCase();
   const issueCount = useMemo(
-    () => [...exposed, ...ungrouped].filter((c) => hasIssue(c, resolveMembers(c))).length,
-    [exposed, ungrouped, resolveMembers],
+    () => [...exposed, ...ungrouped].filter((c) => hasIssue(c, resolveMembers(c), healthByChannel)).length,
+    [exposed, ungrouped, resolveMembers, healthByChannel],
   );
   const effectiveFilter: StatusFilter = statusFilter === 'issues' && issueCount === 0 ? 'all' : statusFilter;
 
@@ -1547,7 +1602,7 @@ function ChannelList({
     list.filter((c) => {
       const members = resolveMembers(c);
       if (effectiveFilter === 'enabled' && !c.enabled) return false;
-      if (effectiveFilter === 'issues' && !hasIssue(c, members)) return false;
+      if (effectiveFilter === 'issues' && !hasIssue(c, members, healthByChannel)) return false;
       return matchesQuery(c, members, query);
     });
 
@@ -1622,11 +1677,13 @@ function ChannelList({
                 channels={visibleExposed}
                 resolveMembers={resolveMembers}
                 spending={spending}
+                healthByChannel={healthByChannel}
                 modelNames={modelNames}
                 providerCounts={providerCounts}
                 isPoolExpanded={isPoolExpanded}
                 onTogglePool={togglePool}
                 onEdit={onEdit}
+                onHealth={onHealth}
                 onGrant={onGrant}
                 onClone={handleClone}
                 onSync={onSync}
@@ -1663,11 +1720,13 @@ function ChannelList({
                       channels={visibleUngrouped}
                       resolveMembers={resolveMembers}
                       spending={spending}
+                      healthByChannel={healthByChannel}
                       modelNames={modelNames}
                       providerCounts={providerCounts}
                       isPoolExpanded={isPoolExpanded}
                       onTogglePool={togglePool}
                       onEdit={onEdit}
+                      onHealth={onHealth}
                       onGrant={onGrant}
                       onClone={handleClone}
                       onSync={onSync}
@@ -1689,6 +1748,7 @@ export default function Channels() {
   const [syncEntry, setSyncEntry] = useState<ChannelSyncEntry>();
   const [syncNotice, setSyncNotice] = useState<{ sourceName: string; syncedCount: number }>();
   const [grantChannel, setGrantChannel] = useState<{ id: string; name: string }>();
+  const [healthChannel, setHealthChannel] = useState<{ id: string; name: string }>();
   const [saved, setSaved] = useState<RouterOutputs['admin']['catalog']['saveChannel']>();
   const close = () => setFormState(undefined);
   return (
@@ -1716,6 +1776,14 @@ export default function Channels() {
           channelId={grantChannel.id}
           channelName={grantChannel.name}
           onClose={() => setGrantChannel(undefined)}
+        />
+      )}
+      {healthChannel && (
+        <ChannelHealthDialog
+          key={healthChannel.id}
+          channelId={healthChannel.id}
+          channelName={healthChannel.name}
+          onClose={() => setHealthChannel(undefined)}
         />
       )}
       {syncNotice && (
@@ -1816,6 +1884,7 @@ export default function Channels() {
                   setSyncNotice(undefined);
                   setFormState({ mode: 'edit', id });
                 }}
+                onHealth={(c) => setHealthChannel(c)}
                 onGrant={(c) => setGrantChannel({ id: c.id, name: c.name })}
                 onClone={(templateId, defaultAggregate) => {
                   setSaved(undefined);

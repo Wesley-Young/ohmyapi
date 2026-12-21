@@ -19,6 +19,7 @@ import { ChannelDirectory } from '../catalog/directory.ts';
 import { ChannelGrants } from '../catalog/grants.ts';
 import { ModelCatalog } from '../catalog/models.ts';
 import { CatalogService } from '../catalog/service.ts';
+import { ChannelHealthService } from '../channel-health/service.ts';
 import { DatabaseService } from '../database/index.ts';
 import { RequestHistory } from '../gateway/history.ts';
 import { isPlaygroundEndpoint } from '../gateway/playground.ts';
@@ -43,6 +44,7 @@ export const HttpPlugin = definePlugin({
     modelCatalog: ModelCatalog,
     channelGrants: ChannelGrants,
     channelDirectory: ChannelDirectory,
+    channelHealth: ChannelHealthService,
     gateway: GatewayService,
     requestHistory: RequestHistory,
     pricing: PricingService,
@@ -72,6 +74,7 @@ export const HttpPlugin = definePlugin({
       catalog: ctx.catalog,
       modelCatalog: ctx.modelCatalog,
       channelGrants: ctx.channelGrants,
+      channelHealth: ctx.channelHealth,
       subscription: ctx.subscription,
       requestHistory: ctx.requestHistory,
       moderation: ctx.moderation,
@@ -159,6 +162,7 @@ export const HttpPlugin = definePlugin({
           groups: ctx.groups,
           wallet: ctx.wallet,
           channels: ctx.channelDirectory,
+          channelHealth: ctx.channelHealth,
           subscription: ctx.subscription,
         },
         { logger: ctx.logger, requestId: (req: Request) => requestInfo(req).requestId },

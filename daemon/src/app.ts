@@ -7,6 +7,7 @@ import { AppContext } from './kernel.ts';
 import { AuthPlugin } from './plugins/auth/index.ts';
 import { BillingPlugin } from './plugins/billing/index.ts';
 import { CatalogPlugin } from './plugins/catalog/index.ts';
+import { ChannelHealthPlugin } from './plugins/channel-health/index.ts';
 import { DatabasePlugin } from './plugins/database/index.ts';
 import { GatewayPlugin } from './plugins/gateway/index.ts';
 import { GatewayService } from './plugins/gateway/service.ts';
@@ -39,6 +40,7 @@ export function createApp(config: AppConfig) {
   ctx.install(CatalogPlugin);
   ctx.install(ModerationPlugin);
   ctx.install(GatewayPlugin);
+  ctx.install(ChannelHealthPlugin);
   ctx.install(HonoPlugin, {
     host: config.server.host,
     port: config.server.port,

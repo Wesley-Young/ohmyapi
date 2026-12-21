@@ -166,6 +166,28 @@ function readModerationConfig(env: Environment) {
 
 export type ModerationConfig = ReturnType<typeof readModerationConfig>;
 
+/** 渠道健康度审计的定时汇总间隔、评估窗口、故障率阈值和数据保留期。 */
+function readChannelHealthConfig(env: Environment) {
+  const degradedErrorRatePercent = integerSetting(env, 'CHANNEL_HEALTH_DEGRADED_ERROR_PERCENT', 15, 100);
+  const unhealthyErrorRatePercent = integerSetting(env, 'CHANNEL_HEALTH_UNHEALTHY_ERROR_PERCENT', 50, 100);
+  if (unhealthyErrorRatePercent < degradedErrorRatePercent) {
+    throw new Error(
+      'CHANNEL_HEALTH_UNHEALTHY_ERROR_PERCENT must not be less than CHANNEL_HEALTH_DEGRADED_ERROR_PERCENT',
+    );
+  }
+  return {
+    tickIntervalMs: integerSetting(env, 'CHANNEL_HEALTH_TICK_INTERVAL_MS', 60_000, 3_600_000),
+    windowMinutes: integerSetting(env, 'CHANNEL_HEALTH_WINDOW_MINUTES', 15, 1440),
+    minSamples: integerSetting(env, 'CHANNEL_HEALTH_MIN_SAMPLES', 5, 10_000),
+    degradedErrorRate: degradedErrorRatePercent / 100,
+    unhealthyErrorRate: unhealthyErrorRatePercent / 100,
+    bucketRetentionDays: integerSetting(env, 'CHANNEL_HEALTH_BUCKET_RETENTION_DAYS', 30, 365),
+    eventRetentionDays: integerSetting(env, 'CHANNEL_HEALTH_EVENT_RETENTION_DAYS', 90, 3650),
+  };
+}
+
+export type ChannelHealthConfig = ReturnType<typeof readChannelHealthConfig>;
+
 /** 仓库根目录下的接入点配置。 */
 const accessEndpointsFile = new URL('../../endpoints.json', import.meta.url);
 
@@ -235,6 +257,7 @@ export function loadConfig(env: Environment = process.env) {
     encryptionKey: readEncryptionKey(env),
     gateway: readGatewayConfig(env),
     moderation: readModerationConfig(env),
+    channelHealth: readChannelHealthConfig(env),
     accessEndpoints: readAccessEndpoints(env.ENDPOINTS_FILE?.trim() ? resolve(env.ENDPOINTS_FILE.trim()) : undefined),
     serveWeb: env.NODE_ENV === 'production',
   };

@@ -149,6 +149,16 @@ export class GatewayService implements Disposable {
     return this.draining || this.stopping;
   }
 
+  /** 当前进程内各渠道的内存熔断快照，仅用于健康度展示与审计。 */
+  channelBreakers() {
+    return this.health.snapshots();
+  }
+
+  /** 读取单个渠道的内存熔断快照。 */
+  channelBreaker(channelId: string) {
+    return this.health.snapshot(channelId);
+  }
+
   /** 进入排水宽限期：标记服务不再就绪并关闭空闲 WebSocket 会话，仍放行宽限期内到达的 HTTP 请求。 */
   beginDrain() {
     if (this.draining) return;

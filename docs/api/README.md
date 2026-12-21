@@ -38,7 +38,7 @@ curl https://example.com/api/v1/me \
 | `users:write`   | 创建、更新、删除用户，重置密码、退出会话及管理用户组 |
 | `wallet:read`   | 查看余额、资金流水和消费排行                         |
 | `wallet:write`  | 调整余额                                             |
-| `channels:read` | 查看渠道、订阅额度和周期用量                         |
+| `channels:read` | 查看渠道、渠道健康度审计、订阅额度和周期用量         |
 
 ## 错误
 
