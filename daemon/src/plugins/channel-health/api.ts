@@ -68,6 +68,12 @@ const healthMetricsSchema = z
     avgTtftMs: z.number().int().nullable().meta({ description: '单次成功流式尝试的平均首字延迟，毫秒' }),
     p50TtftMs: z.number().int().nullable().meta({ description: '单次成功流式尝试的 P50 首字延迟，毫秒' }),
     p95TtftMs: z.number().int().nullable().meta({ description: '单次成功流式尝试的 P95 首字延迟，毫秒' }),
+    cacheSampleCount: z.number().int().meta({ description: '计入缓存率统计的成功尝试数（仅展示，不参与健康评分）' }),
+    cacheReadTokens: z.number().int().meta({ description: '命中缓存读取的输入 token 总数' }),
+    cacheContextTokens: z.number().int().meta({ description: '计入缓存率统计的输入上下文 token 总数' }),
+    cacheHitRate: z.number().nullable().meta({
+      description: '缓存命中率，0–1（缓存读取 token / 上下文 token，仅展示，不参与健康评分）；无有效样本时为 null',
+    }),
   })
   .meta({ id: 'ChannelHealthMetrics' });
 
@@ -146,6 +152,10 @@ const timelinePointSchema = z
     avgTtftMs: z.number().int().nullable(),
     p50TtftMs: z.number().int().nullable(),
     p95TtftMs: z.number().int().nullable(),
+    cacheSampleCount: z.number().int(),
+    cacheReadTokens: z.number().int(),
+    cacheContextTokens: z.number().int(),
+    cacheHitRate: z.number().nullable(),
   })
   .meta({ id: 'ChannelHealthTimelinePoint' });
 
@@ -168,6 +178,10 @@ const modelBreakdownSchema = z
     avgTtftMs: z.number().int().nullable(),
     p50TtftMs: z.number().int().nullable(),
     p95TtftMs: z.number().int().nullable(),
+    cacheSampleCount: z.number().int(),
+    cacheReadTokens: z.number().int(),
+    cacheContextTokens: z.number().int(),
+    cacheHitRate: z.number().nullable(),
   })
   .meta({ id: 'ChannelHealthModelBreakdown' });
 
@@ -202,6 +216,7 @@ const memberHealthSchema = z.object({
   faultCount: z.number().int(),
   p50TtftMs: z.number().int().nullable(),
   p95TtftMs: z.number().int().nullable(),
+  cacheHitRate: z.number().nullable(),
   reasons: z.array(healthReasonSchema),
 });
 

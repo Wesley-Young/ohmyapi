@@ -57,6 +57,14 @@ export function formatAvailabilityRate(rate: number | null) {
   return `${percent.toFixed(percent >= 99 ? 2 : 1)}%`;
 }
 
+export function formatCacheHitRate(rate: number | null) {
+  if (rate === null) return '—';
+  const percent = rate * 100;
+  if (percent >= 99.95) return '100%';
+  if (percent <= 0) return '0%';
+  return `${percent.toFixed(1)}%`;
+}
+
 export function formatLatencyMs(ms: number | null) {
   if (ms === null) return '—';
   if (ms < 1000) return `${Math.round(ms)}ms`;

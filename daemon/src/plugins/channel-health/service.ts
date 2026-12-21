@@ -108,6 +108,7 @@ export type ChannelHealthDetail = {
     faultCount: number;
     p50TtftMs: number | null;
     p95TtftMs: number | null;
+    cacheHitRate: number | null;
     reasons: ChannelHealthReason[];
   }>;
   recentErrors: RecentErrorSample[];
@@ -546,6 +547,7 @@ export class ChannelHealthService implements Disposable {
           faultCount: health.metrics.faultCount,
           p50TtftMs: health.metrics.p50TtftMs,
           p95TtftMs: health.metrics.p95TtftMs,
+          cacheHitRate: health.metrics.cacheHitRate,
           reasons: health.reasons,
         });
         return {

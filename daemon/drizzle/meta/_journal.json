@@ -302,6 +302,13 @@
       "when": 1797856828933,
       "tag": "0042_channel_description",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1797863045371,
+      "tag": "0043_channel_health_cache_rate",
+      "breakpoints": true
     }
   ]
 }

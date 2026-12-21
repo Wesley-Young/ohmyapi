@@ -1,0 +1,4 @@
+ALTER TABLE "channel_health_buckets" ADD COLUMN "cache_sample_count" integer DEFAULT 0 NOT NULL;--> statement-breakpoint
+ALTER TABLE "channel_health_buckets" ADD COLUMN "cache_read_tokens" bigint DEFAULT 0 NOT NULL;--> statement-breakpoint
+ALTER TABLE "channel_health_buckets" ADD COLUMN "cache_context_tokens" bigint DEFAULT 0 NOT NULL;--> statement-breakpoint
+ALTER TABLE "channel_health_buckets" ADD CONSTRAINT "channel_health_buckets_cache_counts" CHECK ("channel_health_buckets"."cache_sample_count" >= 0 and "channel_health_buckets"."cache_read_tokens" >= 0 and "channel_health_buckets"."cache_context_tokens" >= 0 and "channel_health_buckets"."cache_read_tokens" <= "channel_health_buckets"."cache_context_tokens");

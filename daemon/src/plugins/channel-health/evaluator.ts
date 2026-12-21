@@ -87,18 +87,41 @@ export function emptyMetrics(windowMinutes: number): ChannelHealthMetrics {
     avgTtftMs: null,
     p50TtftMs: null,
     p95TtftMs: null,
+    cacheSampleCount: 0,
+    cacheReadTokens: 0,
+    cacheContextTokens: 0,
+    cacheHitRate: null,
   };
 }
 
-/** 兼容升级前持久化的健康指标快照，补齐新增的 TTFT 样本数与 P50 字段。 */
+/** 兼容升级前持久化的健康指标快照，补齐新增的 TTFT 与缓存率统计字段。 */
 export function normalizeMetrics(
-  metrics: Omit<ChannelHealthMetrics, 'ttftCount' | 'p50TtftMs'> &
-    Partial<Pick<ChannelHealthMetrics, 'ttftCount' | 'p50TtftMs'>>,
+  metrics: Omit<
+    ChannelHealthMetrics,
+    'ttftCount' | 'p50TtftMs' | 'cacheSampleCount' | 'cacheReadTokens' | 'cacheContextTokens' | 'cacheHitRate'
+  > &
+    Partial<
+      Pick<
+        ChannelHealthMetrics,
+        'ttftCount' | 'p50TtftMs' | 'cacheSampleCount' | 'cacheReadTokens' | 'cacheContextTokens' | 'cacheHitRate'
+      >
+    >,
 ): ChannelHealthMetrics {
+  const cacheReadTokens = metrics.cacheReadTokens ?? 0;
+  const cacheContextTokens = metrics.cacheContextTokens ?? 0;
   return {
     ...metrics,
     ttftCount: metrics.ttftCount ?? 0,
     p50TtftMs: metrics.p50TtftMs ?? null,
+    cacheSampleCount: metrics.cacheSampleCount ?? 0,
+    cacheReadTokens,
+    cacheContextTokens,
+    cacheHitRate:
+      metrics.cacheHitRate !== undefined
+        ? metrics.cacheHitRate
+        : cacheContextTokens > 0
+          ? roundRate(cacheReadTokens / cacheContextTokens)
+          : null,
   };
 }
 
@@ -126,6 +149,9 @@ export function mergeMetrics(list: readonly ChannelHealthMetrics[], windowMinute
   let weightedP50Ttft = 0;
   let p50TtftWeight = 0;
   let maxP95Ttft: number | null = null;
+  let cacheSampleCount = 0;
+  let cacheReadTokens = 0;
+  let cacheContextTokens = 0;
 
   for (const m of list) {
     totalAttempts += m.totalAttempts;
@@ -160,6 +186,9 @@ export function mergeMetrics(list: readonly ChannelHealthMetrics[], windowMinute
     if (m.p95TtftMs !== null) {
       maxP95Ttft = maxP95Ttft === null ? m.p95TtftMs : Math.max(maxP95Ttft, m.p95TtftMs);
     }
+    cacheSampleCount += m.cacheSampleCount;
+    cacheReadTokens += m.cacheReadTokens;
+    cacheContextTokens += m.cacheContextTokens;
   }
 
   return {
@@ -183,6 +212,10 @@ export function mergeMetrics(list: readonly ChannelHealthMetrics[], windowMinute
     avgTtftMs: ttftWeight > 0 ? Math.round(weightedTtft / ttftWeight) : null,
     p50TtftMs: p50TtftWeight > 0 ? Math.round(weightedP50Ttft / p50TtftWeight) : null,
     p95TtftMs: maxP95Ttft,
+    cacheSampleCount,
+    cacheReadTokens,
+    cacheContextTokens,
+    cacheHitRate: cacheContextTokens > 0 ? roundRate(cacheReadTokens / cacheContextTokens) : null,
   };
 }
 

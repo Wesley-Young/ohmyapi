@@ -10,6 +10,7 @@ import {
   type ChannelHealthRange,
   type ChannelHealthStatus,
   formatAvailabilityRate,
+  formatCacheHitRate,
   formatLatencyMs,
   healthDimensionLabels,
   healthRangeLabels,
@@ -18,7 +19,7 @@ import {
   healthStatusLabels,
 } from '../lib/channel-health';
 import { channelTypeLabels } from '../lib/channels';
-import { formError, localDateTime, localTime } from '../lib/format';
+import { compactCount, formError, localDateTime, localTime } from '../lib/format';
 import { textColor } from '../lib/theme';
 import { trpc } from '../lib/trpc';
 import { ModelLabel } from './brand-icon';
@@ -91,9 +92,10 @@ function AvailabilityTimeline({
             point.p50TtftMs !== null || point.p95TtftMs !== null
               ? ` · TTFT P50 ${formatLatencyMs(point.p50TtftMs)} / P95 ${formatLatencyMs(point.p95TtftMs)}`
               : '';
+          const cacheTip = point.cacheHitRate !== null ? ` · 缓存率 ${formatCacheHitRate(point.cacheHitRate)}` : '';
           const tip =
             point.effectiveAttempts > 0
-              ? `${localDateTime(point.bucketStart)} · 可用率 ${formatAvailabilityRate(point.availabilityRate)}（成功 ${point.successCount} / 故障 ${point.faultCount}）${ttftTip}`
+              ? `${localDateTime(point.bucketStart)} · 可用率 ${formatAvailabilityRate(point.availabilityRate)}（成功 ${point.successCount} / 故障 ${point.faultCount}）${cacheTip}${ttftTip}`
               : `${localDateTime(point.bucketStart)} · 暂无有效样本`;
           return (
             <Tooltip key={point.bucketStart} content={tip}>
@@ -205,6 +207,28 @@ export function ChannelHealthDialog({
                     ),
                   },
                   {
+                    label: `缓存率（近 ${data.channel.metrics.windowMinutes}m）`,
+                    value:
+                      data.channel.metrics.cacheSampleCount > 0 ? (
+                        <HStack
+                          as="span"
+                          gap="1.5"
+                          fontVariantNumeric="tabular-nums"
+                          title={`缓存读取 ${compactCount(data.channel.metrics.cacheReadTokens)} / 上下文 ${compactCount(data.channel.metrics.cacheContextTokens)}（${data.channel.metrics.cacheSampleCount.toLocaleString()} 次采样，仅展示不纳入评分）`}
+                        >
+                          <Text as="span">{formatCacheHitRate(data.channel.metrics.cacheHitRate)}</Text>
+                          <Text as="span" fontSize="xs" fontWeight="400" color="fg.muted">
+                            {compactCount(data.channel.metrics.cacheReadTokens)} /{' '}
+                            {compactCount(data.channel.metrics.cacheContextTokens)}
+                          </Text>
+                        </HStack>
+                      ) : (
+                        <Text as="span" fontVariantNumeric="tabular-nums" title="仅展示，不纳入评分">
+                          —
+                        </Text>
+                      ),
+                  },
+                  {
                     label: 'P50 TTFT',
                     value: (
                       <Text as="span" fontVariantNumeric="tabular-nums">
@@ -280,7 +304,11 @@ export function ChannelHealthDialog({
 
               <Section
                 title="可用性趋势"
-                hint={`${healthRangeLabels[range]}可用率 ${formatAvailabilityRate(data.rangeMetrics.availabilityRate)}，仅统计计入渠道可用性的尝试`}
+                hint={
+                  data.rangeMetrics.cacheHitRate !== null
+                    ? `${healthRangeLabels[range]}可用率 ${formatAvailabilityRate(data.rangeMetrics.availabilityRate)}，缓存率 ${formatCacheHitRate(data.rangeMetrics.cacheHitRate)}（缓存率仅展示，不纳入评分）`
+                    : `${healthRangeLabels[range]}可用率 ${formatAvailabilityRate(data.rangeMetrics.availabilityRate)}，仅统计计入渠道可用性的尝试`
+                }
                 action={<ViewSwitch label="选择时间范围" items={rangeItems} value={range} onChange={setRange} />}
               >
                 <AvailabilityTimeline points={data.timeline} range={range} />
@@ -292,7 +320,7 @@ export function ChannelHealthDialog({
                   <Box borderWidth="1px" borderColor="border" borderRadius="xl" bg="bg.panel" overflow="hidden">
                     <Grid
                       display={{ base: 'none', sm: 'grid' }}
-                      templateColumns="minmax(0, 1.4fr) 84px 72px 76px 80px"
+                      templateColumns="minmax(0, 1.3fr) 80px 64px 64px 72px 76px"
                       columnGap="3"
                       px="3.5"
                       py="2"
@@ -306,13 +334,17 @@ export function ChannelHealthDialog({
                       <Text>子渠道</Text>
                       <Text>状态</Text>
                       <Text textAlign="end">可用率</Text>
+                      <Text textAlign="end">缓存率</Text>
                       <Text textAlign="end">P50 TTFT</Text>
                       <Text textAlign="end">故障/有效</Text>
                     </Grid>
                     {data.members.map((member) => (
                       <Grid
                         key={member.channelId}
-                        templateColumns={{ base: 'minmax(0, 1fr) auto', sm: 'minmax(0, 1.4fr) 84px 72px 76px 80px' }}
+                        templateColumns={{
+                          base: 'minmax(0, 1fr) auto',
+                          sm: 'minmax(0, 1.3fr) 80px 64px 64px 72px 76px',
+                        }}
                         columnGap="3"
                         rowGap="1"
                         px="3.5"
@@ -357,6 +389,15 @@ export function ChannelHealthDialog({
                           textAlign="end"
                           color="fg.muted"
                         >
+                          {formatCacheHitRate(member.cacheHitRate)}
+                        </Text>
+                        <Text
+                          display={{ base: 'none', sm: 'block' }}
+                          fontSize="xs"
+                          fontVariantNumeric="tabular-nums"
+                          textAlign="end"
+                          color="fg.muted"
+                        >
                           {formatLatencyMs(member.p50TtftMs)}
                         </Text>
                         <Text
@@ -378,7 +419,7 @@ export function ChannelHealthDialog({
                   <Box borderWidth="1px" borderColor="border" borderRadius="xl" bg="bg.panel" overflow="hidden">
                     <Grid
                       display={{ base: 'none', sm: 'grid' }}
-                      templateColumns="minmax(0, 1.6fr) 72px 76px 48px 72px 72px"
+                      templateColumns="minmax(0, 1.5fr) 64px 64px 72px 44px 68px 68px"
                       columnGap="3"
                       px="3.5"
                       py="2"
@@ -391,6 +432,7 @@ export function ChannelHealthDialog({
                     >
                       <Text>模型</Text>
                       <Text textAlign="end">可用率</Text>
+                      <Text textAlign="end">缓存率</Text>
                       <Text textAlign="end">故障/有效</Text>
                       <Text textAlign="end">404</Text>
                       <Text textAlign="end">P50 TTFT</Text>
@@ -401,7 +443,7 @@ export function ChannelHealthDialog({
                         key={item.model}
                         templateColumns={{
                           base: 'minmax(0, 1fr) auto',
-                          sm: 'minmax(0, 1.6fr) 72px 76px 48px 72px 72px',
+                          sm: 'minmax(0, 1.5fr) 64px 64px 72px 44px 68px 68px',
                         }}
                         columnGap="3"
                         rowGap="1"
@@ -429,6 +471,20 @@ export function ChannelHealthDialog({
                           }
                         >
                           {formatAvailabilityRate(item.availabilityRate)}
+                        </Text>
+                        <Text
+                          display={{ base: 'none', sm: 'block' }}
+                          fontSize="xs"
+                          fontVariantNumeric="tabular-nums"
+                          textAlign="end"
+                          color="fg.muted"
+                          title={
+                            item.cacheSampleCount > 0
+                              ? `缓存读取 ${compactCount(item.cacheReadTokens)} / 上下文 ${compactCount(item.cacheContextTokens)}（${item.cacheSampleCount.toLocaleString()} 次采样）`
+                              : undefined
+                          }
+                        >
+                          {formatCacheHitRate(item.cacheHitRate)}
                         </Text>
                         <Text
                           display={{ base: 'none', sm: 'block' }}

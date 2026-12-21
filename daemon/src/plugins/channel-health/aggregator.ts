@@ -28,6 +28,9 @@ type RawMetricsRow = {
   avg_ttft_ms: number | null;
   p50_ttft_ms: number | null;
   p95_ttft_ms: number | null;
+  cache_sample_count: number;
+  cache_read_tokens: string | number;
+  cache_context_tokens: string | number;
 };
 
 export type TimelinePoint = {
@@ -51,6 +54,10 @@ export type TimelinePoint = {
   avgTtftMs: number | null;
   p50TtftMs: number | null;
   p95TtftMs: number | null;
+  cacheSampleCount: number;
+  cacheReadTokens: number;
+  cacheContextTokens: number;
+  cacheHitRate: number | null;
 };
 
 export type ModelHealthBreakdown = {
@@ -71,6 +78,10 @@ export type ModelHealthBreakdown = {
   avgTtftMs: number | null;
   p50TtftMs: number | null;
   p95TtftMs: number | null;
+  cacheSampleCount: number;
+  cacheReadTokens: number;
+  cacheContextTokens: number;
+  cacheHitRate: number | null;
 };
 
 export type RecentErrorSample = {
@@ -130,6 +141,26 @@ const attemptTtftSql = sql`
   END
 `;
 
+/**
+ * 尝试级缓存统计：仅统计已完成、用量最终确认且存在输入上下文 token 的尝试，
+ * 避免失败尝试重复关联同一请求用量，也排除未确认缓存用量的记录。
+ */
+const attemptCacheReadSql = sql`
+  CASE
+    WHEN ra.status = 'completed' AND r.usage_final IS TRUE AND ru.context_tokens > 0
+      THEN ru.cache_read_tokens
+    ELSE NULL
+  END
+`;
+
+const attemptCacheContextSql = sql`
+  CASE
+    WHEN ra.status = 'completed' AND r.usage_final IS TRUE AND ru.context_tokens > 0
+      THEN ru.context_tokens
+    ELSE NULL
+  END
+`;
+
 /** 将指定时间起点之后的叶子渠道尝试按 5 分钟分桶写入 channel_health_buckets（幂等 upsert）。 */
 export async function rollupHealthBuckets(db: Executor, since: Date) {
   const bucketSince = floorToBucket(since);
@@ -145,9 +176,12 @@ export async function rollupHealthBuckets(db: Executor, since: Date) {
             THEN GREATEST(0, EXTRACT(EPOCH FROM (ra.finished_at - ra.started_at)) * 1000)::double precision
           ELSE NULL
         END AS duration_ms,
-        ${attemptTtftSql} AS ttft_ms
+        ${attemptTtftSql} AS ttft_ms,
+        ${attemptCacheReadSql} AS cache_read_tokens,
+        ${attemptCacheContextSql} AS cache_context_tokens
       FROM request_attempts ra
       LEFT JOIN requests r ON r.id = ra.request_id
+      LEFT JOIN request_usage ru ON ru.request_id = ra.request_id
       WHERE ra.started_at >= ${bucketSince}
         AND ra.status IN ('completed', 'failed', 'unknown')
     )
@@ -171,6 +205,9 @@ export async function rollupHealthBuckets(db: Executor, since: Date) {
       ttft_count,
       p50_ttft_ms,
       p95_ttft_ms,
+      cache_sample_count,
+      cache_read_tokens,
+      cache_context_tokens,
       updated_at
     )
     SELECT
@@ -193,6 +230,9 @@ export async function rollupHealthBuckets(db: Executor, since: Date) {
       count(ttft_ms)::int AS ttft_count,
       round(percentile_cont(0.50) WITHIN GROUP (ORDER BY ttft_ms))::int AS p50_ttft_ms,
       round(percentile_cont(0.95) WITHIN GROUP (ORDER BY ttft_ms))::int AS p95_ttft_ms,
+      count(cache_context_tokens)::int AS cache_sample_count,
+      coalesce(sum(cache_read_tokens), 0)::bigint AS cache_read_tokens,
+      coalesce(sum(cache_context_tokens), 0)::bigint AS cache_context_tokens,
       now()
     FROM classified
     GROUP BY channel_id, bucket_start
@@ -214,6 +254,9 @@ export async function rollupHealthBuckets(db: Executor, since: Date) {
       ttft_count = EXCLUDED.ttft_count,
       p50_ttft_ms = EXCLUDED.p50_ttft_ms,
       p95_ttft_ms = EXCLUDED.p95_ttft_ms,
+      cache_sample_count = EXCLUDED.cache_sample_count,
+      cache_read_tokens = EXCLUDED.cache_read_tokens,
+      cache_context_tokens = EXCLUDED.cache_context_tokens,
       updated_at = now()
   `);
 }
@@ -243,9 +286,12 @@ export async function queryWindowMetrics(
             THEN GREATEST(0, EXTRACT(EPOCH FROM (ra.finished_at - ra.started_at)) * 1000)::double precision
           ELSE NULL
         END AS duration_ms,
-        ${attemptTtftSql} AS ttft_ms
+        ${attemptTtftSql} AS ttft_ms,
+        ${attemptCacheReadSql} AS cache_read_tokens,
+        ${attemptCacheContextSql} AS cache_context_tokens
       FROM request_attempts ra
       LEFT JOIN requests r ON r.id = ra.request_id
+      LEFT JOIN request_usage ru ON ru.request_id = ra.request_id
       WHERE ra.started_at >= ${since}
         AND ra.status IN ('completed', 'failed', 'unknown')
         ${channelFilter}
@@ -267,7 +313,10 @@ export async function queryWindowMetrics(
       count(ttft_ms)::int AS ttft_count,
       round(avg(ttft_ms))::int AS avg_ttft_ms,
       round(percentile_cont(0.50) WITHIN GROUP (ORDER BY ttft_ms))::int AS p50_ttft_ms,
-      round(percentile_cont(0.95) WITHIN GROUP (ORDER BY ttft_ms))::int AS p95_ttft_ms
+      round(percentile_cont(0.95) WITHIN GROUP (ORDER BY ttft_ms))::int AS p95_ttft_ms,
+      count(cache_context_tokens)::int AS cache_sample_count,
+      coalesce(sum(cache_read_tokens), 0)::bigint AS cache_read_tokens,
+      coalesce(sum(cache_context_tokens), 0)::bigint AS cache_context_tokens
     FROM classified
     GROUP BY channel_id
   `);
@@ -282,6 +331,8 @@ export async function queryWindowMetrics(
       Number(row.other_error_count);
     const successCount = Number(row.success_count);
     const effectiveAttempts = successCount + faultCount;
+    const cacheReadTokens = Number(row.cache_read_tokens);
+    const cacheContextTokens = Number(row.cache_context_tokens);
     map.set(row.channel_id, {
       windowMinutes,
       totalAttempts: Number(row.total_count),
@@ -303,6 +354,10 @@ export async function queryWindowMetrics(
       avgTtftMs: row.avg_ttft_ms === null ? null : Number(row.avg_ttft_ms),
       p50TtftMs: row.p50_ttft_ms === null ? null : Number(row.p50_ttft_ms),
       p95TtftMs: row.p95_ttft_ms === null ? null : Number(row.p95_ttft_ms),
+      cacheSampleCount: Number(row.cache_sample_count),
+      cacheReadTokens,
+      cacheContextTokens,
+      cacheHitRate: cacheContextTokens > 0 ? roundRate(cacheReadTokens / cacheContextTokens) : null,
     });
   }
   return map;
@@ -347,6 +402,10 @@ export async function queryBucketTimeline(
         avgTtftMs: null,
         p50TtftMs: null,
         p95TtftMs: null,
+        cacheSampleCount: 0,
+        cacheReadTokens: 0,
+        cacheContextTokens: 0,
+        cacheHitRate: null,
       },
     };
   }
@@ -371,6 +430,9 @@ export async function queryBucketTimeline(
     p50_ttft_ms: number | null;
     p50_ttft_count: number;
     p95_ttft_ms: number | null;
+    cache_sample_count: number;
+    cache_read_tokens: string | number;
+    cache_context_tokens: string | number;
   };
 
   const result = await db.execute<TimelineRow>(sql`
@@ -396,7 +458,10 @@ export async function queryBucketTimeline(
         / nullif(sum(ttft_count) FILTER (WHERE p50_ttft_ms IS NOT NULL), 0)
       )::int AS p50_ttft_ms,
       coalesce(sum(ttft_count) FILTER (WHERE p50_ttft_ms IS NOT NULL), 0)::int AS p50_ttft_count,
-      max(p95_ttft_ms)::int AS p95_ttft_ms
+      max(p95_ttft_ms)::int AS p95_ttft_ms,
+      sum(cache_sample_count)::int AS cache_sample_count,
+      sum(cache_read_tokens)::bigint AS cache_read_tokens,
+      sum(cache_context_tokens)::bigint AS cache_context_tokens
     FROM channel_health_buckets
     WHERE channel_id IN (${sql.join(
       channelIds.map((id) => sql`${id}::uuid`),
@@ -425,6 +490,9 @@ export async function queryBucketTimeline(
   let p50TtftWeighted = 0;
   let p50TtftWeight = 0;
   let p95Ttft: number | null = null;
+  let cacheSampleCount = 0;
+  let cacheReadTokens = 0;
+  let cacheContextTokens = 0;
 
   const byStart = new Map<number, TimelinePoint>();
   for (const row of result.rows) {
@@ -446,6 +514,9 @@ export async function queryBucketTimeline(
     const p50T = row.p50_ttft_ms === null ? null : Number(row.p50_ttft_ms);
     const p50Cnt = Number(row.p50_ttft_count);
     const p95T = row.p95_ttft_ms === null ? null : Number(row.p95_ttft_ms);
+    const cSamples = Number(row.cache_sample_count);
+    const cRead = Number(row.cache_read_tokens);
+    const cContext = Number(row.cache_context_tokens);
 
     totalAttempts += Number(row.total_count);
     successCount += s;
@@ -467,6 +538,9 @@ export async function queryBucketTimeline(
       p50TtftWeight += p50Cnt;
     }
     if (p95T !== null) p95Ttft = p95Ttft === null ? p95T : Math.max(p95Ttft, p95T);
+    cacheSampleCount += cSamples;
+    cacheReadTokens += cRead;
+    cacheContextTokens += cContext;
 
     byStart.set(startMs, {
       bucketStart: new Date(startMs).toISOString(),
@@ -489,6 +563,10 @@ export async function queryBucketTimeline(
       avgTtftMs: tCnt > 0 ? Math.round(tSum / tCnt) : null,
       p50TtftMs: p50T,
       p95TtftMs: p95T,
+      cacheSampleCount: cSamples,
+      cacheReadTokens: cRead,
+      cacheContextTokens: cContext,
+      cacheHitRate: cContext > 0 ? roundRate(cRead / cContext) : null,
     });
   }
 
@@ -521,6 +599,10 @@ export async function queryBucketTimeline(
         avgTtftMs: null,
         p50TtftMs: null,
         p95TtftMs: null,
+        cacheSampleCount: 0,
+        cacheReadTokens: 0,
+        cacheContextTokens: 0,
+        cacheHitRate: null,
       },
     );
   }
@@ -550,6 +632,10 @@ export async function queryBucketTimeline(
       avgTtftMs: ttftCount > 0 ? Math.round(ttftSum / ttftCount) : null,
       p50TtftMs: p50TtftWeight > 0 ? Math.round(p50TtftWeighted / p50TtftWeight) : null,
       p95TtftMs: p95Ttft,
+      cacheSampleCount,
+      cacheReadTokens,
+      cacheContextTokens,
+      cacheHitRate: cacheContextTokens > 0 ? roundRate(cacheReadTokens / cacheContextTokens) : null,
     },
   };
 }
@@ -577,6 +663,9 @@ export async function queryModelBreakdown(
     avg_ttft_ms: number | null;
     p50_ttft_ms: number | null;
     p95_ttft_ms: number | null;
+    cache_sample_count: number;
+    cache_read_tokens: string | number;
+    cache_context_tokens: string | number;
   };
   const result = await db.execute<Row>(sql`
     WITH classified AS (
@@ -588,9 +677,12 @@ export async function queryModelBreakdown(
             THEN GREATEST(0, EXTRACT(EPOCH FROM (ra.finished_at - ra.started_at)) * 1000)::double precision
           ELSE NULL
         END AS duration_ms,
-        ${attemptTtftSql} AS ttft_ms
+        ${attemptTtftSql} AS ttft_ms,
+        ${attemptCacheReadSql} AS cache_read_tokens,
+        ${attemptCacheContextSql} AS cache_context_tokens
       FROM request_attempts ra
       LEFT JOIN requests r ON r.id = ra.request_id
+      LEFT JOIN request_usage ru ON ru.request_id = ra.request_id
       WHERE ra.channel_id IN (${sql.join(
         channelIds.map((id) => sql`${id}::uuid`),
         sql`, `,
@@ -612,7 +704,10 @@ export async function queryModelBreakdown(
       count(ttft_ms)::int AS ttft_count,
       round(avg(ttft_ms))::int AS avg_ttft_ms,
       round(percentile_cont(0.50) WITHIN GROUP (ORDER BY ttft_ms))::int AS p50_ttft_ms,
-      round(percentile_cont(0.95) WITHIN GROUP (ORDER BY ttft_ms))::int AS p95_ttft_ms
+      round(percentile_cont(0.95) WITHIN GROUP (ORDER BY ttft_ms))::int AS p95_ttft_ms,
+      count(cache_context_tokens)::int AS cache_sample_count,
+      coalesce(sum(cache_read_tokens), 0)::bigint AS cache_read_tokens,
+      coalesce(sum(cache_context_tokens), 0)::bigint AS cache_context_tokens
     FROM classified
     GROUP BY model
     ORDER BY
@@ -632,6 +727,8 @@ export async function queryModelBreakdown(
     const otherErrorCount = Number(row.other_error_count);
     const faultCount = authErrorCount + rateLimitCount + timeoutCount + upstreamErrorCount + otherErrorCount;
     const effectiveAttempts = successCount + faultCount;
+    const cacheReadTokens = Number(row.cache_read_tokens);
+    const cacheContextTokens = Number(row.cache_context_tokens);
     return {
       model: row.model,
       totalAttempts: Number(row.total_count),
@@ -650,6 +747,10 @@ export async function queryModelBreakdown(
       avgTtftMs: row.avg_ttft_ms === null ? null : Number(row.avg_ttft_ms),
       p50TtftMs: row.p50_ttft_ms === null ? null : Number(row.p50_ttft_ms),
       p95TtftMs: row.p95_ttft_ms === null ? null : Number(row.p95_ttft_ms),
+      cacheSampleCount: Number(row.cache_sample_count),
+      cacheReadTokens,
+      cacheContextTokens,
+      cacheHitRate: cacheContextTokens > 0 ? roundRate(cacheReadTokens / cacheContextTokens) : null,
     };
   });
 }

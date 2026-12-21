@@ -13,6 +13,7 @@ import {
   type ChannelHealthStatus,
   type ChannelHealthSummary,
   formatAvailabilityRate,
+  formatCacheHitRate,
   formatLatencyMs,
   healthDimensionLabels,
   healthSourceLabels,
@@ -26,7 +27,7 @@ import {
   organizeChannels,
   type ResolvedMember,
 } from '../lib/channels';
-import { formError, localDateTime } from '../lib/format';
+import { compactCount, formError, localDateTime } from '../lib/format';
 import { textColor } from '../lib/theme';
 import { trpc } from '../lib/trpc';
 
@@ -43,8 +44,8 @@ const overviewOuterAreas = {
 };
 const overviewMetricColumns = {
   base: 'repeat(2, minmax(0, 1fr))',
-  lg: '96px 76px 76px 76px 92px 60px',
-  xl: '100px 84px 84px 84px 96px 64px',
+  lg: '88px 68px 64px 72px 72px 84px 52px',
+  xl: '96px 76px 72px 80px 80px 88px 56px',
 };
 
 const eventOuterColumns = {
@@ -170,7 +171,7 @@ function HealthRowFrame({
         <Grid
           gridArea="metrics"
           templateColumns={overviewMetricColumns}
-          columnGap={{ base: '3', xl: '4' }}
+          columnGap={{ base: '3', lg: '2.5', xl: '3.5' }}
           rowGap="2"
           alignItems="center"
           minW="0"
@@ -203,6 +204,24 @@ function HealthRowFrame({
               }
             >
               {formatAvailabilityRate(metrics?.availabilityRate ?? null)}
+            </Text>
+          </HStack>
+
+          <HStack justify={{ base: 'start', lg: 'end' }} gap="1.5" minW="0">
+            <Text as="span" display={{ base: 'inline', lg: 'none' }} fontSize="xs" color="fg.muted">
+              缓存率
+            </Text>
+            <Text
+              fontSize="sm"
+              color="fg.muted"
+              fontVariantNumeric="tabular-nums"
+              title={
+                metrics && metrics.cacheSampleCount > 0
+                  ? `缓存读取 ${compactCount(metrics.cacheReadTokens)} / 上下文 ${compactCount(metrics.cacheContextTokens)}（${metrics.cacheSampleCount.toLocaleString()} 次采样，不纳入评分）`
+                  : '仅展示，不纳入评分'
+              }
+            >
+              {formatCacheHitRate(metrics?.cacheHitRate ?? null)}
             </Text>
           </HStack>
 
@@ -575,9 +594,10 @@ function HealthOverviewTable({
         aria-hidden="true"
       >
         <Text>渠道</Text>
-        <Grid templateColumns={overviewMetricColumns} columnGap={{ base: '3', xl: '4' }} minW="0">
+        <Grid templateColumns={overviewMetricColumns} columnGap={{ base: '3', lg: '2.5', xl: '3.5' }} minW="0">
           <Text>状态</Text>
           <Text textAlign="end">可用率</Text>
+          <Text textAlign="end">缓存率</Text>
           <Text textAlign="end">P50 TTFT</Text>
           <Text textAlign="end">P95 TTFT</Text>
           <Text textAlign="end">故障 / 有效</Text>

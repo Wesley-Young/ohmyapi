@@ -81,6 +81,10 @@ export type ChannelHealthMetrics = {
   avgTtftMs: number | null;
   p50TtftMs: number | null;
   p95TtftMs: number | null;
+  cacheSampleCount: number;
+  cacheReadTokens: number;
+  cacheContextTokens: number;
+  cacheHitRate: number | null;
 };
 
 /** 叶子渠道按 5 分钟分桶的可用性与延迟汇总，用于趋势展示与历史回溯。 */
@@ -108,6 +112,9 @@ export const channelHealthBuckets = pgTable(
     ttftCount: integer('ttft_count').default(0).notNull(),
     p50TtftMs: integer('p50_ttft_ms'),
     p95TtftMs: integer('p95_ttft_ms'),
+    cacheSampleCount: integer('cache_sample_count').default(0).notNull(),
+    cacheReadTokens: bigint('cache_read_tokens', { mode: 'number' }).default(0).notNull(),
+    cacheContextTokens: bigint('cache_context_tokens', { mode: 'number' }).default(0).notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [
@@ -116,6 +123,10 @@ export const channelHealthBuckets = pgTable(
     check(
       'channel_health_buckets_counts',
       sql`${table.totalCount} >= 0 and ${table.successCount} >= 0 and ${table.clientErrorCount} >= 0 and ${table.authErrorCount} >= 0 and ${table.rateLimitCount} >= 0 and ${table.modelNotFoundCount} >= 0 and ${table.timeoutCount} >= 0 and ${table.upstreamErrorCount} >= 0 and ${table.otherErrorCount} >= 0 and ${table.failoverCount} >= 0 and ${table.durationSumMs} >= 0 and ${table.durationCount} >= 0 and ${table.ttftSumMs} >= 0 and ${table.ttftCount} >= 0`,
+    ),
+    check(
+      'channel_health_buckets_cache_counts',
+      sql`${table.cacheSampleCount} >= 0 and ${table.cacheReadTokens} >= 0 and ${table.cacheContextTokens} >= 0 and ${table.cacheReadTokens} <= ${table.cacheContextTokens}`,
     ),
   ],
 );
