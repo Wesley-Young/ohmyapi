@@ -1,3 +1,4 @@
+import { createContentCollector } from '../content.ts';
 import { GatewayError } from '../errors.ts';
 import type { ApiProtocol, UsageReader } from '../types.ts';
 import { bodyTarget, isFunctionTool, messageObjects, object, versionedUrl, withBodyModel } from '../util.ts';
@@ -23,6 +24,7 @@ const usageReader: UsageReader = {
 export const chatProtocol: ApiProtocol = {
   endpoint: path,
   family: 'chat',
+  operationKind: 'conversation',
   routes: [path],
   apiKeyHeaders: [],
   target: (_request, body) => bodyTarget(body),
@@ -51,6 +53,21 @@ export const chatProtocol: ApiProtocol = {
       },
     },
   },
+  extractContent(body) {
+    const collector = createContentCollector();
+    for (const message of messageObjects(body)) {
+      const toolCalls = Array.isArray(message.tool_calls)
+        ? message.tool_calls
+        : message.tool_calls === undefined
+          ? []
+          : [message.tool_calls];
+      collector.push(typeof message.role === 'string' ? message.role : undefined, [
+        message.content,
+        ...toolCalls.map((call) => ({ type: 'function_call', ...object(object(call)?.function) })),
+      ]);
+    }
+    return collector.finish();
+  },
   upstream: {
     url: (baseUrl) => versionedUrl(baseUrl, path),
     headers: (_request, credential) => bearerHeaders(credential),
@@ -59,9 +76,13 @@ export const chatProtocol: ApiProtocol = {
       const options = parsed.stream_options;
       if (options != null && (typeof options !== 'object' || Array.isArray(options)))
         throw new GatewayError(400, 'invalid_request', 'stream_options must be an object');
-      // 保留其他流式选项，并主动请求结算所需的 usage。
-      parsed.stream_options = { ...(options as Record<string, unknown> | undefined), include_usage: true };
-      return Buffer.from(JSON.stringify(parsed));
+      // 保留其他流式选项，并主动请求结算所需的 usage；不修改传入对象。
+      return Buffer.from(
+        JSON.stringify({
+          ...parsed,
+          stream_options: { ...(options as Record<string, unknown> | undefined), include_usage: true },
+        }),
+      );
     },
   },
   responseFeatures: { searchOutputItems: false, serverTools: false },

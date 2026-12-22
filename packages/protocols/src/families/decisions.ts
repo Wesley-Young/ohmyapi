@@ -20,6 +20,7 @@ const usageReader: UsageReader = {
 export const decisionsProtocol: ApiProtocol = {
   endpoint: path,
   family: 'decisions',
+  operationKind: 'decision',
   routes: [path],
   apiKeyHeaders: [],
   target(_request, body) {

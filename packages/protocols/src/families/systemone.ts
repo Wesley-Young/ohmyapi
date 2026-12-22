@@ -45,6 +45,7 @@ const usageReader: UsageReader = {
 export const systemOneProtocol: ApiProtocol = {
   endpoint: path,
   family: 'systemone',
+  operationKind: 'decision',
   routes: [path],
   apiKeyHeaders: [],
   target(_request, body) {

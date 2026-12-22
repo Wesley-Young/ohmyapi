@@ -1,4 +1,4 @@
-import { GatewayError } from '@ohmyapi/protocols';
+import { GatewayError, withRequestBody } from '@ohmyapi/protocols';
 
 import type { ChannelAdapter } from '../../gateway/adapters.ts';
 import { forwardResponse } from '../../gateway/response.ts';
@@ -9,7 +9,9 @@ import { forwardClaudeResponse } from './response.ts';
 
 export function claudeAdapter(service: SubscriptionRuntime): ChannelAdapter {
   return {
-    async prepareRequest({ channel, endpoint, parsed, request, signal, vault, userId, reservation }) {
+    async prepareRequest({ channel, gatewayRequest, signal, vault, userId, reservation }) {
+      const { endpoint } = gatewayRequest;
+      const { parsed, request } = gatewayRequest.raw;
       if (endpoint !== '/v1/messages')
         throw new GatewayError(400, 'subscription_endpoint_unsupported', 'Claude subscriptions support Messages only');
       validateClaudeRequest(parsed);
@@ -25,7 +27,7 @@ export function claudeAdapter(service: SubscriptionRuntime): ChannelAdapter {
           url: `${claudeBaseUrl}/v1/messages?beta=true`,
           headers: prepared.headers,
           body: prepared.body,
-          billingBody: prepared.billingBody,
+          billingRequest: withRequestBody(gatewayRequest, prepared.billingBody),
           release: lease.release,
           onResponse: (response: Response) =>
             service.reportClaudeStatus(id, String(parsed.model), response, lease.credentials.accessToken),

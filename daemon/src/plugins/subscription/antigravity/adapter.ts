@@ -10,7 +10,9 @@ import { forwardAntigravityResponse } from './response.ts';
 
 export function antigravityAdapter(service: SubscriptionRuntime): ChannelAdapter {
   return {
-    async prepareRequest({ channel, endpoint, target, foreignHistory, parsed, request, signal, vault, reservation }) {
+    async prepareRequest({ channel, gatewayRequest, foreignHistory, signal, vault, reservation }) {
+      const { endpoint, target } = gatewayRequest;
+      const { parsed, request } = gatewayRequest.raw;
       if (endpoint !== '/v1beta/generateContent')
         throw new GatewayError(
           400,

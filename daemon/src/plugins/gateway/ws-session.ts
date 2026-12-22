@@ -1,9 +1,10 @@
 import {
   buildResponsesWebSocketCreate,
   GatewayError,
+  type GatewayRequest,
   isResponsesTerminalEvent,
-  normalizeResponsesWebSocketCreate,
   parseResponsesWebSocketEvent,
+  parseWebSocketGatewayRequest,
   protocolFor,
   type ResponsesWebSocketEnvelope,
   responsesWebSocketErrorEvent,
@@ -13,10 +14,8 @@ import { and, eq, isNull } from 'drizzle-orm';
 import WebSocket, { type RawData } from 'ws';
 
 import type { GatewayConfig } from '../../config.ts';
-import { type EventLogger, errorDetails, formatEvent, safeErrorMessage } from '../../core/logging.ts';
+import { type EventLogger, formatEvent, safeErrorMessage } from '../../core/logging.ts';
 import type { CredentialVault } from '../../core/vault.ts';
-import { validateBillableRequest } from '../billing/admission.ts';
-import { searchRequest } from '../billing/search.ts';
 import type { BillingService } from '../billing/service.ts';
 import type { ChannelConcurrency } from '../catalog/concurrency.ts';
 import type { Database } from '../database/client.ts';
@@ -26,22 +25,20 @@ import {
   channelEndpoints,
   channels,
   type ReasoningEffortRule,
-  requestAttempts,
   requests,
 } from '../database/schema/index.ts';
 import type { ModerationCapture, ModerationSampler } from '../moderation/sampler.ts';
 import { type OutboundHttp, WebSocketHandshakeError } from '../outbound/index.ts';
 import type { PricingService } from '../pricing/service.ts';
-import { type ChannelAdapter, channelAdapter, type SubscriptionChannels } from './adapters.ts';
+import type { PreparedWebSocketTurn, SubscriptionChannels } from './adapters.ts';
 import type { AffinitySelection, ChannelAffinity } from './affinity.ts';
+import { buildModerationSampleInput, prepareBillableAttempt, recordGatewayFailure, releaseBoth } from './attempt.ts';
 import { ForwardBillingSession } from './billing-session.ts';
 import { channelFaultStatus, failoverError, failoverStatus, retryAfterMs } from './failover.ts';
 import type { ChannelHealth, HealthReport } from './health.ts';
 import { identifyApiKey } from './identity.ts';
-import { mapReasoningEffort, mapUpstreamModel, reasoningEffort } from './protocol.ts';
 import type { UserRateLimiter } from './rate-limit.ts';
 import { type ExecutionRoute, noCandidate, planExecution, resolveEntryRoute, takeCandidate } from './routing.ts';
-import { requestSession } from './session.ts';
 import type { ManagedWebSocketSession, ResponsesWebSocketRegistry } from './ws-registry.ts';
 
 import { randomUUID } from 'node:crypto';
@@ -98,11 +95,6 @@ export type ResponsesWebSocketDeps = {
   sampleLog: (key: string) => boolean;
   isStopping: () => boolean;
   trackTurn: (id: string, entry: { abort: AbortController; done: Promise<void> }) => () => void;
-};
-
-const releaseBoth = (reservation?: () => void, release?: () => void) => () => {
-  reservation?.();
-  release?.();
 };
 
 const asObject = (value: unknown): Record<string, unknown> | undefined =>
@@ -531,10 +523,8 @@ export class ResponsesWebSocketSession implements ManagedWebSocketSession {
       session.channelId = identity.channelId ?? undefined;
       lifecycle.releaseCapacity = deps.rateLimiter.acquire(identity.user);
 
-      const create = normalizeResponsesWebSocketCreate(envelope);
-      const parsed = protocol.canonicalBody ? protocol.canonicalBody(create.parsed) : create.parsed;
-      const target = { ...protocol.target(handshakeReq, parsed, {}), streaming: true };
-      const requestedEffort = reasoningEffort(endpoint, parsed);
+      const inboundRequest = parseWebSocketGatewayRequest(handshakeReq, envelope);
+      const wsMeta = inboundRequest.raw.websocket;
 
       await deps.db.insert(requests).values({
         id,
@@ -542,15 +532,15 @@ export class ResponsesWebSocketSession implements ManagedWebSocketSession {
         userId: identity.user.id,
         apiKeyId: identity.key?.id ?? null,
         channelId: identity.channelId,
-        requestedModel: target.model,
+        requestedModel: inboundRequest.target.model,
         endpoint,
         transport: 'websocket',
         streaming: true,
-        reasoningEffort: requestedEffort,
+        reasoningEffort: inboundRequest.reasoningEffort,
       });
       session.recorded = true;
 
-      const route = await resolveEntryRoute(deps.db, identity, target.model, endpoint, session);
+      const route = await resolveEntryRoute(deps.db, identity, inboundRequest, session);
       const { channel: entryChannel } = route;
 
       let pendingControl: ControlCommand | undefined;
@@ -603,7 +593,7 @@ export class ResponsesWebSocketSession implements ManagedWebSocketSession {
           const responseObj = asObject(parsedFrame.response);
           const responseObjId = typeof responseObj?.id === 'string' ? responseObj.id : '';
 
-          if (frameType !== 'error' && frameStreamId && create.streamId && frameStreamId !== create.streamId) {
+          if (frameType !== 'error' && frameStreamId && wsMeta?.streamId && frameStreamId !== wsMeta.streamId) {
             if (!this.sendClient(raw)) lifecycle.disconnectClient();
             return;
           }
@@ -612,7 +602,7 @@ export class ResponsesWebSocketSession implements ManagedWebSocketSession {
           if (frameType === 'error') {
             const eventResponseId = typeof parsedFrame.response_id === 'string' ? parsedFrame.response_id : '';
             if (eventResponseId && eventResponseId === this.lastResponseId) return;
-            const decision = classifyErrorEvent(parsedFrame, create.streamId, turnResponseId, sentControl);
+            const decision = classifyErrorEvent(parsedFrame, wsMeta?.streamId, turnResponseId, sentControl);
             if (!decision.terminal) {
               if (!this.sendClient(raw)) lifecycle.disconnectClient();
               if (decision.controlError) sentControl = undefined;
@@ -645,7 +635,7 @@ export class ResponsesWebSocketSession implements ManagedWebSocketSession {
           if (isResponsesTerminalEvent(frameType)) {
             if (responseObjId || turnResponseId) this.lastResponseId = responseObjId || turnResponseId;
             session.httpStatus = 200;
-            if (create.generate === false && !session.collector.usageSeen && !session.collector.failed)
+            if (wsMeta?.generate === false && !session.collector.usageSeen && !session.collector.failed)
               session.unbilled = true;
             outgoingFrame = raw;
             finishStream({ errorCode: session.collector.failed ? 'upstream_error' : undefined });
@@ -716,9 +706,7 @@ export class ResponsesWebSocketSession implements ManagedWebSocketSession {
             receivedAt,
             identity,
             route,
-            create,
-            parsed,
-            target,
+            inboundRequest,
             lifecycle,
             session,
             onBinding: (next) => {
@@ -737,9 +725,7 @@ export class ResponsesWebSocketSession implements ManagedWebSocketSession {
             receivedAt,
             identity,
             route,
-            create,
-            parsed,
-            target,
+            inboundRequest,
             lifecycle,
             session,
             onReport: (next) => {
@@ -773,7 +759,7 @@ export class ResponsesWebSocketSession implements ManagedWebSocketSession {
             errorCode,
             errorCode === 'server_shutdown' ? 'Gateway is stopping' : 'Unable to complete the upstream request',
             id,
-            { eventId: create.eventId, streamId: create.streamId },
+            { eventId: wsMeta?.eventId, streamId: wsMeta?.streamId },
           );
         }
         await finish(errorCode);
@@ -786,28 +772,7 @@ export class ResponsesWebSocketSession implements ManagedWebSocketSession {
         closeReason = 'upstream closed';
       }
     } catch (error) {
-      session.failureDetails = errorDetails(error);
-      const failure =
-        error instanceof GatewayError
-          ? error
-          : session.notSent
-            ? new GatewayError(502, 'upstream_unreachable', 'Unable to connect to the upstream service')
-            : new GatewayError(
-                abort.signal.reason === 'upstream_timeout' ? 504 : 502,
-                abort.signal.reason === 'upstream_timeout' ? 'upstream_timeout' : 'gateway_error',
-                'Unable to complete the upstream request',
-              );
-      const reason = abort.signal.reason;
-      if (
-        session.dispatched &&
-        session.upstreamStatus === undefined &&
-        !(error instanceof GatewayError) &&
-        reason !== 'client_disconnected' &&
-        reason !== 'server_shutdown'
-      )
-        report?.failure(failure.code);
-      else report?.neutral();
-      session.httpStatus = failure.status;
+      const failure = recordGatewayFailure({ error, abort, session, report });
       if (
         failure.status === 401 ||
         failure.status === 403 ||
@@ -834,9 +799,7 @@ export class ResponsesWebSocketSession implements ManagedWebSocketSession {
     receivedAt: Date;
     identity: Awaited<ReturnType<typeof identifyApiKey>>;
     route: Awaited<ReturnType<typeof resolveEntryRoute>>;
-    create: ReturnType<typeof normalizeResponsesWebSocketCreate>;
-    parsed: Record<string, unknown>;
-    target: { model: string; streaming: boolean };
+    inboundRequest: GatewayRequest;
     lifecycle: RequestLifecycle;
     session: ForwardBillingSession;
     onBinding: (
@@ -845,20 +808,18 @@ export class ResponsesWebSocketSession implements ManagedWebSocketSession {
     onReport: (report: HealthReport) => void;
     onModeration: (moderation: ModerationCapture | undefined) => void;
   }) {
-    const { deps, handshakeReq } = this;
-    const { id, receivedAt, identity, route, create, parsed, target, lifecycle, session } = options;
+    const { deps } = this;
+    const { id, receivedAt, identity, route, inboundRequest, lifecycle, session } = options;
     const { model, channel } = route;
     const { abort } = lifecycle;
+    const wsMeta = inboundRequest.raw.websocket;
     const plan = await planExecution(
       deps.db,
       deps.subscriptions,
       route,
-      parsed,
-      endpoint,
-      handshakeReq,
+      inboundRequest,
       deps.affinity,
       identity.user.id,
-      'websocket',
     );
     const take = () => takeCandidate(plan, deps.subscriptions, deps.concurrency, deps.health);
     let execution = take();
@@ -874,7 +835,7 @@ export class ResponsesWebSocketSession implements ManagedWebSocketSession {
       const report = deps.health.begin(executionChannel.id);
       options.onReport(report);
       session.attempts++;
-      let prepared: Awaited<ReturnType<NonNullable<ChannelAdapter['prepareWebSocketTurn']>>> | undefined;
+      let prepared: PreparedWebSocketTurn | undefined;
       const failover = () => {
         if (session.attempts >= deps.config.maxAttempts || Date.now() >= deadline || abort.signal.aborted) return;
         const next = take();
@@ -904,79 +865,44 @@ export class ResponsesWebSocketSession implements ManagedWebSocketSession {
       );
       session.executionChannelId = executionChannel.id;
       session.upstreamModel = upstreamModel ?? undefined;
-      let timeoutMs: number;
+      const timeoutMs = attemptTimeout();
       try {
-        const outgoing = mapReasoningEffort(
-          endpoint,
-          await mapUpstreamModel(endpoint, { target, parsed, bytes: create.bytes }, upstreamModel),
-          reasoningEffortRules,
-        );
-        const attemptId = randomUUID();
-        await deps.db.insert(requestAttempts).values({
-          id: attemptId,
+        const ready = await prepareBillableAttempt({
+          db: deps.db,
+          pricing: deps.pricing,
+          billing: deps.billing,
+          subscriptions: deps.subscriptions,
           requestId: id,
-          sequence: session.attempts,
-          channelId: executionChannel.id,
-          channelName: executionChannel.name,
-          channelType: executionChannel.type,
-          subscriptionAccountId: executionChannel.subscriptionAccountId,
+          receivedAt,
+          identity,
+          model,
+          entryChannel: channel,
+          executionChannel,
           upstreamModel,
-        });
-        session.attemptId = attemptId;
-        const adapter = await channelAdapter(executionChannel, deps.subscriptions);
-        if (!adapter.prepareWebSocketTurn)
-          throw new GatewayError(400, 'websocket_not_enabled', 'This channel does not support Responses WebSocket');
-        const lockedPrice = await deps.pricing.lockRoute(model.id, receivedAt, channel.id, executionChannel.id);
-        if (!lockedPrice) throw new GatewayError(503, 'price_missing', 'No price is configured for this model');
-        const requestedOutputLimit = validateBillableRequest(outgoing.parsed, endpoint, model.outputTokenLimit, {
+          reasoningEffortRules,
+          inboundRequest,
+          lifecycle,
+          session,
+          billingStarted,
           allowPreviousResponseId: true,
+          timeoutMs,
+          prepare: async ({ adapter, attemptRequest }) => {
+            if (!adapter.prepareWebSocketTurn)
+              throw new GatewayError(400, 'websocket_not_enabled', 'This channel does not support Responses WebSocket');
+            return adapter.prepareWebSocketTurn({
+              userId: identity.user.id,
+              channel: executionChannel,
+              gatewayRequest: attemptRequest,
+              foreignHistory: 0,
+              vault: deps.vault,
+              signal: abort.signal,
+              handshake: true,
+              reservation,
+            });
+          },
         });
-        session.collector.configureSearch(searchRequest(outgoing.parsed, endpoint));
-        session.collector.configureRequest(outgoing.parsed);
-        timeoutMs = attemptTimeout();
-        session.upstreamTimeoutMs = timeoutMs;
-        lifecycle.setTimeout('upstream_timeout', timeoutMs);
-        lifecycle.syncClientAbort();
-        prepared = await adapter.prepareWebSocketTurn({
-          userId: identity.user.id,
-          channel: executionChannel,
-          request: handshakeReq,
-          endpoint,
-          target: outgoing.target,
-          foreignHistory: 0,
-          parsed: outgoing.parsed,
-          vault: deps.vault,
-          signal: abort.signal,
-          handshake: true,
-          reservation,
-        });
-        lifecycle.releaseUpstream = releaseBoth(lifecycle.releaseUpstream, prepared.release);
-        const outputLimit = prepared.usesModelOutputLimit
-          ? (model.outputTokenLimit ?? undefined)
-          : requestedOutputLimit;
-        session.collector.observeServiceTier = prepared.fastMultiplier !== undefined;
-        const reservationInput = {
-          requestId: id,
-          userId: identity.user.id,
-          modelId: model.id,
-          channelId: channel.id,
-          subscriptionAccountId: executionChannel.subscriptionAccountId,
-          reasoningEffort: reasoningEffort(endpoint, prepared.billingBody ?? outgoing.parsed),
-          price: { ...lockedPrice, fastMultiplier: prepared.fastMultiplier, fastRequested: prepared.fastRequested },
-          outputLimit,
-          body: prepared.billingBody ?? outgoing.parsed,
-          endpoint,
-        };
-        if (billingStarted) {
-          await deps.billing.reroute(reservationInput, attemptId);
-        } else {
-          await deps.billing.reserve(reservationInput);
-          lifecycle.syncClientAbort();
-          if (abort.signal.aborted)
-            throw new GatewayError(400, 'request_cancelled', 'Request was cancelled before forwarding');
-          await deps.billing.forwarding(id, attemptId);
-          billingStarted = true;
-        }
+        prepared = ready.prepared;
+        billingStarted = true;
       } catch (error) {
         const next = failoverError(error) ? failover() : undefined;
         if (!next || !(error instanceof GatewayError)) throw error;
@@ -997,18 +923,15 @@ export class ResponsesWebSocketSession implements ManagedWebSocketSession {
       lifecycle.retainUpstreamOnDisconnect(deps.config.disconnectDrainTimeoutMs);
 
       if (!moderation) {
-        moderation = deps.moderation.sample({
-          requestId: id,
-          userId: identity.user.id,
-          apiKeyId: identity.key?.id ?? null,
-          endpoint,
-          requestedModel: target.model,
-          session: requestSession(handshakeReq, parsed, endpoint),
-          userAgent: handshakeReq.headers.get('user-agent'),
-          body: parsed,
-          entry: channel,
-          execution: executionChannel,
-        });
+        moderation = deps.moderation.sample(
+          buildModerationSampleInput({
+            requestId: id,
+            identity,
+            inboundRequest,
+            entry: channel,
+            execution: executionChannel,
+          }),
+        );
         session.collector.output = moderation?.output;
         options.onModeration(moderation);
       }
@@ -1078,8 +1001,8 @@ export class ResponsesWebSocketSession implements ManagedWebSocketSession {
       deps.registry.bindChannel(this, executionChannel.id);
 
       const outboundPayload = buildResponsesWebSocketCreate(prepared.body, {
-        streamId: create.streamId,
-        generate: create.generate,
+        streamId: wsMeta?.streamId,
+        generate: wsMeta?.generate,
       });
       if (!this.sendUpstream(outboundPayload)) {
         session.notSent = true;
@@ -1095,19 +1018,18 @@ export class ResponsesWebSocketSession implements ManagedWebSocketSession {
     receivedAt: Date;
     identity: Awaited<ReturnType<typeof identifyApiKey>>;
     route: Awaited<ReturnType<typeof resolveEntryRoute>>;
-    create: ReturnType<typeof normalizeResponsesWebSocketCreate>;
-    parsed: Record<string, unknown>;
-    target: { model: string; streaming: boolean };
+    inboundRequest: GatewayRequest;
     lifecycle: RequestLifecycle;
     session: ForwardBillingSession;
     onReport: (report: HealthReport) => void;
     onModeration: (moderation: ModerationCapture | undefined) => void;
   }) {
-    const { deps, handshakeReq, locked } = this;
+    const { deps, locked } = this;
     if (!locked) throw new GatewayError(500, 'gateway_error', 'WebSocket session is not locked');
-    const { id, receivedAt, identity, route, create, parsed, target, lifecycle, session } = options;
+    const { id, receivedAt, identity, route, inboundRequest, lifecycle, session } = options;
     const { model, channel: entryChannel } = route;
     const { abort } = lifecycle;
+    const wsMeta = inboundRequest.raw.websocket;
 
     if (entryChannel.id !== locked.entryChannelId)
       throw new GatewayError(403, 'channel_changed', 'API Key channel changed; reconnect required');
@@ -1133,90 +1055,52 @@ export class ResponsesWebSocketSession implements ManagedWebSocketSession {
     session.executionChannelId = executionChannel.channel.id;
     session.upstreamModel = executionChannel.upstreamModel ?? undefined;
 
-    const outgoing = mapReasoningEffort(
-      endpoint,
-      await mapUpstreamModel(endpoint, { target, parsed, bytes: create.bytes }, executionChannel.upstreamModel),
-      executionChannel.reasoningEffortRules,
-    );
-    const attemptId = randomUUID();
-    await deps.db.insert(requestAttempts).values({
-      id: attemptId,
-      requestId: id,
-      sequence: 1,
-      channelId: executionChannel.channel.id,
-      channelName: executionChannel.channel.name,
-      channelType: executionChannel.channel.type,
-      subscriptionAccountId: executionChannel.channel.subscriptionAccountId,
-      upstreamModel: executionChannel.upstreamModel,
-    });
-    session.attemptId = attemptId;
-    const adapter = await channelAdapter(executionChannel.channel, deps.subscriptions);
-    if (!adapter.prepareWebSocketTurn)
-      throw new GatewayError(400, 'websocket_not_enabled', 'This channel does not support Responses WebSocket');
-    const lockedPrice = await deps.pricing.lockRoute(
-      model.id,
-      receivedAt,
-      entryChannel.id,
-      executionChannel.channel.id,
-    );
-    if (!lockedPrice) throw new GatewayError(503, 'price_missing', 'No price is configured for this model');
-    const requestedOutputLimit = validateBillableRequest(outgoing.parsed, endpoint, model.outputTokenLimit, {
-      allowPreviousResponseId: true,
-    });
-    session.collector.configureSearch(searchRequest(outgoing.parsed, endpoint));
-    session.collector.configureRequest(outgoing.parsed);
-
     const timeoutMs = Math.min(entryChannel.timeoutMs, executionChannel.channel.timeoutMs);
-    session.upstreamTimeoutMs = timeoutMs;
-    lifecycle.setTimeout('upstream_timeout', timeoutMs);
-    lifecycle.syncClientAbort();
-
-    const prepared = await adapter.prepareWebSocketTurn({
-      userId: identity.user.id,
-      channel: executionChannel.channel,
-      request: handshakeReq,
-      endpoint,
-      target: outgoing.target,
-      foreignHistory: 0,
-      parsed: outgoing.parsed,
-      vault: deps.vault,
-      signal: abort.signal,
-      handshake: false,
-      reservation,
-    });
-    lifecycle.releaseUpstream = releaseBoth(lifecycle.releaseUpstream, prepared.release);
-    const outputLimit = prepared.usesModelOutputLimit ? (model.outputTokenLimit ?? undefined) : requestedOutputLimit;
-    session.collector.observeServiceTier = prepared.fastMultiplier !== undefined;
-    await deps.billing.reserve({
+    const { prepared } = await prepareBillableAttempt({
+      db: deps.db,
+      pricing: deps.pricing,
+      billing: deps.billing,
+      subscriptions: deps.subscriptions,
       requestId: id,
-      userId: identity.user.id,
-      modelId: model.id,
-      channelId: entryChannel.id,
-      subscriptionAccountId: executionChannel.channel.subscriptionAccountId,
-      reasoningEffort: reasoningEffort(endpoint, prepared.billingBody ?? outgoing.parsed),
-      price: { ...lockedPrice, fastMultiplier: prepared.fastMultiplier, fastRequested: prepared.fastRequested },
-      outputLimit,
-      body: prepared.billingBody ?? outgoing.parsed,
-      endpoint,
+      receivedAt,
+      identity,
+      model,
+      entryChannel,
+      executionChannel: executionChannel.channel,
+      upstreamModel: executionChannel.upstreamModel,
+      reasoningEffortRules: executionChannel.reasoningEffortRules,
+      inboundRequest,
+      lifecycle,
+      session,
+      billingStarted: false,
+      allowPreviousResponseId: true,
+      timeoutMs,
+      prepare: async ({ adapter, attemptRequest }) => {
+        if (!adapter.prepareWebSocketTurn)
+          throw new GatewayError(400, 'websocket_not_enabled', 'This channel does not support Responses WebSocket');
+        return adapter.prepareWebSocketTurn({
+          userId: identity.user.id,
+          channel: executionChannel.channel,
+          gatewayRequest: attemptRequest,
+          foreignHistory: 0,
+          vault: deps.vault,
+          signal: abort.signal,
+          handshake: false,
+          reservation,
+        });
+      },
     });
-    lifecycle.syncClientAbort();
-    if (abort.signal.aborted)
-      throw new GatewayError(400, 'request_cancelled', 'Request was cancelled before forwarding');
-    await deps.billing.forwarding(id, attemptId);
 
     lifecycle.retainUpstreamOnDisconnect(deps.config.disconnectDrainTimeoutMs);
-    const moderation = deps.moderation.sample({
-      requestId: id,
-      userId: identity.user.id,
-      apiKeyId: identity.key?.id ?? null,
-      endpoint,
-      requestedModel: target.model,
-      session: requestSession(handshakeReq, parsed, endpoint),
-      userAgent: handshakeReq.headers.get('user-agent'),
-      body: parsed,
-      entry: entryChannel,
-      execution: executionChannel.channel,
-    });
+    const moderation = deps.moderation.sample(
+      buildModerationSampleInput({
+        requestId: id,
+        identity,
+        inboundRequest,
+        entry: entryChannel,
+        execution: executionChannel.channel,
+      }),
+    );
     session.collector.output = moderation?.output;
     options.onModeration(moderation);
 
@@ -1224,8 +1108,8 @@ export class ResponsesWebSocketSession implements ManagedWebSocketSession {
     session.httpStatus = 200;
     session.upstreamStatus = 101;
     const outboundPayload = buildResponsesWebSocketCreate(prepared.body, {
-      streamId: create.streamId,
-      generate: create.generate,
+      streamId: wsMeta?.streamId,
+      generate: wsMeta?.generate,
     });
     if (!this.sendUpstream(outboundPayload)) {
       session.notSent = true;

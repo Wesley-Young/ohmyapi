@@ -1,3 +1,4 @@
+import { createContentCollector } from '../content.ts';
 import { GatewayError } from '../errors.ts';
 import type { ApiProtocol, Data, UsageReader } from '../types.ts';
 import {
@@ -153,6 +154,7 @@ class MessagesUsageReader implements UsageReader {
 export const messagesProtocol: ApiProtocol = {
   endpoint: path,
   family: 'messages',
+  operationKind: 'conversation',
   routes: [path],
   apiKeyHeaders: ['x-api-key'],
   target: (_request, body) => bodyTarget(body),
@@ -184,6 +186,13 @@ export const messagesProtocol: ApiProtocol = {
     search: { perToolLimit: 'max_uses' },
     serverSearchBlock: (block) =>
       (block.type === 'server_tool_use' && block.name === 'web_search') || block.type === 'web_search_tool_result',
+  },
+  extractContent(body) {
+    const collector = createContentCollector();
+    collector.push('system', body.system);
+    for (const message of messageObjects(body))
+      collector.push(typeof message.role === 'string' ? message.role : undefined, message.content);
+    return collector.finish();
   },
   upstream: {
     url: (baseUrl) => versionedUrl(baseUrl, path),

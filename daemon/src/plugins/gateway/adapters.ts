@@ -1,7 +1,8 @@
 import {
+  buildUpstreamBody,
   GatewayError,
+  type GatewayRequest,
   protocolFor,
-  type RequestTarget,
   responsesWebSocketBeta,
   toWebSocketUrl,
 } from '@ohmyapi/protocols';
@@ -11,25 +12,21 @@ import type { ChannelType, channels } from '../database/schema/catalog.ts';
 import type { Endpoint, SubscriptionProvider } from '../database/schema/index.ts';
 import { type ForwardResponseOptions, forwardResponse } from './response.ts';
 
-type PrepareRequestOptions = {
+export type PrepareRequestOptions = {
   userId: string;
   channel: typeof channels.$inferSelect;
-  request: Request;
-  endpoint: Endpoint;
-  target: RequestTarget;
+  gatewayRequest: GatewayRequest;
   /** 会话历史开头产生于其他上游的条数，见 UpstreamContext。 */
   foreignHistory: number;
-  parsed: Record<string, unknown>;
-  bytes: Buffer<ArrayBuffer>;
-  contentType?: string;
   vault: CredentialVault;
   signal: AbortSignal;
   /** 聚合渠道选择订阅成员时已占用的账号并发名额，适配器用它代替重新占用；重复释放没有副作用，网关在请求结束时也会释放。 */
   reservation?: () => void;
 };
 
-type PreparedRequest = {
-  billingBody?: Record<string, unknown>;
+export type PreparedRequest = {
+  /** 适配器改写了影响计费的字段（如移除推理强度）时提供改写后的请求模型。 */
+  billingRequest?: GatewayRequest;
   /** Fast 计费时采用的 Token 单价倍率。 */
   fastMultiplier?: number;
   /** 按适配器改写后的出站请求判断。 */
@@ -43,14 +40,12 @@ type PreparedRequest = {
   usesModelOutputLimit?: boolean;
   onResponse?: (response: Response) => Promise<void>;
 };
+
 export type PrepareWebSocketTurnOptions = {
   userId: string;
   channel: typeof channels.$inferSelect;
-  request: Request;
-  endpoint: Endpoint;
-  target: RequestTarget;
+  gatewayRequest: GatewayRequest;
   foreignHistory: number;
-  parsed: Record<string, unknown>;
   vault: CredentialVault;
   signal: AbortSignal;
   /** 本轮是否需要建立新的上游 WebSocket 握手；首轮为 true，复用长连接时为 false。 */
@@ -60,7 +55,8 @@ export type PrepareWebSocketTurnOptions = {
 
 export type PreparedWebSocketTurn = {
   body: Record<string, unknown>;
-  billingBody?: Record<string, unknown>;
+  /** 适配器改写了影响计费的字段时提供改写后的请求模型。 */
+  billingRequest?: GatewayRequest;
   fastMultiplier?: number;
   fastRequested?: boolean;
   release?: () => void;
@@ -93,28 +89,32 @@ export interface ChannelAdapter {
 }
 
 const apiAdapter: ChannelAdapter = {
-  prepareRequest({ channel, request, endpoint, target, foreignHistory, parsed, bytes, contentType, vault }) {
+  prepareRequest({ channel, gatewayRequest, foreignHistory, vault }) {
     if (!channel.baseUrl || !channel.credentialEncrypted)
       throw new GatewayError(503, 'channel_unavailable', 'The API channel connection is not configured');
-    const { upstream } = protocolFor(endpoint);
-    const body = upstream.body ? upstream.body(parsed, bytes, { foreignHistory }) : bytes;
+    const { upstream } = protocolFor(gatewayRequest.endpoint);
+    const body = buildUpstreamBody(gatewayRequest, { foreignHistory });
     const credential = vault.decrypt(channel.credentialEncrypted);
-    const headers = upstream.headers(request, credential);
+    const headers = upstream.headers(gatewayRequest.raw.request, credential);
     headers.set('user-agent', 'ohmyapi');
-    headers.set('content-type', contentType ?? 'application/json');
-    headers.set('accept', target.streaming ? 'text/event-stream' : 'application/json');
-    return { url: upstream.url(channel.baseUrl, target), headers, body };
+    headers.set('content-type', gatewayRequest.raw.contentType ?? 'application/json');
+    headers.set('accept', gatewayRequest.target.streaming ? 'text/event-stream' : 'application/json');
+    return { url: upstream.url(channel.baseUrl, gatewayRequest.target), headers, body };
   },
-  prepareWebSocketTurn({ channel, request, endpoint, target, parsed, vault, handshake }) {
+  prepareWebSocketTurn({ channel, gatewayRequest, vault, handshake }) {
     if (!channel.baseUrl || !channel.credentialEncrypted)
       throw new GatewayError(503, 'channel_unavailable', 'The API channel connection is not configured');
-    if (!handshake) return { body: parsed };
-    const { upstream } = protocolFor(endpoint);
+    if (!handshake) return { body: gatewayRequest.raw.parsed };
+    const { upstream } = protocolFor(gatewayRequest.endpoint);
     const credential = vault.decrypt(channel.credentialEncrypted);
-    const headers = upstream.headers(request, credential);
+    const headers = upstream.headers(gatewayRequest.raw.request, credential);
     headers.set('user-agent', 'ohmyapi');
     if (!headers.get('openai-beta')) headers.set('openai-beta', responsesWebSocketBeta);
-    return { url: toWebSocketUrl(upstream.url(channel.baseUrl, target)), headers, body: parsed };
+    return {
+      url: toWebSocketUrl(upstream.url(channel.baseUrl, gatewayRequest.target)),
+      headers,
+      body: gatewayRequest.raw.parsed,
+    };
   },
   forwardResponse,
 };

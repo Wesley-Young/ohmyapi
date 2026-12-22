@@ -1,4 +1,5 @@
-import type { Endpoint } from '../database/schema/index.ts';
+import type { GatewayRequest } from '@ohmyapi/protocols';
+
 import type { LockedPrice } from '../pricing/service.ts';
 
 /**
@@ -13,10 +14,8 @@ export type ReservationInput = {
   price: LockedPrice;
   /** 本次请求采用的输出上限，随价格快照保存。 */
   outputLimit: number | undefined;
-  body: Record<string, unknown>;
-  endpoint: Endpoint;
+  /** 经渠道规则与适配器改写后用于计费准入的请求模型。 */
+  request: GatewayRequest;
   /** 实际执行渠道绑定的订阅账号，与准入一起写入请求记录。 */
   subscriptionAccountId: string | null;
-  /** 实际发往上游的推理强度，与准入一起写入请求记录。 */
-  reasoningEffort: string | null;
 };

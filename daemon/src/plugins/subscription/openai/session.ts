@@ -1,5 +1,4 @@
-import type { Endpoint } from '../../database/schema/index.ts';
-import { requestSession } from '../../gateway/session.ts';
+import type { GatewayRequest } from '@ohmyapi/protocols';
 
 import { createHash } from 'node:crypto';
 
@@ -10,22 +9,20 @@ const record = (value: unknown): Record<string, unknown> | undefined =>
 export function prepareSession(
   headers: Headers,
   body: Record<string, unknown>,
-  parsed: Record<string, unknown>,
-  request: Request,
+  gatewayRequest: GatewayRequest,
   channelId: string,
-  endpoint: Endpoint,
 ) {
   // 缓存标识跟随子渠道和会话，切换用户、API Key 或刷新 OAuth 凭据后保持稳定。
   const scope = (value: string) =>
     createHash('sha256')
       .update(JSON.stringify([channelId, value]))
       .digest('hex');
-  const seed = requestSession(request, parsed, endpoint)?.value;
+  const seed = gatewayRequest.session?.value;
   if (seed) {
     const session = scope(seed);
     headers.set('session_id', session);
     headers.set('conversation_id', session);
-    if (endpoint !== '/v1/responses/compact') body.prompt_cache_key = session;
+    if (gatewayRequest.operation !== 'compaction') body.prompt_cache_key = session;
   }
   const scopeMetadata = (value: Record<string, unknown>) => {
     const next = { ...value };

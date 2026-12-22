@@ -9,12 +9,14 @@ import { prepareSession } from './session.ts';
 
 export function openAIAdapter(service: SubscriptionRuntime): ChannelAdapter {
   return {
-    async prepareRequest({ channel, endpoint, parsed, request, signal, reservation }) {
+    async prepareRequest({ channel, gatewayRequest, signal, reservation }) {
+      const { endpoint } = gatewayRequest;
+      const { parsed, request } = gatewayRequest.raw;
       const body = prepareBody(parsed, endpoint);
       if (!channel.subscriptionAccountId)
         throw new GatewayError(503, 'subscription_unavailable', 'Bind a subscription account first');
       const sessionHeaders = codexRequestHeaders(request);
-      prepareSession(sessionHeaders, body, parsed, request, channel.id, endpoint);
+      prepareSession(sessionHeaders, body, gatewayRequest, channel.id);
       const id = channel.subscriptionAccountId;
       const lease = await service.acquire(id, signal, reservation);
       if (signal.aborted) {
@@ -39,12 +41,14 @@ export function openAIAdapter(service: SubscriptionRuntime): ChannelAdapter {
           service.reportStatus(id, response.status, response.headers, lease.credentials.accessToken),
       };
     },
-    async prepareWebSocketTurn({ channel, endpoint, parsed, request, signal, handshake, reservation }) {
+    async prepareWebSocketTurn({ channel, gatewayRequest, signal, handshake, reservation }) {
+      const { endpoint } = gatewayRequest;
+      const { parsed, request } = gatewayRequest.raw;
       const body = prepareBody(parsed, endpoint, { websocket: true });
       if (!channel.subscriptionAccountId)
         throw new GatewayError(503, 'subscription_unavailable', 'Bind a subscription account first');
       const sessionHeaders = codexRequestHeaders(request);
-      prepareSession(sessionHeaders, body, parsed, request, channel.id, endpoint);
+      prepareSession(sessionHeaders, body, gatewayRequest, channel.id);
       const id = channel.subscriptionAccountId;
       if (!handshake) {
         const slot = await service.acquireOpenAISlot(id, reservation);
@@ -54,7 +58,6 @@ export function openAIAdapter(service: SubscriptionRuntime): ChannelAdapter {
         }
         return {
           body,
-          billingBody: body,
           release: slot.release,
           usesModelOutputLimit: true,
           fastMultiplier: 2,
@@ -75,7 +78,6 @@ export function openAIAdapter(service: SubscriptionRuntime): ChannelAdapter {
         url: toWebSocketUrl(`${codexBaseUrl}/responses`),
         headers,
         body,
-        billingBody: body,
         release: lease.release,
         usesModelOutputLimit: true,
         fastMultiplier: 2,

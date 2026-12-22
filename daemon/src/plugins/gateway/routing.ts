@@ -1,11 +1,11 @@
-import { GatewayError } from '@ohmyapi/protocols';
+import { GatewayError, type GatewayRequest } from '@ohmyapi/protocols';
 import { and, desc, eq, isNull, sql } from 'drizzle-orm';
 
 import { channelAccessible } from '../catalog/access.ts';
 import type { ChannelConcurrency } from '../catalog/concurrency.ts';
 import type { Database } from '../database/client.ts';
 import { activeChannel, activeModel, availableSubscription } from '../database/query.ts';
-import type { Endpoint, ReasoningEffortRule, RequestTransport } from '../database/schema/index.ts';
+import type { ReasoningEffortRule } from '../database/schema/index.ts';
 import {
   aggregateChannelMembers,
   channelAvailableModels,
@@ -22,7 +22,6 @@ import type { SubscriptionChannels } from './adapters.ts';
 import type { AffinitySelection, ChannelAffinity } from './affinity.ts';
 import type { ChannelHealth } from './health.ts';
 import type { ForwardIdentity } from './identity.ts';
-import { requestSession } from './session.ts';
 
 type Channel = typeof channels.$inferSelect;
 
@@ -66,21 +65,18 @@ export async function planExecution(
   db: Database,
   subscriptions: SubscriptionChannels,
   route: EntryRoute,
-  parsed: Record<string, unknown>,
-  endpoint: Endpoint,
-  request: Request,
+  gatewayRequest: GatewayRequest,
   cache: ChannelAffinity,
   userId: string,
-  transport: RequestTransport = 'http',
 ): Promise<ExecutionPlan> {
   const { channel: entry, model } = route;
+  const { endpoint, transport, session } = gatewayRequest;
   if (entry.type !== 'aggregate') {
     if (transport === 'websocket' && entry.responsesWebsocketMode !== 'passthrough')
       throw new GatewayError(400, 'websocket_not_enabled', 'Responses WebSocket is not enabled for this channel');
     const { upstreamModel, reasoningEffortRules } = route;
     return { entry, candidates: [{ channel: entry, upstreamModel, reasoningEffortRules }] };
   }
-  const session = requestSession(request, parsed, endpoint);
   const affinity = session
     ? cache.lookup(entry.id, model.name, {
         family: session.family,
@@ -216,10 +212,11 @@ export function noCandidate(plan: ExecutionPlan) {
 export async function resolveEntryRoute(
   db: Database,
   identity: ForwardIdentity,
-  requestedModel: string,
-  endpoint: Endpoint,
+  gatewayRequest: GatewayRequest,
   details: { modelName?: string; upstreamTimeoutMs?: number },
 ): Promise<EntryRoute> {
+  const { endpoint, target } = gatewayRequest;
+  const requestedModel = target.model;
   const [model] = await db
     .select({
       id: models.id,
@@ -230,7 +227,7 @@ export async function resolveEntryRoute(
     .from(models)
     .where(and(eq(models.name, requestedModel), activeModel()));
   if (!model) throw new GatewayError(404, 'model_not_found', 'Unknown or disabled model');
-  if ((model.outputKind === 'image') !== (endpoint === '/v1/images'))
+  if ((model.outputKind === 'image') !== (gatewayRequest.operation === 'image'))
     throw new GatewayError(400, 'model_endpoint_mismatch', 'The model output type does not support this endpoint');
   details.modelName = model.name;
 

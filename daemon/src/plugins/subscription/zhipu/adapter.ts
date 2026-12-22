@@ -1,4 +1,4 @@
-import { type Endpoint, GatewayError, protocolFor } from '@ohmyapi/protocols';
+import { buildUpstreamBody, type Endpoint, GatewayError, protocolFor } from '@ohmyapi/protocols';
 
 import type { ChannelAdapter } from '../../gateway/adapters.ts';
 import { forwardResponse } from '../../gateway/response.ts';
@@ -12,7 +12,8 @@ const urls: Partial<Record<Endpoint, string>> = {
 
 export function zhipuAdapter(runtime: SubscriptionRuntime): ChannelAdapter {
   return {
-    async prepareRequest({ channel, endpoint, request, parsed, bytes, foreignHistory, target, signal, reservation }) {
+    async prepareRequest({ channel, gatewayRequest, foreignHistory, signal, reservation }) {
+      const { endpoint, target } = gatewayRequest;
       const url = urls[endpoint];
       if (!url) throw new GatewayError(400, 'subscription_endpoint_unsupported', 'Unsupported Zhipu endpoint');
       const id = channel.subscriptionAccountId;
@@ -23,8 +24,8 @@ export function zhipuAdapter(runtime: SubscriptionRuntime): ChannelAdapter {
         throw new GatewayError(429, 'subscription_rate_limited', 'The subscription account is cooling down');
       if (signal.aborted) throw new GatewayError(400, 'request_cancelled', 'Request cancelled before forwarding');
       const { upstream } = protocolFor(endpoint);
-      const body = upstream.body ? upstream.body(parsed, bytes, { foreignHistory }) : bytes;
-      const headers = upstream.headers(request, account.apiKey);
+      const body = buildUpstreamBody(gatewayRequest, { foreignHistory });
+      const headers = upstream.headers(gatewayRequest.raw.request, account.apiKey);
       headers.delete('x-api-key');
       headers.set('authorization', `Bearer ${account.apiKey}`);
       headers.set('content-type', 'application/json');

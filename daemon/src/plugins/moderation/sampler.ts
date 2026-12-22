@@ -1,4 +1,5 @@
 import { serviceToken } from '@fraqjs/kernel';
+import type { GatewayRequest } from '@ohmyapi/protocols';
 import { and, count, eq, sql } from 'drizzle-orm';
 
 import type { ModerationConfig } from '../../config.ts';
@@ -28,12 +29,8 @@ export type SampleInput = {
   requestId: string;
   userId: string;
   apiKeyId: string | null;
-  endpoint: Endpoint;
-  requestedModel: string;
-  /** 协议约定的会话标识；没有时按会话开头的内容识别。 */
-  session?: { family: string; value: string };
-  userAgent: string | null;
-  body: Record<string, unknown>;
+  /** 原始入站请求的通用概念模型。 */
+  request: GatewayRequest;
   entry: ChannelPolicy;
   execution: ChannelPolicy;
 };
@@ -144,16 +141,15 @@ export class ModerationSampler {
   }
 
   private sessionHashFor(input: SampleInput, content: ModerationContent) {
+    const { session } = input.request;
     return this.hash(
-      input.session
-        ? `session\0${input.session.family}\0${input.session.value}`
-        : `prefix\0${contentFingerprint(content)}`,
+      session ? `session\0${session.family}\0${session.value}` : `prefix\0${contentFingerprint(content)}`,
     );
   }
 
   private async forceRequest(input: SampleInput): Promise<void> {
     if (!this.ready) return;
-    const content = requestContent(input.endpoint, input.body);
+    const content = requestContent(input.request);
     if (!content) return;
     const day = today();
     const sessionHash = this.sessionHashFor(input, content);
@@ -188,10 +184,10 @@ export class ModerationSampler {
       entryChannelId: input.entry.id,
       executionChannelId: input.execution.id,
       facts: {
-        endpoint: input.endpoint,
-        model: input.requestedModel,
+        endpoint: input.request.endpoint,
+        model: input.request.target.model,
         channelType: input.execution.type,
-        client: clientName(input.userAgent),
+        client: clientName(input.request.raw.request.headers.get('user-agent')),
       },
       includeOutput,
       content: fitContent(content, this.config.maxContentChars, includeOutput),
@@ -210,7 +206,7 @@ export class ModerationSampler {
     const ppm = Math.max(entry.moderationSamplePpm, execution.moderationSamplePpm);
     const floor = Math.max(entry.moderationDailyFloor, execution.moderationDailyFloor);
     if (ppm === 0 && floor === 0) return;
-    const content = requestContent(input.endpoint, input.body);
+    const content = requestContent(input.request);
     if (!content) return;
     const day = today();
     const sessionHash = this.sessionHashFor(input, content);
@@ -231,10 +227,10 @@ export class ModerationSampler {
         entryChannelId: entry.id,
         executionChannelId: execution.id,
         facts: {
-          endpoint: input.endpoint,
-          model: input.requestedModel,
+          endpoint: input.request.endpoint,
+          model: input.request.target.model,
           channelType: execution.type,
-          client: clientName(input.userAgent),
+          client: clientName(input.request.raw.request.headers.get('user-agent')),
         },
         includeOutput,
         content: fitContent(content, this.config.maxContentChars, includeOutput),

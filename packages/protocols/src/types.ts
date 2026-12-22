@@ -40,6 +40,123 @@ export type UpstreamContext = {
   foreignHistory: number;
 };
 
+export type RequestTransport = 'http' | 'websocket';
+
+/** 请求的任务形态：按协议语义区分，避免把非对话请求强行套入对话结构。 */
+export type RequestOperationKind = 'conversation' | 'compaction' | 'image' | 'decision' | 'auxiliary';
+
+export type RequestSession = {
+  readonly family: string;
+  readonly value: string;
+};
+
+export type RequestReasoningRule = {
+  readonly from: string;
+  readonly to: string;
+};
+
+export type WebSocketRequestMeta = {
+  readonly eventId?: string;
+  readonly streamId?: string;
+  readonly generate?: boolean;
+};
+
+/** 协议提取的输出上限状态；互斥字段冲突与范围校验由业务准入层执行。 */
+export type RequestOutputLimit = {
+  readonly fields: readonly string[];
+  readonly required: boolean;
+  readonly minimum: number;
+  /** 客户端实际提供的字段名列表；长度超过 1 表示提供了多个互斥字段。 */
+  readonly suppliedFields: readonly string[];
+  /** 仅提供一个上限字段时的原始值。 */
+  readonly value: unknown;
+};
+
+/** 协议提取的搜索声明与上限原值；计价与调用上限策略由业务层评估。 */
+export type RequestSearchFacts = {
+  readonly vendorEnableSearch: boolean;
+  readonly webSearchOptions: 'none' | 'valid' | 'unsupported' | 'invalid';
+  readonly implicitKind?: SearchKind;
+  /** 请求中显式声明的不重复搜索工具变体。 */
+  readonly toolKinds: readonly SearchKind[];
+  readonly searchToolCount: number;
+  readonly perToolLimits?: readonly { readonly field: string; readonly value: unknown }[];
+  readonly requestLimit?: { readonly field: string; readonly value: unknown };
+};
+
+/** 跨轮次延续和服务端状态引用。 */
+export type RequestContinuity = {
+  readonly hasPreviousResponseId: boolean;
+  readonly previousResponseId?: unknown;
+  readonly blockedFields: readonly string[];
+};
+
+/** 请求涉及的模态、工具与协议内容块边界检查结果。 */
+export type RequestCapabilities = {
+  readonly continuity: RequestContinuity;
+  readonly outputModalities: unknown;
+  readonly toolsNotArray: boolean;
+  readonly hasUnsupportedTool: boolean;
+  readonly hasMessageAudio: boolean;
+  readonly mismatchedImageType?: { readonly found: string; readonly expected: string };
+  readonly hasUnsupportedContent: boolean;
+};
+
+/** 图像请求的标准化元信息。 */
+export type RequestImageMeta = {
+  readonly action: 'generations' | 'edits';
+  readonly count: number;
+  readonly size?: string;
+  readonly quality?: string;
+  readonly sourceImageCount: number;
+};
+
+/** 供准入、计费和路由读取的协议语义事实集合。 */
+export type RequestFacts = {
+  readonly outputLimit: RequestOutputLimit;
+  readonly search: RequestSearchFacts;
+  readonly capabilities: RequestCapabilities;
+  readonly image?: RequestImageMeta;
+};
+
+export type RequestContentTurn = {
+  readonly role: 'user' | 'assistant';
+  readonly text: string;
+};
+
+/** 请求内容的纯文本投影，用于审计等按需提取场景。 */
+export type RequestContent = {
+  readonly system: readonly string[];
+  readonly turns: readonly RequestContentTurn[];
+  readonly images: number;
+};
+
+/**
+ * 网关请求的通用概念模型：
+ * - 上层字段提供不可变的标准化语义事实，供路由、准入、计费和审计统一消费；
+ * - raw 保留原始传输载体与规范化对象，未改写时可直接零拷贝透传字节。
+ */
+export type GatewayRequest = {
+  readonly endpoint: Endpoint;
+  readonly family: ProtocolFamily;
+  readonly transport: RequestTransport;
+  readonly operation: RequestOperationKind;
+  readonly target: RequestTarget;
+  readonly session?: RequestSession;
+  readonly historyLength: number;
+  readonly reasoningEffort: string | null;
+  readonly background: boolean;
+  readonly facts: RequestFacts;
+  readonly raw: {
+    readonly request: Request;
+    readonly parsed: Data;
+    readonly bytes: Buffer<ArrayBuffer>;
+    readonly form?: FormData;
+    readonly contentType?: string;
+    readonly websocket?: WebSocketRequestMeta;
+  };
+};
+
 export type ErrorDetails = { status: number; type: string; code: string; message: string; id: string };
 
 /** 接收流式生成内容，用于估算输出 Token 和首字时间。 */
@@ -105,6 +222,8 @@ export interface UsageReader {
 export interface ApiProtocol {
   readonly endpoint: Endpoint;
   readonly family: ProtocolFamily;
+  /** 端点默认承载的任务形态，未指定时按协议族推断。 */
+  readonly operationKind?: RequestOperationKind;
 
   // 入站请求
 
@@ -180,7 +299,11 @@ export interface ApiProtocol {
     };
     /** 协议定义的服务端搜索内容块（服务端搜索调用或结果）。 */
     serverSearchBlock?(block: Data): boolean;
+    /** 输入音频是否并入输入 Token 计价（如 Responses）。 */
+    readonly allowInputAudio?: boolean;
   };
+  /** 按需提取请求中的系统提示、对话轮次与图像数，供审计等消费方使用。 */
+  extractContent?(body: Data): RequestContent | undefined;
 
   // API 渠道上游
 

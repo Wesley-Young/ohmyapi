@@ -1,3 +1,4 @@
+import { createContentCollector, isContentToolCallType } from '../content.ts';
 import { GatewayError } from '../errors.ts';
 import type { ApiProtocol, UsageReader } from '../types.ts';
 import { bodyTarget, isFunctionTool, object, versionedUrl, withBodyModel } from '../util.ts';
@@ -218,6 +219,7 @@ function responsesProtocol(compact: boolean): ApiProtocol {
   return {
     endpoint: path,
     family: 'responses',
+    operationKind: compact ? 'compaction' : 'conversation',
     routes: [path],
     apiKeyHeaders: [],
     target: (_request, body) => bodyTarget(body),
@@ -269,6 +271,23 @@ function responsesProtocol(compact: boolean): ApiProtocol {
           return 'client';
       },
       search: { requestLimit: 'max_tool_calls' },
+      allowInputAudio: true,
+    },
+    extractContent(body) {
+      const collector = createContentCollector();
+      collector.push('system', body.instructions);
+      if (typeof body.input === 'string') collector.push('user', body.input);
+      else {
+        const items = Array.isArray(body.input) ? body.input : body.input === undefined ? [] : [body.input];
+        for (const value of items) {
+          const item = object(value);
+          if (!item) continue;
+          if (item.type === 'message' || (item.type === undefined && item.role))
+            collector.push(typeof item.role === 'string' ? item.role : undefined, item.content);
+          else if (isContentToolCallType(item.type)) collector.push('assistant', item);
+        }
+      }
+      return collector.finish();
     },
     upstream: {
       url: (baseUrl) => versionedUrl(baseUrl, path),

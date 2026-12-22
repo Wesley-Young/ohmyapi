@@ -108,8 +108,8 @@ export class BillingService implements Disposable {
    * 费用在结算时按实际用量一次扣除，可以使余额变为负数；并发请求共用同一份可用余额。
    */
   async reserve(input: ReservationInput) {
-    const search = searchRequest(input.body, input.endpoint);
-    assertRequestPriced(input.price, search, input.endpoint);
+    const search = searchRequest(input.request);
+    assertRequestPriced(input.price, search, input.request.endpoint);
     // 历史请求可能仍持有预占，可用余额扣除这部分。
     const [wallet] = await this.db
       .select({
@@ -135,7 +135,7 @@ export class BillingService implements Disposable {
           modelId: input.modelId,
           channelId: input.channelId,
           subscriptionAccountId: input.subscriptionAccountId,
-          reasoningEffort: input.reasoningEffort,
+          reasoningEffort: input.request.reasoningEffort,
           reservationSnapshot: this.reservationSnapshot(input, search),
         })
         .where(
@@ -151,13 +151,14 @@ export class BillingService implements Disposable {
 
   // 价格快照只在准入和切换执行渠道时保存一份；结算时写入 pricingSnapshot 的报价。
   private reservationSnapshot(input: ReservationInput, search: ReturnType<typeof searchRequest>) {
+    const { image } = input.request.facts;
     return {
       pricing: this.pricing.snapshot(input.price),
-      ...(input.endpoint === '/v1/images'
+      ...(image
         ? {
-            requestedImages: input.body.n ?? 1,
-            imageSize: typeof input.body.size === 'string' ? input.body.size.slice(0, 64) : undefined,
-            imageQuality: typeof input.body.quality === 'string' ? input.body.quality.slice(0, 64) : undefined,
+            requestedImages: image.count,
+            imageSize: image.size?.slice(0, 64),
+            imageQuality: image.quality?.slice(0, 64),
           }
         : { outputTokenLimit: input.outputLimit }),
       search,
@@ -184,14 +185,14 @@ export class BillingService implements Disposable {
    * 请求保持转发状态，再标记新的尝试。准入不重新确认余额。
    */
   async reroute(input: ReservationInput, attemptId: string) {
-    const search = searchRequest(input.body, input.endpoint);
-    assertRequestPriced(input.price, search, input.endpoint);
+    const search = searchRequest(input.request);
+    assertRequestPriced(input.price, search, input.request.endpoint);
     const [r] = await this.db
       .update(requests)
       .set({
         heartbeatAt: new Date(),
         subscriptionAccountId: input.subscriptionAccountId,
-        reasoningEffort: input.reasoningEffort,
+        reasoningEffort: input.request.reasoningEffort,
         reservationSnapshot: this.reservationSnapshot(input, search),
       })
       .where(

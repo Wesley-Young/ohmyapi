@@ -1,3 +1,4 @@
+import { createContentCollector } from '../content.ts';
 import { GatewayError } from '../errors.ts';
 import type { ApiProtocol, Data, ModelInfo, NormalizedUsage, SearchActivity, UsageReader } from '../types.ts';
 import { count, object } from '../util.ts';
@@ -301,6 +302,7 @@ function partType(part: Data): unknown {
 export const geminiProtocol: ApiProtocol = {
   endpoint,
   family: 'gemini',
+  operationKind: 'conversation',
   routes: ['/v1beta/models/:action'],
   // x-api-key 兼容按 Anthropic 习惯配置的客户端。
   apiKeyHeaders: ['x-goog-api-key', 'x-api-key'],
@@ -379,6 +381,16 @@ export const geminiProtocol: ApiProtocol = {
     },
     toolKind: geminiToolKind,
     search: {},
+  },
+  extractContent(body) {
+    const collector = createContentCollector();
+    collector.push('system', object(body.systemInstruction)?.parts);
+    const items = Array.isArray(body.contents) ? body.contents : body.contents === undefined ? [] : [body.contents];
+    for (const value of items) {
+      const entry = object(value);
+      if (entry) collector.push(entry.role === 'model' ? 'model' : 'user', entry.parts);
+    }
+    return collector.finish();
   },
   upstream: {
     url(baseUrl, target) {

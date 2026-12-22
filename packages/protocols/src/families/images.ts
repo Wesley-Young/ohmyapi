@@ -1,3 +1,4 @@
+import { createContentCollector } from '../content.ts';
 import { GatewayError } from '../errors.ts';
 import type { ApiProtocol, Data, UsageReader } from '../types.ts';
 import { bodyTarget, count, object, versionedUrl, withBodyModel } from '../util.ts';
@@ -77,6 +78,7 @@ function imageUsageReader(): UsageReader {
 export const imagesProtocol: ApiProtocol = {
   endpoint: path,
   family: 'images',
+  operationKind: 'image',
   routes: [generationsPath, editsPath],
   multipart: { path: editsPath, parse: editFormBody },
   apiKeyHeaders: [],
@@ -107,6 +109,13 @@ export const imagesProtocol: ApiProtocol = {
     contentRoots: () => [],
     toolKind: () => undefined,
     search: {},
+  },
+  extractContent(body) {
+    const collector = createContentCollector();
+    const source = body.images ?? body.image;
+    collector.setImages(source == null ? 0 : Array.isArray(source) ? source.length : 1);
+    collector.push('user', body.prompt);
+    return collector.finish();
   },
   upstream: {
     url: (baseUrl, target) => versionedUrl(baseUrl, target.operation === 'edits' ? editsPath : generationsPath),
