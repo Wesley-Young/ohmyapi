@@ -2,6 +2,7 @@ import type { RouterOutputs } from '@ohmyapi/daemon/trpc';
 
 import { type ChannelHealthSummary, formatAvailabilityRate } from './channel-health';
 import { localDateTime } from './format';
+import { ppmToPercent } from './moderation';
 
 /** 渠道类型，与后端定义保持一致。 */
 export type ChannelType = RouterOutputs['admin']['catalog']['list']['channels'][number]['type'];
@@ -26,6 +27,24 @@ export const responsesRequestCompressionLabels = {
 export type ChannelStatus = { color: string; label: string };
 export type ChannelNotice = { key: string; tone: 'red' | 'orange'; text: string };
 export type ResolvedMember = { channel: CatalogChannel; priority: number; weight: number };
+export type ChannelTableKind = 'api' | 'subscription';
+export type ChannelDefaultAggregate = { id: string; priority: number; weight: number };
+export type ChannelCloneOptions = {
+  sourceAggregateId?: string;
+  defaultAggregates?: ChannelDefaultAggregate[];
+};
+export type MemberRouting = {
+  priority?: {
+    value: number;
+    tier: 'top' | 'middle' | 'bottom';
+  };
+  weight?: {
+    value: number;
+    total: number;
+    sharePercent: number;
+  };
+  tierBoundary?: boolean;
+};
 
 const channelNameCollator = new Intl.Collator('zh-CN', { numeric: true, sensitivity: 'base' });
 
@@ -205,4 +224,78 @@ export function sumDecimalStrings(values: readonly string[]): string {
   if (scale === 0) return `${sign}${abs.toString()}`;
   const padded = abs.toString().padStart(scale + 1, '0');
   return `${sign}${padded.slice(0, -scale)}.${padded.slice(-scale)}`;
+}
+
+/** 根据底层资源性质归类渠道所在的同构表（API 消费表或订阅额度表）。 */
+export function channelTableKind(
+  c: CatalogChannel,
+  resolveMembers: (c: CatalogChannel) => ResolvedMember[],
+): ChannelTableKind {
+  if (c.type === 'subscription') return 'subscription';
+  if (c.type === 'api') return 'api';
+  return resolveMembers(c).some((m) => Boolean(m.channel.subscription)) ? 'subscription' : 'api';
+}
+
+/** 构造渠道内容审计配置的简短摘要，未启用审计时返回 null。 */
+export function channelModerationSummary(moderation: CatalogChannel['moderation']): string | null {
+  const { samplePpm, dailyFloor, includeOutput } = moderation;
+  if (samplePpm <= 0 && dailyFloor <= 0) return null;
+  return [
+    samplePpm > 0 && `抽样 ${ppmToPercent(samplePpm)}%`,
+    dailyFloor > 0 && `每用户每天保底 ${dailyFloor} 个 session`,
+    includeOutput && '含模型输出',
+  ]
+    .filter(Boolean)
+    .join('，');
+}
+
+/** 判断渠道或其子渠道是否命中搜索关键字。 */
+export function matchesChannelQuery(
+  channel: CatalogChannel,
+  members: readonly ResolvedMember[],
+  query: string,
+): boolean {
+  if (!query) return true;
+  const hit = (c: CatalogChannel) =>
+    c.name.toLowerCase().includes(query) ||
+    (c.description?.toLowerCase().includes(query) ?? false) ||
+    (c.baseUrl?.toLowerCase().includes(query) ?? false) ||
+    (c.subscription?.email?.toLowerCase().includes(query) ?? false);
+  return hit(channel) || members.some(({ channel: m }) => hit(m));
+}
+
+/** 判断渠道或其任一子渠道是否存在需要关注的异常提示。 */
+export function channelHasIssue(
+  channel: CatalogChannel,
+  members: readonly ResolvedMember[],
+  healthByChannel: ReadonlyMap<string, ChannelHealthSummary>,
+): boolean {
+  if (channelNotices(channel, healthByChannel.get(channel.id)).length > 0) return true;
+  return members.some(({ channel: m }) => channelNotices(m, healthByChannel.get(m.id)).length > 0);
+}
+
+/** 计算聚合池内按优先级分档排序后的子渠道及其调度展示元数据。 */
+export function resolveMemberRoutings(
+  members: readonly ResolvedMember[],
+): { member: ResolvedMember; routing: MemberRouting }[] {
+  const tiers = memberTiers(members);
+  return tiers.flatMap((tier, tierIndex) => {
+    const tierTotalWeight = tier.reduce((sum, item) => sum + item.weight, 0);
+    const tierLevel = tierIndex === 0 ? 'top' : tierIndex === tiers.length - 1 ? 'bottom' : 'middle';
+    return tier.map((member, memberIndex) => ({
+      member,
+      routing: {
+        priority: tiers.length > 1 ? { value: member.priority, tier: tierLevel } : undefined,
+        weight:
+          tier.length > 1
+            ? {
+                value: member.weight,
+                total: tierTotalWeight,
+                sharePercent: tierTotalWeight > 0 ? (member.weight / tierTotalWeight) * 100 : 100 / tier.length,
+              }
+            : undefined,
+        tierBoundary: tierIndex > 0 && memberIndex === 0,
+      },
+    }));
+  });
 }
