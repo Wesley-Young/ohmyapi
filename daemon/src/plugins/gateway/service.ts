@@ -18,41 +18,40 @@ import {
   requestNotSent,
   responseHeaders,
 } from '@ohmyapi/relay';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { WebSocketServer } from 'ws';
 
 import type { GatewayConfig } from '../../config.ts';
 import { createLogSampler, type EventLogger, errorDetails, formatEvent, safeErrorMessage } from '../../core/logging.ts';
 import type { CredentialVault } from '../../core/vault.ts';
 import type { BillingService } from '../billing/service.ts';
-import { channelAccessible } from '../catalog/access.ts';
 import type { ChannelConcurrency } from '../catalog/concurrency.ts';
 import type { Database } from '../database/client.ts';
 import { activeChannel, availableSubscription } from '../database/query.ts';
 import type { Endpoint } from '../database/schema/index.ts';
-import { channels, requests } from '../database/schema/index.ts';
-import type { ModerationCapture, ModerationSampler, SampleInput } from '../moderation/sampler.ts';
+import { channels } from '../database/schema/index.ts';
+import type { ModerationSampler } from '../moderation/sampler.ts';
 import type { OutboundHttp } from '../outbound/index.ts';
 import type { PricingService } from '../pricing/service.ts';
-import { type ChannelAdapter, channelAdapter, type PreparedRequest, type SubscriptionChannels } from './adapters.ts';
-import { type AffinitySelection, ChannelAffinity } from './affinity.ts';
+import { channelAdapter, type SubscriptionChannels } from './adapters.ts';
+import { ChannelAffinity } from './affinity.ts';
+import { deriveAttemptRequest, foreignHistoryCount, releaseBoth } from './attempt.ts';
 import {
-  buildModerationSampleInput,
-  deriveAttemptRequest,
-  foreignHistoryCount,
-  prepareBillableAttempt,
-  recordGatewayFailure,
-  releaseBoth,
-} from './attempt.ts';
-import { ForwardBillingSession } from './billing-session.ts';
-import { channelFaultStatus, errorSnippet, failoverError, failoverStatus, retryAfterMs } from './failover.ts';
-import { ChannelHealth, type HealthReport } from './health.ts';
+  admitGatewayIdentity,
+  executeWithFailover,
+  failoverRetry,
+  type GatewayRuntime,
+  GatewayTurn,
+  recordAndResolveRoute,
+} from './execution.ts';
+import { channelFaultStatus, errorSnippet, failoverStatus, retryAfterMs } from './failover.ts';
+import { ChannelHealth } from './health.ts';
 import { type ApiKeySources, type ForwardIdentity, identifyApiKey } from './identity.ts';
 import { availableModels } from './models.ts';
 import { playgroundOptions } from './playground.ts';
 import { UserRateLimiter } from './rate-limit.ts';
 import { type ForwardResponseOptions, forwardResponse } from './response.ts';
-import { type ExecutionRoute, noCandidate, planExecution, resolveEntryRoute, takeCandidate } from './routing.ts';
+import { noCandidate, planExecution, resolveEntryRoute, takeCandidate } from './routing.ts';
 import { ResponsesWebSocketRegistry } from './ws-registry.ts';
 import { ResponsesWebSocketSession } from './ws-session.ts';
 
@@ -61,39 +60,20 @@ import type { IncomingMessage } from 'node:http';
 import { STATUS_CODES } from 'node:http';
 import type { Duplex } from 'node:stream';
 
-/** 上游返回网络安全风控拦截（如 OpenAI Daybreak）时，强制将本次请求送入内容审计。 */
-function isCybersecurityFlagged(code: string | undefined, message: string | undefined) {
-  if (code && /cyber/i.test(code)) return true;
-  if (!message) return false;
-  return /cybersecurity\s+(?:risk|policy|violation)|cyber\s+permissive\s+safeguards/i.test(message);
-}
-
 /**
  * 网关请求流程：鉴权与限流 → 读取请求体 → 入库 → 解析路由 → 锁定价格 → 预占 → 转发 → 收尾计费。
  * 平滑停止时拒绝新请求，等待进行中的请求自然结束；强制停止时中止进行中的请求，并等待其完成计费收尾。
  */
 export class GatewayService implements Disposable {
   static readonly token = serviceToken<GatewayService>('ohmyapi/gateway');
-  private readonly affinity = new ChannelAffinity();
-  private readonly db: Database;
-  private readonly pricing: PricingService;
-  private readonly billing: BillingService;
-  private readonly vault: CredentialVault;
-  private readonly subscriptions: SubscriptionChannels;
-  private readonly concurrency: ChannelConcurrency;
-  private readonly outbound: OutboundHttp;
-  private readonly moderation: ModerationSampler;
-  private readonly config: GatewayConfig;
-  private readonly logger: EventLogger;
-  private readonly sampleLog = createLogSampler();
-  private readonly rateLimiter: UserRateLimiter;
-  private readonly health: ChannelHealth;
+  private readonly runtime: GatewayRuntime;
   private readonly wsRegistry = new ResponsesWebSocketRegistry();
   private readonly wss: WebSocketServer;
   private draining = false;
   private stopping = false;
   private disposal?: Promise<void>;
   private readonly running = new Map<string, { abort: AbortController; done: Promise<void> }>();
+
   constructor(deps: {
     db: Database;
     pricing: PricingService;
@@ -106,23 +86,27 @@ export class GatewayService implements Disposable {
     config: GatewayConfig;
     logger: EventLogger;
   }) {
-    this.db = deps.db;
-    this.pricing = deps.pricing;
-    this.billing = deps.billing;
-    this.vault = deps.vault;
-    this.subscriptions = deps.subscriptions;
-    this.concurrency = deps.concurrency;
-    this.outbound = deps.outbound;
-    this.moderation = deps.moderation;
-    this.config = deps.config;
-    this.logger = deps.logger;
-    this.rateLimiter = new UserRateLimiter(deps.config);
-    this.health = new ChannelHealth(deps.config, deps.logger);
+    this.runtime = {
+      db: deps.db,
+      pricing: deps.pricing,
+      billing: deps.billing,
+      vault: deps.vault,
+      subscriptions: deps.subscriptions,
+      concurrency: deps.concurrency,
+      outbound: deps.outbound,
+      moderation: deps.moderation,
+      affinity: new ChannelAffinity(),
+      rateLimiter: new UserRateLimiter(deps.config),
+      health: new ChannelHealth(deps.config, deps.logger),
+      config: deps.config,
+      logger: deps.logger,
+      sampleLog: createLogSampler(),
+    };
     this.wss = new WebSocketServer({ noServer: true, maxPayload: deps.config.maxBodyBytes });
   }
 
   playgroundOptions(user: Pick<ForwardIdentity['user'], 'id' | 'role'>) {
-    return playgroundOptions(this.db, user);
+    return playgroundOptions(this.runtime.db, user);
   }
 
   get activeRequests() {
@@ -135,12 +119,12 @@ export class GatewayService implements Disposable {
 
   /** 当前进程内各渠道的内存熔断快照，仅用于健康度展示与审计。 */
   channelBreakers() {
-    return this.health.snapshots();
+    return this.runtime.health.snapshots();
   }
 
   /** 读取单个渠道的内存熔断快照。 */
   channelBreaker(channelId: string) {
-    return this.health.snapshot(channelId);
+    return this.runtime.health.snapshot(channelId);
   }
 
   /** 进入排水宽限期：标记服务不再就绪并关闭空闲 WebSocket 会话，仍放行宽限期内到达的 HTTP 请求。 */
@@ -239,13 +223,13 @@ export class GatewayService implements Disposable {
     const protocol = protocolFor('/v1/responses');
     let releaseUserSlot: (() => void) | undefined;
     try {
-      const identity = await identifyApiKey(this.db, handshakeReq, {
+      const identity = await identifyApiKey(this.runtime.db, handshakeReq, {
         headers: protocol.apiKeyHeaders,
         query: protocol.apiKeyQuery,
         rejectedQuery: protocol.rejectedApiKeyQuery,
       });
       if (this.stopping) throw new GatewayError(503, 'server_stopping', 'Gateway is stopping');
-      releaseUserSlot = this.wsRegistry.acquireUserSlot(identity.user.id, this.config.wsMaxConnectionsPerUser);
+      releaseUserSlot = this.wsRegistry.acquireUserSlot(identity.user.id, this.runtime.config.wsMaxConnectionsPerUser);
     } catch (error) {
       const failure =
         error instanceof GatewayError
@@ -268,21 +252,8 @@ export class GatewayService implements Disposable {
       this.wss.handleUpgrade(req, socket, head, (client) => {
         new ResponsesWebSocketSession({
           deps: {
-            db: this.db,
-            pricing: this.pricing,
-            billing: this.billing,
-            vault: this.vault,
-            subscriptions: this.subscriptions,
-            concurrency: this.concurrency,
-            outbound: this.outbound,
-            moderation: this.moderation,
-            affinity: this.affinity,
-            rateLimiter: this.rateLimiter,
-            health: this.health,
+            runtime: this.runtime,
             registry: this.wsRegistry,
-            config: this.config,
-            logger: this.logger,
-            sampleLog: this.sampleLog,
             isStopping: () => this.stopping,
             trackTurn: (turnId, entry) => {
               this.running.set(turnId, entry);
@@ -296,14 +267,14 @@ export class GatewayService implements Disposable {
       });
     } catch (error) {
       releaseUserSlot();
-      this.logger.warn(formatEvent('WebSocket 升级失败', { requestId: id, ...errorDetails(error) }));
+      this.runtime.logger.warn(formatEvent('WebSocket 升级失败', { requestId: id, ...errorDetails(error) }));
       if (!socket.destroyed) socket.destroy();
     }
   }
 
   error(endpoint: Endpoint | typeof modelListPath, status: number, code: string, message: string, id: string) {
-    if (code === 'method_not_allowed' && this.sampleLog(code))
-      this.logger.warn(
+    if (code === 'method_not_allowed' && this.runtime.sampleLog(code))
+      this.runtime.logger.warn(
         formatEvent('网关请求被拒绝', {
           requestId: id,
           endpoint,
@@ -356,17 +327,17 @@ export class GatewayService implements Disposable {
     const startedAt = Date.now();
     try {
       if (this.stopping) throw new GatewayError(503, 'server_stopping', 'Gateway is stopping');
-      const identity = await identifyApiKey(this.db, req, sources);
+      const identity = await identifyApiKey(this.runtime.db, req, sources);
       if (!identity.channelId)
         throw new GatewayError(403, 'channel_unbound', 'Bind this legacy API Key to a channel before using it');
-      const [channel] = await this.db
+      const [channel] = await this.runtime.db
         .select()
         .from(channels)
         .where(and(eq(channels.id, identity.channelId), activeChannel(), availableSubscription()));
       if (!channel) throw new GatewayError(503, 'channel_unavailable', 'The API Key channel is unavailable');
-      if (channel.type !== 'aggregate') await channelAdapter(channel, this.subscriptions);
+      if (channel.type !== 'aggregate') await channelAdapter(channel, this.runtime.subscriptions);
       const available = await availableModels(
-        this.db,
+        this.runtime.db,
         { ...identity, channelId: identity.channelId },
         channel,
         endpoint,
@@ -377,8 +348,8 @@ export class GatewayService implements Disposable {
         error instanceof GatewayError
           ? error
           : new GatewayError(502, 'gateway_error', 'Unable to list available models');
-      if (failure.status >= 500 || this.sampleLog(failure.code))
-        this.logger[failure.status >= 500 ? 'error' : 'warn'](
+      if (failure.status >= 500 || this.runtime.sampleLog(failure.code))
+        this.runtime.logger[failure.status >= 500 ? 'error' : 'warn'](
           formatEvent('网关模型列表请求失败', {
             requestId: id,
             endpoint: errorEndpoint,
@@ -399,49 +370,13 @@ export class GatewayService implements Disposable {
     params: Readonly<Record<string, string>> = {},
     playground?: { user: ForwardIdentity['user']; channelId: string },
   ): Promise<Response> {
+    const { runtime } = this;
     const protocol = protocolFor(endpoint);
     const lifecycle = new RequestLifecycle(req, () => this.running.delete(lifecycle.id));
-    const { id, receivedAt, abort } = lifecycle;
+    const { id, abort } = lifecycle;
     this.running.set(id, lifecycle);
-    const session = new ForwardBillingSession({
-      id,
-      receivedAt,
-      endpoint,
-      config: this.config,
-      billing: this.billing,
-      db: this.db,
-      logger: this.logger,
-      sampleLog: this.sampleLog,
-    });
-    let binding: { selection: AffinitySelection; channelId: string; foreignHistory: number } | undefined;
-    let report: HealthReport | undefined;
-    let moderation: ModerationCapture | undefined;
-    let moderationInput: SampleInput | undefined;
-    let upstreamFlagged = false;
-    const finish = (errorCode?: string) => {
-      moderation?.finish();
-      const forcedInput = moderationInput;
-      moderationInput = undefined;
-      const flagged =
-        upstreamFlagged || isCybersecurityFlagged(session.collector.upstreamErrorCode, session.collector.errorMessage);
-      const result = session.summary(errorCode);
-      return lifecycle.finish(
-        async () => {
-          if (
-            binding &&
-            !result.errorCode &&
-            session.dispatched &&
-            (session.upstreamStatus ?? 0) >= 200 &&
-            (session.upstreamStatus ?? 0) < 300
-          ) {
-            this.affinity.remember(binding.selection, binding.channelId, binding.foreignHistory);
-          }
-          await session.finish(result);
-          if (flagged && forcedInput) await this.moderation.force(forcedInput);
-        },
-        () => session.log(result),
-      );
-    };
+    const turn = new GatewayTurn(runtime, lifecycle, endpoint);
+    const { session } = turn;
 
     try {
       if (this.stopping) throw new GatewayError(503, 'server_stopping', 'Gateway is stopping');
@@ -451,22 +386,13 @@ export class GatewayService implements Disposable {
           'client_not_allowed',
           '此端点不支持 Claude Code 客户端，请在其他兼容 Anthropic Messages 的客户端中使用。',
         );
-      const identity: ForwardIdentity = playground
-        ? { ...playground, key: null }
-        : await identifyApiKey(this.db, req, {
-            headers: protocol.apiKeyHeaders,
-            query: protocol.apiKeyQuery,
-            rejectedQuery: protocol.rejectedApiKeyQuery,
-          });
-      session.userId = identity.user.id;
-      session.channelId = identity.channelId ?? undefined;
-      lifecycle.releaseCapacity = this.rateLimiter.acquire(identity.user);
+      const identity = await admitGatewayIdentity({ runtime, req, endpoint, lifecycle, session, playground });
 
       const received = await lifecycle.withBodyTimeout(
-        this.config.bodyTimeoutMs,
-        this.config.bodyIdleTimeoutMs,
+        runtime.config.bodyTimeoutMs,
+        runtime.config.bodyIdleTimeoutMs,
         (progress) =>
-          readProtocolBody(protocol, req, abort.signal, session.bodyStats, progress, this.config.maxBodyBytes),
+          readProtocolBody(protocol, req, abort.signal, session.bodyStats, progress, runtime.config.maxBodyBytes),
       );
       const inboundRequest = parseGatewayRequest({
         endpoint,
@@ -481,7 +407,7 @@ export class GatewayService implements Disposable {
         if (playground) throw new GatewayError(400, 'unsupported_method', 'Playground only supports chat requests');
         session.unbilled = true;
         session.modelName = inboundRequest.target.model;
-        return await this.relayUnbilled({ inboundRequest, identity, lifecycle, session, finish });
+        return await this.relayUnbilled({ inboundRequest, identity, lifecycle, turn });
       }
       // Async/background Responses retrieval is outside this synchronous gateway's scope.
       if (inboundRequest.background)
@@ -490,229 +416,123 @@ export class GatewayService implements Disposable {
       session.streaming = streaming;
 
       // 完整请求体通过校验后入库，后续模型或渠道拒绝仍保留记录。
-      await this.db.insert(requests).values({
-        id,
-        receivedAt,
-        userId: identity.user.id,
-        apiKeyId: identity.key?.id ?? null,
-        // Playground 的渠道来自客户端，拒绝记录只关联用户有权查看的渠道。
-        channelId: playground
-          ? sql`${this.db
-              .select({ id: channels.id })
-              .from(channels)
-              .where(and(eq(channels.id, playground.channelId), channelAccessible(identity.user), activeChannel()))}`
-          : identity.channelId,
-        requestedModel: inboundRequest.target.model,
-        endpoint,
+      const route = await recordAndResolveRoute({
+        runtime,
+        identity,
+        inboundRequest,
+        lifecycle,
+        session,
+        transport: 'http',
         streaming,
-        reasoningEffort: inboundRequest.reasoningEffort,
+        playgroundChannelId: playground?.channelId,
       });
-      session.recorded = true;
-      const route = await resolveEntryRoute(this.db, identity, inboundRequest, session);
-      const { model, channel } = route;
-      const plan = await planExecution(
-        this.db,
-        this.subscriptions,
+
+      return await executeWithFailover({
+        runtime,
+        turn,
+        identity,
         route,
         inboundRequest,
-        this.affinity,
-        identity.user.id,
-      );
-      const take = () => takeCandidate(plan, this.subscriptions, this.concurrency, this.health);
-      let execution = take();
-      if (!execution) throw noCandidate(plan);
-      // 入口渠道的超时是全部尝试的总时限，每次尝试另受执行渠道的超时限制。
-      const deadline = Date.now() + channel.timeoutMs;
-      let billingStarted = false;
-      for (;;) {
-        const current = execution;
-        const { channel: executionChannel, upstreamModel, reasoningEffortRules, release: reservation } = current;
-        // 选择时占用的并发名额在请求收尾时释放，失败时同样释放。
-        lifecycle.releaseUpstream = reservation;
-        report = this.health.begin(executionChannel.id);
-        session.attempts++;
-        let prepared: PreparedRequest | undefined;
-        // 这次尝试确认上游未执行时取出下一个候选；新候选的名额随请求收尾一起释放。
-        const failover = () => {
-          if (session.attempts >= this.config.maxAttempts || Date.now() >= deadline || abort.signal.aborted) return;
-          const next = take();
-          if (next) lifecycle.releaseUpstream = releaseBoth(lifecycle.releaseUpstream, next.release);
-          return next;
-        };
-        const switchTo = async (next: ExecutionRoute, errorCode: string, errorMessage: string) => {
-          releaseBoth(reservation, prepared?.release)();
-          this.logger.debug(
-            formatEvent('网关切换执行渠道', {
-              requestId: id,
-              channelId: channel.id,
-              executionChannelId: executionChannel.id,
-              nextChannelId: next.channel.id,
-              attempt: session.attempts,
-              upstreamStatus: session.upstreamStatus,
-              errorCode,
-            }),
-          );
-          await session.abandonAttempt({ errorCode, errorMessage });
-          execution = next;
-        };
-        const attemptTimeout = () => Math.max(1, Math.min(executionChannel.timeoutMs, deadline - Date.now()));
-
-        const foreign = foreignHistoryCount(plan.affinity, executionChannel.id, inboundRequest);
-        binding = plan.affinity
-          ? { selection: plan.affinity, channelId: executionChannel.id, foreignHistory: foreign }
-          : undefined;
-        session.executionChannelId = executionChannel.id;
-        session.upstreamModel = upstreamModel ?? undefined;
-        let adapter: ChannelAdapter;
-        const timeoutMs = attemptTimeout();
-        try {
-          const ready = await prepareBillableAttempt({
-            db: this.db,
-            pricing: this.pricing,
-            billing: this.billing,
-            subscriptions: this.subscriptions,
-            requestId: id,
-            receivedAt,
-            identity,
-            model,
-            entryChannel: channel,
-            executionChannel,
-            upstreamModel,
-            reasoningEffortRules,
-            inboundRequest,
-            lifecycle,
-            session,
-            billingStarted,
-            timeoutMs,
-            prepare: async ({ adapter: currentAdapter, attemptRequest }) =>
-              currentAdapter.prepareRequest({
-                userId: identity.user.id,
-                channel: executionChannel,
-                gatewayRequest: attemptRequest,
-                foreignHistory: foreign,
-                vault: this.vault,
-                signal: abort.signal,
-                reservation,
-              }),
-          });
-          adapter = ready.adapter;
-          prepared = ready.prepared;
-          billingStarted = true;
-        } catch (error) {
-          const next = failoverError(error) ? failover() : undefined;
-          if (!next || !(error instanceof GatewayError)) throw error;
-          report.neutral();
-          await switchTo(next, error.code, error.message);
-          continue;
-        }
-
-        let { url, body, headers } = prepared;
-        const request = this.outbound.forProxy(
-          executionChannel.proxyUrlEncrypted ? this.vault.decrypt(executionChannel.proxyUrlEncrypted) : null,
-        );
-        lifecycle.setTimeout('upstream_timeout', timeoutMs);
-        lifecycle.syncClientAbort();
-        if (abort.signal.aborted)
-          throw new GatewayError(400, 'request_cancelled', 'Request was cancelled before forwarding');
-        if (supportsRequestCompression(endpoint) && executionChannel.responsesRequestCompression === 'zstd') {
-          const encoded = await compressRequestBody(
-            body,
-            headers,
-            executionChannel.type === 'subscription'
-              ? { level: 3, minBytes: 1, maxExpansionRatio: 90 }
-              : { level: 3, minBytes: 4096, maxRatio: 0.9, maxExpansionRatio: 90 },
-          );
-          body = encoded.body;
-          headers = encoded.headers;
-          lifecycle.syncClientAbort();
-          if (abort.signal.aborted)
-            throw new GatewayError(400, 'request_cancelled', 'Request was cancelled before forwarding');
-        }
-        // 客户端断开后继续读取上游以取得最终用量。
-        lifecycle.retainUpstreamOnDisconnect(this.config.disconnectDrainTimeoutMs);
-        // 首次发往上游时按入口和执行渠道的配置决定是否抽样送审；切换渠道后沿用首次的决定。
-        if (!upstreamFlagged) {
-          moderationInput = buildModerationSampleInput({
-            requestId: id,
-            identity,
-            inboundRequest,
-            entry: channel,
-            execution: executionChannel,
-          });
-        }
-        if (!moderation && moderationInput) {
-          moderation = this.moderation.sample(moderationInput);
-          session.collector.output = moderation?.output;
-        }
-        session.markDispatched();
-        let upstream: Response;
-        try {
-          upstream = await request(url, {
-            method: 'POST',
-            headers,
-            body,
+        lifecycle,
+        prepare: async ({ adapter, attemptRequest, executionChannel, foreignHistory, reservation }) =>
+          adapter.prepareRequest({
+            userId: identity.user.id,
+            channel: executionChannel,
+            gatewayRequest: attemptRequest,
+            foreignHistory,
+            vault: runtime.vault,
             signal: abort.signal,
-            redirect: 'manual',
-          });
-        } catch (error) {
-          if (!requestNotSent(error)) throw error;
-          session.notSent = true;
-          const next = failover();
-          if (!next) throw error;
-          report.failure('upstream_unreachable');
-          await switchTo(next, 'upstream_unreachable', safeErrorMessage(error) ?? 'Unable to connect');
-          continue;
-        }
-        if (prepared.onResponse) await prepared.onResponse(upstream).catch(() => {});
-        session.httpStatus = upstream.status;
-        session.upstreamStatus = upstream.status;
-        const upstreamFailed = !upstream.ok;
-        if (upstream.ok) report.success();
-        else if (channelFaultStatus(upstream.status))
-          report.failure('upstream_http_error', retryAfterMs(upstream.headers));
-        else report.neutral();
-        if (upstreamFailed && failoverStatus(upstream.status, endpoint)) {
-          const next = failover();
-          if (next) {
-            // 订阅渠道的错误响应可能包含账号信息，只记录状态。
-            let detail = '';
-            if (executionChannel.type === 'api' && inboundRequest.operation !== 'image')
-              detail = await errorSnippet(upstream);
-            else await upstream.body?.cancel();
-            if (isCybersecurityFlagged(undefined, detail)) upstreamFlagged = true;
-            await switchTo(
-              next,
-              'upstream_http_error',
-              [`Upstream returned HTTP ${upstream.status}`, detail].filter(Boolean).join('\n'),
+            reservation,
+          }),
+        beforeDispatch: async ({ prepared, executionChannel }) => {
+          if (supportsRequestCompression(endpoint) && executionChannel.responsesRequestCompression === 'zstd') {
+            const encoded = await compressRequestBody(
+              prepared.body,
+              prepared.headers,
+              executionChannel.type === 'subscription'
+                ? { level: 3, minBytes: 1, maxExpansionRatio: 90 }
+                : { level: 3, minBytes: 4096, maxRatio: 0.9, maxExpansionRatio: 90 },
             );
-            continue;
+            prepared.body = encoded.body;
+            prepared.headers = encoded.headers;
+            lifecycle.syncClientAbort();
+            if (abort.signal.aborted)
+              throw new GatewayError(400, 'request_cancelled', 'Request was cancelled before forwarding');
           }
-        }
-        const forwardOptions: ForwardResponseOptions = {
-          upstream,
-          endpoint,
-          streaming,
-          lifecycle,
-          collector: session.collector,
-          config: this.config,
-          onCheckpoint: () => session.checkpoint(),
-          onFinish: (noExecution, errorCode) => {
-            // 适配器可能把上游的成功响应改写为失败状态（如合并后的错误事件），按状态判断时只采用上游的真实状态。
-            session.safeRejection =
-              noExecution !== undefined &&
-              (upstreamFailed || (noExecution !== 'http_error' && noExecution !== 'redirect'));
-            return finish(errorCode);
-          },
-          onError: (error) => {
-            session.failureDetails = errorDetails(error);
-          },
-        };
-        const handler = prepared.forwardResponse ?? adapter.forwardResponse;
-        return await (handler ? handler(forwardOptions, forwardResponse) : forwardResponse(forwardOptions));
-      }
+        },
+        dispatch: async ({ adapter, prepared, executionChannel, report, failover, switchTo }) => {
+          const request = runtime.outbound.forProxy(
+            executionChannel.proxyUrlEncrypted ? runtime.vault.decrypt(executionChannel.proxyUrlEncrypted) : null,
+          );
+          let upstream: Response;
+          try {
+            upstream = await request(prepared.url, {
+              method: 'POST',
+              headers: prepared.headers,
+              body: prepared.body,
+              signal: abort.signal,
+              redirect: 'manual',
+            });
+          } catch (error) {
+            if (!requestNotSent(error)) throw error;
+            session.notSent = true;
+            const next = failover();
+            if (!next) throw error;
+            report.failure('upstream_unreachable');
+            await switchTo(next, 'upstream_unreachable', safeErrorMessage(error) ?? 'Unable to connect');
+            return failoverRetry;
+          }
+          if (prepared.onResponse) await prepared.onResponse(upstream).catch(() => {});
+          session.httpStatus = upstream.status;
+          session.upstreamStatus = upstream.status;
+          const upstreamFailed = !upstream.ok;
+          if (upstream.ok) report.success();
+          else if (channelFaultStatus(upstream.status))
+            report.failure('upstream_http_error', retryAfterMs(upstream.headers));
+          else report.neutral();
+          if (upstreamFailed && failoverStatus(upstream.status, endpoint)) {
+            const next = failover();
+            if (next) {
+              // 订阅渠道的错误响应可能包含账号信息，只记录状态。
+              let detail = '';
+              if (executionChannel.type === 'api' && inboundRequest.operation !== 'image')
+                detail = await errorSnippet(upstream);
+              else await upstream.body?.cancel();
+              turn.observeUpstreamErrorDetail(detail);
+              await switchTo(
+                next,
+                'upstream_http_error',
+                [`Upstream returned HTTP ${upstream.status}`, detail].filter(Boolean).join('\n'),
+              );
+              return failoverRetry;
+            }
+          }
+          const forwardOptions: ForwardResponseOptions = {
+            upstream,
+            endpoint,
+            streaming,
+            lifecycle,
+            collector: session.collector,
+            config: runtime.config,
+            onCheckpoint: () => session.checkpoint(),
+            onFinish: (noExecution, errorCode) => {
+              // 适配器可能把上游的成功响应改写为失败状态（如合并后的错误事件），按状态判断时只采用上游的真实状态。
+              session.safeRejection =
+                noExecution !== undefined &&
+                (upstreamFailed || (noExecution !== 'http_error' && noExecution !== 'redirect'));
+              return turn.finish(errorCode);
+            },
+            onError: (error) => {
+              session.failureDetails = errorDetails(error);
+            },
+          };
+          const handler = prepared.forwardResponse ?? adapter.forwardResponse;
+          return await (handler ? handler(forwardOptions, forwardResponse) : forwardResponse(forwardOptions));
+        },
+      });
     } catch (error) {
-      const failure = recordGatewayFailure({ error, abort, session, report });
-      await finish(failure.code);
+      const failure = turn.fail(error);
+      await turn.finish(failure.code);
       return this.error(endpoint, failure.status, failure.code, failure.message, id);
     }
   }
@@ -722,30 +542,31 @@ export class GatewayService implements Disposable {
     inboundRequest: GatewayRequest;
     identity: ForwardIdentity;
     lifecycle: RequestLifecycle;
-    session: ForwardBillingSession;
-    finish: (errorCode?: string) => Promise<void>;
+    turn: GatewayTurn;
   }): Promise<Response> {
-    const { inboundRequest, identity, lifecycle, session, finish } = options;
+    const { runtime } = this;
+    const { inboundRequest, identity, lifecycle, turn } = options;
+    const { session } = turn;
     const { endpoint } = inboundRequest;
     const { id, abort } = lifecycle;
-    const route = await resolveEntryRoute(this.db, identity, inboundRequest, session);
+    const route = await resolveEntryRoute(runtime.db, identity, inboundRequest, session);
     const { channel } = route;
     const plan = await planExecution(
-      this.db,
-      this.subscriptions,
+      runtime.db,
+      runtime.subscriptions,
       route,
       inboundRequest,
-      this.affinity,
+      runtime.affinity,
       identity.user.id,
     );
-    const execution = takeCandidate(plan, this.subscriptions, this.concurrency, this.health);
+    const execution = takeCandidate(plan, runtime.subscriptions, runtime.concurrency, runtime.health);
     if (!execution) throw noCandidate(plan);
     const { channel: executionChannel, upstreamModel, reasoningEffortRules, release: reservation } = execution;
     lifecycle.releaseUpstream = reservation;
     session.executionChannelId = executionChannel.id;
     session.upstreamModel = upstreamModel ?? undefined;
     const attemptRequest = await deriveAttemptRequest(inboundRequest, upstreamModel, reasoningEffortRules);
-    const adapter = await channelAdapter(executionChannel, this.subscriptions);
+    const adapter = await channelAdapter(executionChannel, runtime.subscriptions);
     const timeoutMs = Math.min(channel.timeoutMs, executionChannel.timeoutMs);
     session.upstreamTimeoutMs = timeoutMs;
     lifecycle.setTimeout('upstream_timeout', timeoutMs);
@@ -755,13 +576,13 @@ export class GatewayService implements Disposable {
       channel: executionChannel,
       gatewayRequest: attemptRequest,
       foreignHistory: foreignHistoryCount(plan.affinity, executionChannel.id, inboundRequest),
-      vault: this.vault,
+      vault: runtime.vault,
       signal: abort.signal,
       reservation,
     });
     lifecycle.releaseUpstream = releaseBoth(reservation, prepared.release);
-    const request = this.outbound.forProxy(
-      executionChannel.proxyUrlEncrypted ? this.vault.decrypt(executionChannel.proxyUrlEncrypted) : null,
+    const request = runtime.outbound.forProxy(
+      executionChannel.proxyUrlEncrypted ? runtime.vault.decrypt(executionChannel.proxyUrlEncrypted) : null,
     );
     if (abort.signal.aborted)
       throw new GatewayError(400, 'request_cancelled', 'Request was cancelled before forwarding');
@@ -783,20 +604,20 @@ export class GatewayService implements Disposable {
     // 订阅渠道的错误响应可能包含账号信息，只返回状态；账号失效（401/403）对客户端表现为 502。
     if (!upstream.ok && executionChannel.type === 'subscription') {
       await upstream.body?.cancel();
-      await finish('upstream_http_error');
+      await turn.finish('upstream_http_error');
       const status = upstream.status === 401 || upstream.status === 403 ? 502 : upstream.status;
       return this.error(endpoint, status, 'upstream_http_error', `Upstream returned HTTP ${upstream.status}`, id);
     }
     // 辅助操作的响应很小，完整读取后再返回，便于在收尾前释放上游连接。
     const declared = Number(upstream.headers.get('content-length'));
-    if (declared > this.config.maxUsageBodyBytes) {
+    if (declared > runtime.config.maxUsageBodyBytes) {
       await upstream.body?.cancel();
       throw new GatewayError(502, 'upstream_response_too_large', 'Upstream response is too large');
     }
     const content = await upstream.arrayBuffer();
-    if (content.byteLength > this.config.maxUsageBodyBytes)
+    if (content.byteLength > runtime.config.maxUsageBodyBytes)
       throw new GatewayError(502, 'upstream_response_too_large', 'Upstream response is too large');
-    await finish(upstream.ok ? undefined : 'upstream_http_error');
+    await turn.finish(upstream.ok ? undefined : 'upstream_http_error');
     return new Response(content, { status: upstream.status, headers: responseHeaders(upstream.headers, id) });
   }
 }

@@ -5,7 +5,7 @@ import { channelAccessible } from '../catalog/access.ts';
 import type { ChannelConcurrency } from '../catalog/concurrency.ts';
 import type { Database } from '../database/client.ts';
 import { activeChannel, activeModel, availableSubscription } from '../database/query.ts';
-import type { ReasoningEffortRule } from '../database/schema/index.ts';
+import type { Endpoint, ReasoningEffortRule } from '../database/schema/index.ts';
 import {
   aggregateChannelMembers,
   channelAvailableModels,
@@ -53,8 +53,72 @@ export type ExecutionPlan = {
 };
 
 /** API 渠道按渠道计数；未设置上限时只计数不限制。 */
-function reserveApiChannel(concurrency: ChannelConcurrency, channel: Channel) {
+export function reserveApiChannel(concurrency: ChannelConcurrency, channel: Channel) {
   return concurrency.tryAcquire(channel.id, channel.maxConcurrent ?? Number.POSITIVE_INFINITY);
+}
+
+/** 复用长连接时锁定执行渠道的连接配置快照，用于检测渠道配置变更。 */
+export type LockedChannelSnapshot = {
+  baseUrl: string | null;
+  proxyUrlEncrypted: string | null;
+  credentialEncrypted: string | null;
+  subscriptionAccountId: string | null;
+};
+
+/** 校验 WebSocket 锁定的执行渠道仍然启用、支持透传、配置未变更且仍属于入口聚合渠道。 */
+export async function resolveLockedChannel(options: {
+  db: Database;
+  channelId: string;
+  snapshot: LockedChannelSnapshot;
+  entryChannel: Channel;
+  modelId: string;
+  endpoint: Endpoint;
+}): Promise<{ channel: Channel; upstreamModel: string | null; reasoningEffortRules: ReasoningEffortRule[] }> {
+  const { db, channelId, snapshot, entryChannel, modelId, endpoint } = options;
+  const [row] = await db
+    .select({
+      channel: channels,
+      upstreamModel: channelAvailableModels.upstreamModel,
+      reasoningEffortRules: channelAvailableModels.reasoningEffortRules,
+    })
+    .from(channels)
+    .innerJoin(
+      channelAvailableModels,
+      and(eq(channelAvailableModels.channelId, channels.id), eq(channelAvailableModels.modelId, modelId)),
+    )
+    .innerJoin(
+      channelEndpoints,
+      and(eq(channelEndpoints.channelId, channels.id), eq(channelEndpoints.endpoint, channelEndpointFor(endpoint))),
+    )
+    .where(and(eq(channels.id, channelId), isNull(channels.deletedAt)));
+  if (!row?.channel.enabled || row.channel.responsesWebsocketMode !== 'passthrough')
+    throw new GatewayError(403, 'channel_changed', 'Upstream channel is disabled or no longer allows WebSocket');
+  const c = row.channel;
+  if (
+    c.baseUrl !== snapshot.baseUrl ||
+    c.proxyUrlEncrypted !== snapshot.proxyUrlEncrypted ||
+    c.credentialEncrypted !== snapshot.credentialEncrypted ||
+    c.subscriptionAccountId !== snapshot.subscriptionAccountId
+  )
+    throw new GatewayError(403, 'channel_changed', 'Upstream channel settings changed; reconnect required');
+  if (entryChannel.type === 'aggregate') {
+    const [member] = await db
+      .select({ id: aggregateChannelMembers.memberChannelId })
+      .from(aggregateChannelMembers)
+      .where(
+        and(
+          eq(aggregateChannelMembers.aggregateChannelId, entryChannel.id),
+          eq(aggregateChannelMembers.memberChannelId, c.id),
+        ),
+      );
+    if (!member)
+      throw new GatewayError(403, 'channel_changed', 'Upstream channel was removed from aggregate; reconnect required');
+  }
+  return {
+    channel: c,
+    upstreamModel: row.upstreamModel,
+    reasoningEffortRules: row.reasoningEffortRules ?? [],
+  };
 }
 
 /**
