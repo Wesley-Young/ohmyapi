@@ -51,6 +51,7 @@ import { type ApiKeySources, type ForwardIdentity, identifyApiKey } from './iden
 import { availableModels } from './models.ts';
 import { playgroundOptions } from './playground.ts';
 import { UserRateLimiter } from './rate-limit.ts';
+import { type ForwardResponseOptions, forwardResponse } from './response.ts';
 import { type ExecutionRoute, noCandidate, planExecution, resolveEntryRoute, takeCandidate } from './routing.ts';
 import { ResponsesWebSocketRegistry } from './ws-registry.ts';
 import { ResponsesWebSocketSession } from './ws-session.ts';
@@ -687,7 +688,7 @@ export class GatewayService implements Disposable {
             continue;
           }
         }
-        return await (prepared.forwardResponse ?? adapter.forwardResponse)({
+        const forwardOptions: ForwardResponseOptions = {
           upstream,
           endpoint,
           streaming,
@@ -705,7 +706,9 @@ export class GatewayService implements Disposable {
           onError: (error) => {
             session.failureDetails = errorDetails(error);
           },
-        });
+        };
+        const handler = prepared.forwardResponse ?? adapter.forwardResponse;
+        return await (handler ? handler(forwardOptions, forwardResponse) : forwardResponse(forwardOptions));
       }
     } catch (error) {
       const failure = recordGatewayFailure({ error, abort, session, report });

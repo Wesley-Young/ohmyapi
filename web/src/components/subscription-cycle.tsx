@@ -3,6 +3,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 
 import { dateTimeInput, formatCount, formatUsd, formError, localDate } from '../lib/format';
+import { subscriptionCycleNotes } from '../lib/subscription';
 import { queryClient, trpc } from '../lib/trpc';
 import { ModelLabel } from './brand-icon';
 import { ErrorText, FormDialog, FormInput, Loading, PrimaryButton } from './ui';
@@ -82,9 +83,18 @@ function ManualReset({ channelId, value, active }: { channelId: string; value: s
   );
 }
 
-export function SubscriptionCycleDialog({ channelId, onClose }: { channelId: string; onClose: () => void }) {
+export function SubscriptionCycleDialog({
+  channelId,
+  supportsManualReset,
+  onClose,
+}: {
+  channelId: string;
+  supportsManualReset: boolean;
+  onClose: () => void;
+}) {
   const query = useQuery(subscriptionCycleQuery(channelId, true));
   const data = query.data;
+  const cycleNote = data ? subscriptionCycleNotes[data.provider] : undefined;
   return (
     <FormDialog open title="本周期等效 API 费用" onClose={onClose} size="xl">
       {query.isPending ? (
@@ -176,13 +186,12 @@ export function SubscriptionCycleDialog({ channelId, onClose }: { channelId: str
               本周期暂无请求
             </Text>
           )}
-          {data.provider === 'antigravity' && (
+          {cycleNote && (
             <Text fontSize="sm" color="fg.muted">
-              Antigravity 的 5h 和 7d 额度为 Gemini 模型共用的额度池。Claude、GPT-OSS
-              等第三方模型使用另一个额度池，不计入已用比例，但其请求费用仍计入上方合计。
+              {cycleNote}
             </Text>
           )}
-          {data.provider === 'claude' && (
+          {supportsManualReset && (
             <ManualReset
               key={data.manualResetAt ?? ''}
               channelId={channelId}

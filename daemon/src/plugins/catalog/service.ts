@@ -25,10 +25,12 @@ import {
 import { channelProxy } from '../outbound/channel-proxy.ts';
 import type { OutboundHttp } from '../outbound/index.ts';
 import {
+  providerCapabilities,
   providerEndpoints,
   providerSupports,
   providerSupportsResponsesCompression,
   providerSupportsResponsesWebSocket,
+  subscriptionProviderCapabilities,
 } from '../subscription/providers.ts';
 import type { SubscriptionService } from '../subscription/service.ts';
 import { auditCatalog } from './audit.ts';
@@ -161,6 +163,7 @@ export class CatalogService {
     channelRows.sort(compareChannels);
     return {
       subscriptionEndpoints: providerEndpoints,
+      subscriptionCapabilities: subscriptionProviderCapabilities,
       channels: channelRows.map(({ multiplierMicros, proxyUrlEncrypted, ...c }) => ({
         ...c,
         proxyUrl: proxyUrlEncrypted ? this.vault.decrypt(proxyUrlEncrypted) : null,
@@ -597,7 +600,7 @@ export class CatalogService {
         input.type === 'subscription' &&
         !providerSupportsResponsesWebSocket(input.subscription?.provider ?? 'openai')
       )
-        throw new AppError('bad_request', '仅 OpenAI 订阅渠道支持 Responses WebSocket');
+        throw new AppError('bad_request', '当前订阅平台不支持 Responses WebSocket');
       if (!input.endpoints.includes('/v1/responses'))
         throw new AppError('bad_request', '开启 Responses WebSocket 前需选择 Responses 端点');
     }
@@ -607,7 +610,7 @@ export class CatalogService {
         input.type === 'subscription' &&
         !providerSupportsResponsesCompression(input.subscription?.provider ?? 'openai')
       )
-        throw new AppError('bad_request', '仅 OpenAI 订阅渠道支持 Responses 请求压缩');
+        throw new AppError('bad_request', '当前订阅平台不支持 Responses 请求压缩');
       if (!input.endpoints.includes('/v1/responses'))
         throw new AppError('bad_request', '开启 Responses 请求压缩前需选择 Responses 端点');
     }
@@ -634,15 +637,7 @@ export class CatalogService {
         throw new AppError('bad_request', '订阅渠道使用账号凭据，无需填写 API 连接信息');
       const { provider } = input.subscription;
       if (input.endpoints.some((endpoint) => !providerSupports(provider, endpoint)))
-        throw new AppError(
-          'bad_request',
-          {
-            openai: 'OpenAI 订阅渠道仅支持 Responses 协议',
-            claude: 'Claude 订阅渠道仅支持 Messages',
-            zhipu: '智谱订阅渠道支持 Responses、Chat Completions 和 Messages',
-            antigravity: 'Antigravity 订阅渠道仅支持 Gemini 端点',
-          }[provider],
-        );
+        throw new AppError('bad_request', providerCapabilities(provider).unsupportedEndpointMessage);
     }
     return aggregateModels;
   }
@@ -933,29 +928,12 @@ export class CatalogService {
         targets.push(target);
       }
 
-      const accountIds = [
+      const targetAccountIds = targets.map((t) => t.subscriptionAccountId as string);
+      const sourceAccount = await this.subscription.lockSameProviderAccounts(
+        tx,
         source.subscriptionAccountId,
-        ...targets.map((t) => t.subscriptionAccountId as string),
-      ].sort();
-      const accountRows = await tx
-        .select({
-          id: subscriptionAccounts.id,
-          provider: subscriptionAccounts.provider,
-          maxConcurrent: subscriptionAccounts.maxConcurrent,
-        })
-        .from(subscriptionAccounts)
-        .where(and(inArray(subscriptionAccounts.id, accountIds), isNull(subscriptionAccounts.deletedAt)))
-        .orderBy(subscriptionAccounts.id)
-        .for('update');
-      const accountById = new Map(accountRows.map((row) => [row.id, row]));
-      const sourceAccount = accountById.get(source.subscriptionAccountId);
-      if (!sourceAccount) throw new AppError('not_found', '模板渠道的订阅账号不存在');
-      for (const target of targets) {
-        const account = accountById.get(target.subscriptionAccountId as string);
-        if (!account) throw new AppError('not_found', '目标渠道的订阅账号不存在');
-        if (account.provider !== sourceAccount.provider)
-          throw new AppError('bad_request', '只能同步到同一订阅平台的渠道');
-      }
+        targetAccountIds,
+      );
 
       const fields = new Set(input.fields);
       const sourceEndpoints = fields.has('endpoints')
@@ -1037,10 +1015,6 @@ export class CatalogService {
 
         if (fields.has('runtime')) {
           patch.timeoutMs = source.timeoutMs;
-          await tx
-            .update(subscriptionAccounts)
-            .set({ maxConcurrent: sourceAccount.maxConcurrent })
-            .where(eq(subscriptionAccounts.id, target.subscriptionAccountId as string));
         }
 
         if (fields.has('multiplier')) patch.multiplierMicros = source.multiplierMicros;
@@ -1093,6 +1067,10 @@ export class CatalogService {
         }
 
         if (invalidated) invalidatedIds.push(target.id);
+      }
+
+      if (fields.has('runtime')) {
+        await this.subscription.updateAccountsConcurrency(tx, targetAccountIds, sourceAccount.maxConcurrent);
       }
 
       await auditCatalog(tx, actor.id, 'channel.sync', source.id, {

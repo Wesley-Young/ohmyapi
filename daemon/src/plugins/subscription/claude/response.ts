@@ -1,18 +1,19 @@
 import { GatewayError } from '@ohmyapi/protocols';
 
 import { formatEvent } from '../../../core/logging.ts';
-import { type ForwardResponseOptions, forwardResponse } from '../../gateway/response.ts';
-import { readJson } from '../openai/client.ts';
+import type { SubscriptionForwardFn, SubscriptionForwardOptions } from '../driver.ts';
+import { readJson } from '../http.ts';
 import type { ClaudeSession } from './session.ts';
 import { object, restoreTools } from './tools.ts';
 
-export async function forwardClaudeResponse(
-  options: ForwardResponseOptions,
+export async function forwardClaudeResponse<T extends SubscriptionForwardOptions>(
+  options: T,
+  forward: SubscriptionForwardFn<T>,
   reverse: Map<string, string>,
   session: ClaudeSession,
 ) {
   const upstream = options.upstream;
-  if (!upstream.ok || !upstream.body) return forwardResponse(options);
+  if (!upstream.ok || !upstream.body) return forward(options);
   const headers = new Headers(upstream.headers);
   headers.delete('content-length');
   headers.delete('content-encoding');
@@ -23,7 +24,7 @@ export async function forwardClaudeResponse(
     if (!data) throw new GatewayError(502, 'invalid_response', 'Claude returned invalid JSON');
     restoreTools(data, reverse);
     if (typeof data.id === 'string' && data.stop_reason) session.commit(data.id, requestId);
-    return forwardResponse({
+    return forward({
       ...options,
       upstream: new Response(JSON.stringify(data), { status: upstream.status, headers }),
     });
@@ -93,7 +94,7 @@ export async function forwardClaudeResponse(
       },
     }),
   );
-  return forwardResponse({
+  return forward({
     ...options,
     stopAtTerminal: true,
     upstream: new Response(transformed, { status: upstream.status, headers }),

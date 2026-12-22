@@ -303,6 +303,34 @@
       }
     },
     {
+      "includes": ["daemon/src/plugins/subscription/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["@trpc/server", "@trpc/server/*", "**/trpc/**"],
+                    "message": "业务代码不依赖 tRPC，传输层映射放在模块的 router.ts 中。"
+                  },
+                  {
+                    "group": ["@hono/zod-openapi", "**/openapi/**"],
+                    "message": "业务代码不依赖公开 API 的传输层，映射放在模块的 api.ts 中。"
+                  },
+                  {
+                    "group": ["**/gateway/**"],
+                    "message": "订阅模块不反向依赖网关，响应转发通过适配器回调完成。"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
       "includes": [
         "daemon/src/plugins/*/index.ts",
         "daemon/src/plugins/*/router.ts",

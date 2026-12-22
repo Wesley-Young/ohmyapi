@@ -40,7 +40,7 @@ export function OpenAIResetCredits({
       onSettled: async () => {
         await Promise.allSettled([
           queryClient.invalidateQueries({ queryKey: creditsKey, exact: true }),
-          queryClient.invalidateQueries(trpc.admin.catalog.openAIQuota.queryFilter({ channelId })),
+          queryClient.invalidateQueries(trpc.admin.catalog.subscriptionQuota.queryFilter({ channelId })),
           queryClient.invalidateQueries(trpc.admin.catalog.list.queryFilter()),
         ]);
         onBusyChange(false);

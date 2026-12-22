@@ -164,9 +164,11 @@ export function ChannelForm({
   const [channelMaximum, setChannelMaximum] = useState(
     source?.maxConcurrent != null ? String(source.maxConcurrent) : '',
   );
-  const [provider, setProvider] = useState<SubscriptionProvider>(source?.subscription?.provider ?? 'openai');
+  const initialProvider: SubscriptionProvider = source?.subscription?.provider ?? 'openai';
+  const [provider, setProvider] = useState<SubscriptionProvider>(initialProvider);
+  const providerCaps = data.subscriptionCapabilities[provider];
   const [mode, setMode] = useState<SubscriptionAccessMode>(
-    (source?.subscription?.provider ?? 'openai') === 'zhipu' ? 'import' : 'oauth',
+    data.subscriptionCapabilities[initialProvider].authKind === 'api_key' ? 'import' : 'oauth',
   );
   const [credentials, setCredentials] = useState('');
   const [callback, setCallback] = useState('');
@@ -269,12 +271,15 @@ export function ChannelForm({
     resetModels();
   };
   const resetSubscriptionDefaults = (nextProvider: SubscriptionProvider) => {
+    const nextCaps = data.subscriptionCapabilities[nextProvider];
     const nextScopes = data.subscriptionEndpoints[nextProvider];
     setScopes(nextScopes);
     setResponsesWebsocketMode(
-      nextProvider === 'openai' && nextScopes.includes('/v1/responses') ? 'passthrough' : 'off',
+      nextCaps.supportsResponsesWebSocket && nextScopes.includes('/v1/responses') ? 'passthrough' : 'off',
     );
-    setResponsesRequestCompression(nextProvider === 'openai' && nextScopes.includes('/v1/responses') ? 'zstd' : 'off');
+    setResponsesRequestCompression(
+      nextCaps.supportsResponsesCompression && nextScopes.includes('/v1/responses') ? 'zstd' : 'off',
+    );
     setMaximum('5');
     setTimeout('120000');
     setProxyUrl('');
@@ -311,7 +316,7 @@ export function ChannelForm({
     if (next.type === 'subscription') {
       const nextProvider = next.subscription?.provider ?? 'openai';
       setProvider(nextProvider);
-      setMode(nextProvider === 'zhipu' ? 'import' : 'oauth');
+      setMode(data.subscriptionCapabilities[nextProvider].authKind === 'api_key' ? 'import' : 'oauth');
     }
     applyChannelConfig(next);
     if (sourceAggregate) {
@@ -406,8 +411,11 @@ export function ChannelForm({
   const busy = task.isPending || fetching || startOAuth.isPending || renew.isPending || resetCreditBusy;
   const selectedEndpoints = type === 'aggregate' ? aggregateEndpoints : scopes;
   const supportsResponsesWs =
-    (type === 'api' || (type === 'subscription' && provider === 'openai')) && scopes.includes('/v1/responses');
-  const supportsResponsesCompression = supportsResponsesWs;
+    (type === 'api' || (type === 'subscription' && providerCaps.supportsResponsesWebSocket)) &&
+    scopes.includes('/v1/responses');
+  const supportsResponsesCompression =
+    (type === 'api' || (type === 'subscription' && providerCaps.supportsResponsesCompression)) &&
+    scopes.includes('/v1/responses');
   const auditSummary =
     [Number(samplePercent) > 0 && `抽样 ${samplePercent}%`, Number(dailyFloor) > 0 && `每天保底 ${dailyFloor} 个会话`]
       .filter(Boolean)
@@ -658,12 +666,16 @@ export function ChannelForm({
                       const nextScopes = next === 'subscription' ? data.subscriptionEndpoints[provider] : [];
                       setScopes(nextScopes);
                       setResponsesWebsocketMode(
-                        next === 'subscription' && provider === 'openai' && nextScopes.includes('/v1/responses')
+                        next === 'subscription' &&
+                          providerCaps.supportsResponsesWebSocket &&
+                          nextScopes.includes('/v1/responses')
                           ? 'passthrough'
                           : 'off',
                       );
                       setResponsesRequestCompression(
-                        next === 'subscription' && provider === 'openai' && nextScopes.includes('/v1/responses')
+                        next === 'subscription' &&
+                          providerCaps.supportsResponsesCompression &&
+                          nextScopes.includes('/v1/responses')
                           ? 'zstd'
                           : 'off',
                       );
@@ -733,7 +745,7 @@ export function ChannelForm({
                       disabled={!!initial || busy}
                       onChange={(next) => {
                         setProvider(next);
-                        setMode(next === 'zhipu' ? 'import' : 'oauth');
+                        setMode(data.subscriptionCapabilities[next].authKind === 'api_key' ? 'import' : 'oauth');
                         setPickedTemplateId('');
                         startOAuth.reset();
                         setCredentials('');
@@ -765,6 +777,7 @@ export function ChannelForm({
                 )}
                 <SubscriptionAccess
                   provider={provider}
+                  capabilities={providerCaps}
                   editing={Boolean(initial)}
                   busy={busy}
                   mode={mode}
@@ -887,9 +900,9 @@ export function ChannelForm({
                     if (!hasResponses) {
                       setResponsesWebsocketMode('off');
                       setResponsesRequestCompression('off');
-                    } else if (!hadResponses && !initial && type === 'subscription' && provider === 'openai') {
-                      setResponsesWebsocketMode('passthrough');
-                      setResponsesRequestCompression('zstd');
+                    } else if (!hadResponses && !initial && type === 'subscription') {
+                      if (providerCaps.supportsResponsesWebSocket) setResponsesWebsocketMode('passthrough');
+                      if (providerCaps.supportsResponsesCompression) setResponsesRequestCompression('zstd');
                     }
                   }}
                   options={type === 'subscription' ? data.subscriptionEndpoints[provider] : endpoints}
@@ -959,7 +972,7 @@ export function ChannelForm({
                 disabled={busy}
                 fetching={fetching}
                 onFetch={
-                  type === 'subscription' && provider === 'zhipu'
+                  type === 'subscription' && !providerCaps.supportsModelFetch
                     ? undefined
                     : () =>
                         type === 'subscription'
@@ -1065,10 +1078,11 @@ export function ChannelForm({
             </ChannelDisclosure>
           </Stack>
         ),
-        maintenance: initial?.subscription && provider !== 'zhipu' && (
+        maintenance: initial?.subscription && providerCaps.supportsTokenRefresh && (
           <SubscriptionAccount
             channel={initial}
             subscription={initial.subscription}
+            capabilities={providerCaps}
             refreshing={renew.isPending}
             refreshError={renew.error}
             onRefresh={() => renew.mutate({ channelId: initial.id })}

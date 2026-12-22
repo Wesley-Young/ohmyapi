@@ -3,6 +3,7 @@ import { isGeminiPathModel } from '@ohmyapi/protocols';
 import { AppError } from '../../../core/errors.ts';
 import type { OutboundFetch } from '../../outbound/index.ts';
 import type { PlanCache } from '../plan.ts';
+import { QuotaCache } from '../quota-cache.ts';
 import { fetchAntigravityGeminiQuota, fetchAntigravityModels, loadAntigravityAccount } from './client.ts';
 import type { AntigravityCredentials } from './credentials.ts';
 import { publicModelNames } from './models.ts';
@@ -38,42 +39,10 @@ async function fetchQuota(
 }
 
 /** Gemini 额度池的 5h 与 7d 额度，缓存 60 秒；失败结果缓存 15 秒，避免频繁请求上游。 */
-export class AntigravityQuota {
-  private readonly cache = new Map<string, { expiresAt: number; task: ReturnType<typeof fetchQuota> }>();
-  private readonly plans: PlanCache = new Map();
-  private readonly abort = new AbortController();
-
-  get(tokens: AntigravityTokens, id: string, force = false) {
-    const now = Date.now();
-    for (const [key, entry] of this.cache) if (entry.expiresAt <= now) this.cache.delete(key);
-    const cached = this.cache.get(id);
-    if (cached && (!force || cached.expiresAt === Number.POSITIVE_INFINITY)) return cached.task;
-    const entry = {
-      expiresAt: Number.POSITIVE_INFINITY,
-      task: fetchQuota(tokens, id, this.abort.signal, this.plans, force)
-        .then((quota) => {
-          entry.expiresAt = Date.now() + 60_000;
-          return quota;
-        })
-        .catch(() => {
-          entry.expiresAt = Date.now() + 15_000;
-          throw new AppError('bad_gateway', '获取 Antigravity 额度失败，请检查出站代理或账号状态后重试');
-        }),
-    };
-    this.cache.set(id, entry);
-    return entry.task;
-  }
-
-  invalidate(id: string) {
-    this.cache.delete(id);
-    this.plans.delete(id);
-  }
-
-  dispose() {
-    this.abort.abort();
-    this.cache.clear();
-    this.plans.clear();
-  }
+export function createAntigravityQuota(tokens: AntigravityTokens) {
+  return new QuotaCache('获取 Antigravity 额度失败，请检查出站代理或账号状态后重试', (id, { signal, plans, force }) =>
+    fetchQuota(tokens, id, signal, plans, force),
+  );
 }
 
 /** 账号可调用的模型；名称需能放入 Gemini 路径。 */

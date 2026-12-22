@@ -2,7 +2,8 @@ import { z } from 'zod';
 
 import { AppError } from '../../../core/errors.ts';
 import type { OutboundFetch } from '../../outbound/index.ts';
-import { accountHeaders, readJson } from './client.ts';
+import { readJson } from '../http.ts';
+import { accountHeaders } from './client.ts';
 import type { OpenAICredentials } from './credentials.ts';
 import type { OpenAITokens } from './tokens.ts';
 

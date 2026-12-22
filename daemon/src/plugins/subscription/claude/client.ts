@@ -2,7 +2,7 @@ import { GatewayError } from '@ohmyapi/protocols';
 import { z } from 'zod';
 
 import type { OutboundFetch } from '../../outbound/index.ts';
-import { readJson } from '../openai/client.ts';
+import { readJson } from '../http.ts';
 import { planValue } from '../plan.ts';
 import { type ClaudeCredentials, claudeCredentialsSchema, parseClaudeCredentials } from './credentials.ts';
 

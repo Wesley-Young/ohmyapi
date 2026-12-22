@@ -1,13 +1,23 @@
 import { codexRequestHeaders, GatewayError, responsesWebSocketBeta, toWebSocketUrl } from '@ohmyapi/protocols';
 
-import type { ChannelAdapter } from '../../gateway/adapters.ts';
-import type { SubscriptionRuntime } from '../runtime.ts';
+import type { SubscriptionChannelAdapter } from '../driver.ts';
 import { accountHeaders, codexBaseUrl } from './client.ts';
+import type { OpenAICredentials } from './credentials.ts';
 import { prepareBody } from './request.ts';
 import { forwardOpenAIResponse } from './response.ts';
 import { prepareSession } from './session.ts';
 
-export function openAIAdapter(service: SubscriptionRuntime): ChannelAdapter {
+export interface OpenAIAdapterDeps {
+  acquire(
+    id: string,
+    signal: AbortSignal,
+    reservation?: () => void,
+  ): Promise<{ credentials: OpenAICredentials; release: () => void }>;
+  acquireSlot(id: string, reservation?: () => void): Promise<{ release: () => void }>;
+  reportStatus(id: string, status: number, headers: Headers, accessToken: string): Promise<void>;
+}
+
+export function openAIAdapter(deps: OpenAIAdapterDeps): SubscriptionChannelAdapter {
   return {
     async prepareRequest({ channel, gatewayRequest, signal, reservation }) {
       const { endpoint } = gatewayRequest;
@@ -18,7 +28,7 @@ export function openAIAdapter(service: SubscriptionRuntime): ChannelAdapter {
       const sessionHeaders = codexRequestHeaders(request);
       prepareSession(sessionHeaders, body, gatewayRequest, channel.id);
       const id = channel.subscriptionAccountId;
-      const lease = await service.acquire(id, signal, reservation);
+      const lease = await deps.acquire(id, signal, reservation);
       if (signal.aborted) {
         lease.release();
         throw new GatewayError(400, 'request_cancelled', 'Request was cancelled before forwarding');
@@ -38,7 +48,7 @@ export function openAIAdapter(service: SubscriptionRuntime): ChannelAdapter {
         fastMultiplier: 2,
         fastRequested: body.service_tier === 'priority',
         onResponse: (response) =>
-          service.reportStatus(id, response.status, response.headers, lease.credentials.accessToken),
+          deps.reportStatus(id, response.status, response.headers, lease.credentials.accessToken),
       };
     },
     async prepareWebSocketTurn({ channel, gatewayRequest, signal, handshake, reservation }) {
@@ -51,7 +61,7 @@ export function openAIAdapter(service: SubscriptionRuntime): ChannelAdapter {
       prepareSession(sessionHeaders, body, gatewayRequest, channel.id);
       const id = channel.subscriptionAccountId;
       if (!handshake) {
-        const slot = await service.acquireOpenAISlot(id, reservation);
+        const slot = await deps.acquireSlot(id, reservation);
         if (signal.aborted) {
           slot.release();
           throw new GatewayError(400, 'request_cancelled', 'Request was cancelled before forwarding');
@@ -64,7 +74,7 @@ export function openAIAdapter(service: SubscriptionRuntime): ChannelAdapter {
           fastRequested: body.service_tier === 'priority',
         };
       }
-      const lease = await service.acquire(id, signal, reservation);
+      const lease = await deps.acquire(id, signal, reservation);
       if (signal.aborted) {
         lease.release();
         throw new GatewayError(400, 'request_cancelled', 'Request was cancelled before forwarding');
@@ -83,7 +93,7 @@ export function openAIAdapter(service: SubscriptionRuntime): ChannelAdapter {
         fastMultiplier: 2,
         fastRequested: body.service_tier === 'priority',
         onHandshakeResponse: (status, responseHeaders) =>
-          service.reportStatus(id, status, responseHeaders, lease.credentials.accessToken),
+          deps.reportStatus(id, status, responseHeaders, lease.credentials.accessToken),
       };
     },
     forwardResponse: forwardOpenAIResponse,

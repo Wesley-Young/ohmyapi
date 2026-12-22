@@ -66,6 +66,7 @@ import {
 } from '../lib/channels';
 import { displayAmount, displayMultiplier, formError } from '../lib/format';
 import { ppmToPercent } from '../lib/moderation';
+import type { SubscriptionCapabilitiesMap } from '../lib/subscription';
 import { brandColor, textColor } from '../lib/theme';
 import { trpc, trpcClient } from '../lib/trpc';
 
@@ -793,6 +794,7 @@ function LeafChannelRow({
   healthByChannel,
   modelNames,
   providerCounts,
+  subscriptionCapabilities,
   parentAggregate,
   routing,
   indented = false,
@@ -809,6 +811,7 @@ function LeafChannelRow({
   healthByChannel: HealthMap;
   modelNames: Map<string, string>;
   providerCounts: ReadonlyMap<string, number>;
+  subscriptionCapabilities: SubscriptionCapabilitiesMap;
   parentAggregate?: DefaultAggregate;
   routing?: MemberRouting;
   indented?: boolean;
@@ -819,20 +822,18 @@ function LeafChannelRow({
   onSync: (entry: ChannelSyncEntry) => void;
 }) {
   const subscription = c.subscription;
+  const subscriptionCaps = subscription ? subscriptionCapabilities[subscription.provider] : undefined;
   const health = healthByChannel.get(c.id);
   const canSync = Boolean(subscription && (providerCounts.get(subscription.provider) ?? 0) > 1);
   const quotaOptions: ReturnType<typeof subscriptionQuotaQuery>[] =
-    subscription && c.enabled && !subscription.errorCode
-      ? [subscriptionQuotaQuery(subscription.provider, c.id, true)]
-      : [];
+    subscription && c.enabled && !subscription.errorCode ? [subscriptionQuotaQuery(c.id, true)] : [];
   const [quotaQuery] = useQueries({ queries: quotaOptions });
   const quota = quotaQuery?.data;
-  const subtitle =
-    subscription?.provider === 'zhipu'
+  const subtitle = subscription
+    ? subscriptionCaps?.authKind === 'api_key'
       ? quota?.email
-      : subscription
-        ? (subscription.email ?? '（未获取邮箱）')
-        : c.baseUrl;
+      : (subscription.email ?? '（未获取邮箱）')
+    : c.baseUrl;
   const rowSpending = spending?.byChannel.get(c.id);
   const ring = indented ? (c.enabled ? 'bg.nested' : 'bg.muted') : c.enabled ? 'bg.panel' : 'bg.subtle';
   const hasRoutingContent = Boolean(routing && (routing.priority || routing.weight));
@@ -881,10 +882,10 @@ function LeafChannelRow({
         </Stack>
       }
       metrics={
-        subscription ? (
+        subscription && subscriptionCaps ? (
           <>
             <SubscriptionQuota
-              provider={subscription.provider}
+              capabilities={subscriptionCaps}
               channelId={c.id}
               enabled={c.enabled}
               reauthorizationRequired={!!subscription.errorCode}
@@ -925,6 +926,7 @@ function AliasAggregateRow({
   healthByChannel,
   modelNames,
   providerCounts,
+  subscriptionCapabilities,
   onEdit,
   onHealth,
   onGrant,
@@ -939,6 +941,7 @@ function AliasAggregateRow({
   healthByChannel: HealthMap;
   modelNames: Map<string, string>;
   providerCounts: ReadonlyMap<string, number>;
+  subscriptionCapabilities: SubscriptionCapabilitiesMap;
   onEdit: (id: string) => void;
   onHealth: (channel: { id: string; name: string }) => void;
   onGrant: (channel: CatalogChannel) => void;
@@ -947,15 +950,17 @@ function AliasAggregateRow({
 }) {
   const member = resolvedMember.channel;
   const subscription = member.subscription;
+  const subscriptionCaps = subscription ? subscriptionCapabilities[subscription.provider] : undefined;
   const canSync = Boolean(subscription && (providerCounts.get(subscription.provider) ?? 0) > 1);
   const quotaOptions: ReturnType<typeof subscriptionQuotaQuery>[] =
-    subscription && member.enabled && !subscription.errorCode
-      ? [subscriptionQuotaQuery(subscription.provider, member.id, true)]
-      : [];
+    subscription && member.enabled && !subscription.errorCode ? [subscriptionQuotaQuery(member.id, true)] : [];
   const [quotaQuery] = useQueries({ queries: quotaOptions });
   const quota = quotaQuery?.data;
-  const memberSubtitle =
-    subscription?.provider === 'zhipu' ? quota?.email : subscription ? subscription.email : member.baseUrl;
+  const memberSubtitle = subscription
+    ? subscriptionCaps?.authKind === 'api_key'
+      ? quota?.email
+      : subscription.email
+    : member.baseUrl;
   const status = aggregateStatus(aggregate, [resolvedMember], healthByChannel);
   const rowSpending = spending?.byChannel.get(member.id);
   const ring = aggregate.enabled ? 'bg.panel' : 'bg.subtle';
@@ -1046,10 +1051,10 @@ function AliasAggregateRow({
         </Stack>
       }
       metrics={
-        subscription ? (
+        subscription && subscriptionCaps ? (
           <>
             <SubscriptionQuota
-              provider={subscription.provider}
+              capabilities={subscriptionCaps}
               channelId={member.id}
               enabled={member.enabled}
               reauthorizationRequired={!!subscription.errorCode}
@@ -1080,6 +1085,7 @@ function PoolAggregateRow({
   healthByChannel,
   modelNames,
   providerCounts,
+  subscriptionCapabilities,
   expanded,
   onToggle,
   onEdit,
@@ -1096,6 +1102,7 @@ function PoolAggregateRow({
   healthByChannel: HealthMap;
   modelNames: Map<string, string>;
   providerCounts: ReadonlyMap<string, number>;
+  subscriptionCapabilities: SubscriptionCapabilitiesMap;
   expanded: boolean;
   onToggle: () => void;
   onEdit: (id: string) => void;
@@ -1315,6 +1322,7 @@ function PoolAggregateRow({
                     healthByChannel={healthByChannel}
                     modelNames={modelNames}
                     providerCounts={providerCounts}
+                    subscriptionCapabilities={subscriptionCapabilities}
                     parentAggregate={{ id: aggregate.id, priority, weight }}
                     routing={routing}
                     indented
@@ -1384,6 +1392,7 @@ function HomogeneousChannelTable({
   healthByChannel,
   modelNames,
   providerCounts,
+  subscriptionCapabilities,
   isPoolExpanded,
   onTogglePool,
   onEdit,
@@ -1399,6 +1408,7 @@ function HomogeneousChannelTable({
   healthByChannel: HealthMap;
   modelNames: Map<string, string>;
   providerCounts: ReadonlyMap<string, number>;
+  subscriptionCapabilities: SubscriptionCapabilitiesMap;
   isPoolExpanded: (channel: CatalogChannel) => boolean;
   onTogglePool: (channel: CatalogChannel) => void;
   onEdit: (id: string) => void;
@@ -1424,6 +1434,7 @@ function HomogeneousChannelTable({
                 healthByChannel={healthByChannel}
                 modelNames={modelNames}
                 providerCounts={providerCounts}
+                subscriptionCapabilities={subscriptionCapabilities}
                 onEdit={onEdit}
                 onHealth={onHealth}
                 onGrant={onGrant}
@@ -1445,6 +1456,7 @@ function HomogeneousChannelTable({
                 healthByChannel={healthByChannel}
                 modelNames={modelNames}
                 providerCounts={providerCounts}
+                subscriptionCapabilities={subscriptionCapabilities}
                 onEdit={onEdit}
                 onHealth={onHealth}
                 onGrant={onGrant}
@@ -1464,6 +1476,7 @@ function HomogeneousChannelTable({
               healthByChannel={healthByChannel}
               modelNames={modelNames}
               providerCounts={providerCounts}
+              subscriptionCapabilities={subscriptionCapabilities}
               expanded={isPoolExpanded(channel)}
               onToggle={() => onTogglePool(channel)}
               onEdit={onEdit}
@@ -1487,6 +1500,7 @@ function ChannelTable({
   healthByChannel,
   modelNames,
   providerCounts,
+  subscriptionCapabilities,
   isPoolExpanded,
   onTogglePool,
   onEdit,
@@ -1501,6 +1515,7 @@ function ChannelTable({
   healthByChannel: HealthMap;
   modelNames: Map<string, string>;
   providerCounts: ReadonlyMap<string, number>;
+  subscriptionCapabilities: SubscriptionCapabilitiesMap;
   isPoolExpanded: (channel: CatalogChannel) => boolean;
   onTogglePool: (channel: CatalogChannel) => void;
   onEdit: (id: string) => void;
@@ -1527,6 +1542,7 @@ function ChannelTable({
           healthByChannel={healthByChannel}
           modelNames={modelNames}
           providerCounts={providerCounts}
+          subscriptionCapabilities={subscriptionCapabilities}
           isPoolExpanded={isPoolExpanded}
           onTogglePool={onTogglePool}
           onEdit={onEdit}
@@ -1718,6 +1734,7 @@ function ChannelList({
                 healthByChannel={healthByChannel}
                 modelNames={modelNames}
                 providerCounts={providerCounts}
+                subscriptionCapabilities={catalog.subscriptionCapabilities}
                 isPoolExpanded={isPoolExpanded}
                 onTogglePool={togglePool}
                 onEdit={onEdit}
@@ -1761,6 +1778,7 @@ function ChannelList({
                       healthByChannel={healthByChannel}
                       modelNames={modelNames}
                       providerCounts={providerCounts}
+                      subscriptionCapabilities={catalog.subscriptionCapabilities}
                       isPoolExpanded={isPoolExpanded}
                       onTogglePool={togglePool}
                       onEdit={onEdit}

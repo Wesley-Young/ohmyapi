@@ -1,9 +1,9 @@
 import { z } from 'zod';
 
-import { AppError } from '../../../core/errors.ts';
-import { readJson } from '../openai/client.ts';
+import type { OutboundFetch } from '../../outbound/index.ts';
+import { readJson } from '../http.ts';
 import { planValue } from '../plan.ts';
-import type { SubscriptionRuntime } from '../runtime.ts';
+import { QuotaCache } from '../quota-cache.ts';
 
 const numeric = z
   .union([z.number(), z.string().trim().min(1)])
@@ -38,8 +38,12 @@ function resetTime(value: z.infer<typeof limitSchema>['nextResetTime']) {
   return Number.isFinite(date.getTime()) && milliseconds > 0 ? date.toISOString() : null;
 }
 
-async function fetchQuota(runtime: SubscriptionRuntime, id: string, signal: AbortSignal) {
-  const { apiKey, request } = await runtime.zhipuAccount(id);
+async function fetchQuota(
+  loadAccount: (id: string) => Promise<{ apiKey: string; request: OutboundFetch }>,
+  id: string,
+  signal: AbortSignal,
+) {
+  const { apiKey, request } = await loadAccount(id);
   const response = await request('https://open.bigmodel.cn/api/monitor/usage/quota/limit', {
     headers: { authorization: apiKey, accept: 'application/json' },
     signal: AbortSignal.any([signal, AbortSignal.timeout(20_000)]),
@@ -72,39 +76,8 @@ async function fetchQuota(runtime: SubscriptionRuntime, id: string, signal: Abor
   };
 }
 
-export class ZhipuQuota {
-  private readonly cache = new Map<string, { expiresAt: number; task: ReturnType<typeof fetchQuota> }>();
-  private readonly abort = new AbortController();
-
-  get(runtime: SubscriptionRuntime, id: string, force = false) {
-    const now = Date.now();
-    for (const [key, entry] of this.cache) {
-      if (entry.expiresAt <= now) this.cache.delete(key);
-    }
-    const cached = this.cache.get(id);
-    if (cached && (!force || cached.expiresAt === Infinity)) return cached.task;
-    const entry = {
-      expiresAt: Infinity,
-      task: fetchQuota(runtime, id, this.abort.signal)
-        .then((quota) => {
-          entry.expiresAt = Date.now() + 60_000;
-          return quota;
-        })
-        .catch(() => {
-          entry.expiresAt = Date.now() + 15_000;
-          throw new AppError('bad_gateway', '获取智谱套餐额度失败，请检查 API Key 和出站代理');
-        }),
-    };
-    this.cache.set(id, entry);
-    return entry.task;
-  }
-
-  invalidate(id: string) {
-    this.cache.delete(id);
-  }
-
-  dispose() {
-    this.abort.abort();
-    this.cache.clear();
-  }
+export function createZhipuQuota(loadAccount: (id: string) => Promise<{ apiKey: string; request: OutboundFetch }>) {
+  return new QuotaCache('获取智谱套餐额度失败，请检查 API Key 和出站代理', (id, { signal }) =>
+    fetchQuota(loadAccount, id, signal),
+  );
 }

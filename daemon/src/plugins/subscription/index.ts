@@ -16,7 +16,6 @@ export const SubscriptionPlugin = definePlugin({
       db: ctx.database.db,
       auth: ctx.auth,
       vault: ctx.vault,
-      outbound: ctx.outbound,
       runtime,
     });
     ctx.provide(SubscriptionRuntime, runtime);

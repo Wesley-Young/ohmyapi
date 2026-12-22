@@ -3,7 +3,13 @@ import type { RouterOutputs } from '@ohmyapi/daemon/trpc';
 import { RefreshCw } from 'lucide-react';
 
 import { formError, localDateTime } from '../lib/format';
-import { type SubscriptionProvider, subscriptionAccessHints, subscriptionProviderLabels } from '../lib/subscription';
+import {
+  type SubscriptionCapabilities,
+  type SubscriptionProvider,
+  subscriptionAccessHints,
+  subscriptionApiKeyLabels,
+  subscriptionProviderLabels,
+} from '../lib/subscription';
 import { brandColor } from '../lib/theme';
 import { ProviderIcon } from './brand-icon';
 import { OpenAIResetCredits } from './openai-reset-credits';
@@ -22,6 +28,7 @@ const accessModes = [
 export function SubscriptionAccount({
   channel,
   subscription,
+  capabilities,
   refreshing,
   refreshError,
   onRefresh,
@@ -29,6 +36,7 @@ export function SubscriptionAccount({
 }: {
   channel: Channel;
   subscription: NonNullable<Channel['subscription']>;
+  capabilities: SubscriptionCapabilities;
   refreshing: boolean;
   refreshError: unknown;
   onRefresh: () => void;
@@ -53,7 +61,7 @@ export function SubscriptionAccount({
         手动刷新令牌
       </Button>
       <ErrorText>{formError(refreshError)?.message}</ErrorText>
-      {subscription.provider === 'openai' && (
+      {capabilities.supportsResetCredits && (
         <OpenAIResetCredits
           channelId={channel.id}
           channelName={channel.name}
@@ -68,6 +76,7 @@ export function SubscriptionAccount({
 /** 订阅账号的接入方式：OAuth 授权回调或导入凭据。 */
 export function SubscriptionAccess({
   provider,
+  capabilities,
   editing,
   busy,
   mode,
@@ -81,6 +90,7 @@ export function SubscriptionAccess({
   onStartOAuth,
 }: {
   provider: SubscriptionProvider;
+  capabilities: SubscriptionCapabilities;
   editing: boolean;
   busy: boolean;
   mode: SubscriptionAccessMode;
@@ -93,10 +103,10 @@ export function SubscriptionAccess({
   oauthPending: boolean;
   onStartOAuth: () => void;
 }) {
-  if (provider === 'zhipu')
+  if (capabilities.authKind === 'api_key')
     return (
       <FormInput
-        label={editing ? '替换 API Key（留空保留现有 Key）' : 'GLM Coding Plan API Key'}
+        label={editing ? '替换 API Key（留空保留现有 Key）' : (subscriptionApiKeyLabels[provider] ?? 'API Key')}
         type="password"
         autoComplete="new-password"
         spellCheck={false}
@@ -107,6 +117,7 @@ export function SubscriptionAccess({
         onChange={(event) => onCredentialsChange(event.target.value)}
       />
     );
+  const hints = subscriptionAccessHints[provider];
   return (
     <>
       <Field.Root>
@@ -126,7 +137,7 @@ export function SubscriptionAccess({
             autoComplete="off"
             spellCheck={false}
           />
-          <Field.HelperText>{subscriptionAccessHints[provider].credentials}</Field.HelperText>
+          {hints?.credentials && <Field.HelperText>{hints.credentials}</Field.HelperText>}
         </Field.Root>
       ) : (
         <Stack gap="3">
@@ -140,7 +151,7 @@ export function SubscriptionAccess({
                 打开 {subscriptionProviderLabels[provider]} 授权页面
               </Link>
               <Text fontSize="sm" color="fg.muted">
-                授权后将跳转到 {subscriptionAccessHints[provider].callback}
+                授权后将跳转到 {hints?.callback ?? '回调地址'}
                 ，即使页面提示无法访问，也请复制地址栏的完整 URL 并粘贴到下方。
               </Text>
             </>

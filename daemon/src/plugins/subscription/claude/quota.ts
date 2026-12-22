@@ -1,8 +1,8 @@
 import { z } from 'zod';
 
-import { AppError } from '../../../core/errors.ts';
-import { readJson } from '../openai/client.ts';
+import { readJson } from '../http.ts';
 import type { PlanCache } from '../plan.ts';
+import { QuotaCache } from '../quota-cache.ts';
 import { claudeBaseUrl, fetchClaudePlan } from './client.ts';
 import { claudeCodeVersion } from './request.ts';
 import type { ClaudeTokens } from './tokens.ts';
@@ -63,43 +63,8 @@ async function fetchQuota(tokens: ClaudeTokens, id: string, signal: AbortSignal,
   };
 }
 
-export class ClaudeQuota {
-  private readonly cache = new Map<string, { expiresAt: number; task: ReturnType<typeof fetchQuota> }>();
-  private readonly plans: PlanCache = new Map();
-  private readonly abort = new AbortController();
-
-  get(tokens: ClaudeTokens, id: string, force = false) {
-    const now = Date.now();
-    for (const [key, entry] of this.cache) {
-      if (entry.expiresAt <= now) this.cache.delete(key);
-    }
-    const cached = this.cache.get(id);
-    // 主动刷新跳过已完成的缓存，仍复用正在进行的上游查询。
-    if (cached && (!force || cached.expiresAt === Number.POSITIVE_INFINITY)) return cached.task;
-    const entry = {
-      expiresAt: Number.POSITIVE_INFINITY,
-      task: fetchQuota(tokens, id, this.abort.signal, this.plans, force)
-        .then((quota) => {
-          entry.expiresAt = Date.now() + 60_000;
-          return quota;
-        })
-        .catch(() => {
-          entry.expiresAt = Date.now() + 15_000;
-          throw new AppError('bad_gateway', '获取 Claude 用量失败，请检查出站代理或账号凭据后重试');
-        }),
-    };
-    this.cache.set(id, entry);
-    return entry.task;
-  }
-
-  invalidate(id: string) {
-    this.cache.delete(id);
-    this.plans.delete(id);
-  }
-
-  dispose() {
-    this.abort.abort();
-    this.cache.clear();
-    this.plans.clear();
-  }
+export function createClaudeQuota(tokens: ClaudeTokens) {
+  return new QuotaCache('获取 Claude 用量失败，请检查出站代理或账号凭据后重试', (id, { signal, plans, force }) =>
+    fetchQuota(tokens, id, signal, plans, force),
+  );
 }

@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 import { AppError } from '../../../core/errors.ts';
 import type { OutboundFetch } from '../../outbound/index.ts';
-import { readJson } from '../openai/client.ts';
+import { readJson } from '../http.ts';
 import { claudeBaseUrl } from './client.ts';
 import type { ClaudeCredentials } from './credentials.ts';
 import { claudeCodeVersion } from './request.ts';

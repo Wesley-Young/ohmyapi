@@ -1,6 +1,6 @@
 import { GatewayError } from '@ohmyapi/protocols';
 
-import { type ForwardResponseOptions, forwardResponse } from '../../gateway/response.ts';
+import type { SubscriptionForwardFn, SubscriptionForwardOptions } from '../driver.ts';
 
 type Data = Record<string, unknown>;
 const object = (value: unknown): Data | undefined =>
@@ -200,7 +200,11 @@ async function readText(response: Response, limit: number) {
 }
 
 /** 失败响应只返回状态和脱敏后的消息；上游的 401/403 是账号问题，对客户端表现为 502。 */
-async function errorResponse(options: ForwardResponseOptions, context: AntigravityResponseContext) {
+async function errorResponse<T extends SubscriptionForwardOptions>(
+  options: T,
+  forward: SubscriptionForwardFn<T>,
+  context: AntigravityResponseContext,
+) {
   const { upstream } = options;
   const text = await readText(upstream, 65_536).catch(() => '');
   let parsed: unknown;
@@ -222,7 +226,7 @@ async function errorResponse(options: ForwardResponseOptions, context: Antigravi
   const headers = new Headers({ 'content-type': 'application/json' });
   const retry = upstream.headers.get('retry-after');
   if (retry) headers.set('retry-after', retry);
-  return forwardResponse({
+  return forward({
     ...options,
     upstream: new Response(
       JSON.stringify({
@@ -240,11 +244,15 @@ async function errorResponse(options: ForwardResponseOptions, context: Antigravi
   });
 }
 
-export async function forwardAntigravityResponse(options: ForwardResponseOptions, context: AntigravityResponseContext) {
+export async function forwardAntigravityResponse<T extends SubscriptionForwardOptions>(
+  options: T,
+  forward: SubscriptionForwardFn<T>,
+  context: AntigravityResponseContext,
+) {
   const { upstream, config } = options;
-  if (upstream.status >= 300 && upstream.status < 400) return forwardResponse(options);
-  if (!upstream.ok) return errorResponse(options, context);
-  if (!upstream.body) return forwardResponse(options);
+  if (upstream.status >= 300 && upstream.status < 400) return forward(options);
+  if (!upstream.ok) return errorResponse(options, forward, context);
+  if (!upstream.body) return forward(options);
   const headers = new Headers(upstream.headers);
   headers.delete('content-length');
   headers.delete('content-encoding');
@@ -261,7 +269,7 @@ export async function forwardAntigravityResponse(options: ForwardResponseOptions
     }
     const merged = aggregate(collected);
     headers.set('content-type', 'application/json');
-    return forwardResponse({
+    return forward({
       ...options,
       upstream: new Response(JSON.stringify('error' in merged ? merged.error : merged.body), {
         status: merged.status,
@@ -284,5 +292,5 @@ export async function forwardAntigravityResponse(options: ForwardResponseOptions
     { highWaterMark: 0 },
   );
   headers.set('content-type', 'text/event-stream; charset=utf-8');
-  return forwardResponse({ ...options, upstream: new Response(stream, { status: upstream.status, headers }) });
+  return forward({ ...options, upstream: new Response(stream, { status: upstream.status, headers }) });
 }

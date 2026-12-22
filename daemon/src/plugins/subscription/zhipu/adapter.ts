@@ -1,8 +1,6 @@
 import { buildUpstreamBody, type Endpoint, GatewayError, protocolFor } from '@ohmyapi/protocols';
 
-import type { ChannelAdapter } from '../../gateway/adapters.ts';
-import { forwardResponse } from '../../gateway/response.ts';
-import type { SubscriptionRuntime } from '../runtime.ts';
+import type { SubscriptionChannelAdapter } from '../driver.ts';
 
 const urls: Partial<Record<Endpoint, string>> = {
   '/v1/responses': 'https://open.bigmodel.cn/api/v1/responses',
@@ -10,7 +8,21 @@ const urls: Partial<Record<Endpoint, string>> = {
   '/v1/messages': 'https://open.bigmodel.cn/api/anthropic/v1/messages',
 };
 
-export function zhipuAdapter(runtime: SubscriptionRuntime): ChannelAdapter {
+export interface ZhipuAccount {
+  encrypted: string;
+  apiKey: string;
+  maximum: number;
+  cooldownUntil: Date | null;
+  errorCode: string | null;
+}
+
+export interface ZhipuAdapterDeps {
+  loadAccount(id: string): Promise<ZhipuAccount>;
+  acquireConcurrency(id: string, maximum: number): () => void;
+  reportStatus(id: string, encrypted: string, status: number, headers: Headers): Promise<void>;
+}
+
+export function zhipuAdapter(deps: ZhipuAdapterDeps): SubscriptionChannelAdapter {
   return {
     async prepareRequest({ channel, gatewayRequest, foreignHistory, signal, reservation }) {
       const { endpoint, target } = gatewayRequest;
@@ -18,7 +30,7 @@ export function zhipuAdapter(runtime: SubscriptionRuntime): ChannelAdapter {
       if (!url) throw new GatewayError(400, 'subscription_endpoint_unsupported', 'Unsupported Zhipu endpoint');
       const id = channel.subscriptionAccountId;
       if (!id) throw new GatewayError(503, 'subscription_unavailable', 'Bind a subscription account first');
-      const account = await runtime.zhipuAccount(id);
+      const account = await deps.loadAccount(id);
       if (account.errorCode) throw new GatewayError(503, 'subscription_unavailable', 'Replace the Zhipu API key');
       if (account.cooldownUntil && account.cooldownUntil.getTime() > Date.now())
         throw new GatewayError(429, 'subscription_rate_limited', 'The subscription account is cooling down');
@@ -34,17 +46,9 @@ export function zhipuAdapter(runtime: SubscriptionRuntime): ChannelAdapter {
         url,
         headers,
         body,
-        release: reservation ?? runtime.concurrency.acquire(id, account.maximum),
-        onResponse: (response) =>
-          runtime.reportCredentialStatus(
-            id,
-            account.encrypted,
-            response.status,
-            response.headers,
-            'subscription_api_key_invalid',
-          ),
+        release: reservation ?? deps.acquireConcurrency(id, account.maximum),
+        onResponse: (response) => deps.reportStatus(id, account.encrypted, response.status, response.headers),
       };
     },
-    forwardResponse,
   };
 }

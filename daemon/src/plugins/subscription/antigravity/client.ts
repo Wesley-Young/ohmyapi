@@ -2,7 +2,7 @@ import { GatewayError } from '@ohmyapi/protocols';
 import { z } from 'zod';
 
 import type { OutboundFetch } from '../../outbound/index.ts';
-import { readJson } from '../openai/client.ts';
+import { readJson } from '../http.ts';
 import { planValue } from '../plan.ts';
 
 // OAuth 公共客户端、v1internal 接口名称与请求外层参考 CLIProxyAPI bdfbde68（见同目录的 LICENSE.CLIProxyAPI）和 apsis。

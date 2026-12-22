@@ -1,6 +1,7 @@
 import { GatewayError } from '@ohmyapi/protocols';
 
 import type { OutboundFetch } from '../../outbound/index.ts';
+import { readJson } from '../http.ts';
 import type { OpenAICredentials } from './credentials.ts';
 
 export const clientId = 'app_EMoamEEZ73f0CkXaXp7hrann';
@@ -21,26 +22,6 @@ export function accountHeaders(
     'user-agent': `codex_cli_rs/${codexClientVersion}`,
     version: codexClientVersion,
   });
-}
-
-export async function readJson(response: Response, limit = 2 * 1024 * 1024): Promise<unknown> {
-  const reader = response.body?.getReader();
-  if (!reader) throw new Error('上游返回空响应');
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  try {
-    for (;;) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      size += value.byteLength;
-      if (size > limit) throw new Error('上游响应超过大小限制');
-      chunks.push(value);
-    }
-    return JSON.parse(Buffer.concat(chunks).toString('utf8'));
-  } finally {
-    await reader.cancel().catch(() => {});
-    reader.releaseLock();
-  }
 }
 
 export async function exchangeToken(body: Record<string, string>, signal: AbortSignal, request: OutboundFetch) {

@@ -1,9 +1,9 @@
 import { GatewayError } from '@ohmyapi/protocols';
 import { responseHeaders, SseObserver } from '@ohmyapi/relay';
 
-import { type ForwardResponseOptions, forwardResponse } from '../../gateway/response.ts';
+import type { SubscriptionForwardFn, SubscriptionForwardOptions } from '../driver.ts';
 
-async function normalizeEventStream(options: ForwardResponseOptions): Promise<Response> {
+async function normalizeEventStream(options: SubscriptionForwardOptions): Promise<Response> {
   const { upstream, lifecycle, config } = options;
   const contentType = upstream.headers.get('content-type');
   if (upstream.body && contentType?.toLowerCase().includes('text/event-stream')) return upstream;
@@ -83,13 +83,16 @@ async function normalizeEventStream(options: ForwardResponseOptions): Promise<Re
   return new Response(body, { status: upstream.status, statusText: upstream.statusText, headers });
 }
 
-export async function forwardOpenAIResponse(options: ForwardResponseOptions): Promise<Response> {
+export async function forwardOpenAIResponse<T extends SubscriptionForwardOptions>(
+  options: T,
+  forward: SubscriptionForwardFn<T>,
+): Promise<Response> {
   options = { ...options, estimateOnDisconnect: false };
-  if (!options.upstream.ok || options.endpoint === '/v1/responses/compact') return forwardResponse(options);
+  if (!options.upstream.ok || options.endpoint === '/v1/responses/compact') return forward(options);
   const upstream = await normalizeEventStream(options);
   options = { ...options, upstream };
   const { streaming, lifecycle, collector, config } = options;
-  if (streaming) return forwardResponse({ ...options, stopAtTerminal: true });
+  if (streaming) return forward({ ...options, stopAtTerminal: true });
   let terminal: Record<string, unknown> | undefined;
   const outputItems = new Map<number, unknown>();
   const observer = new SseObserver(collector, config.maxUsageEventBytes, (value) => {

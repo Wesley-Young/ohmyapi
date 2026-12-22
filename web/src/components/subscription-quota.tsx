@@ -5,25 +5,17 @@ import { RefreshCw } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 
 import { formatUsd, localDateTime } from '../lib/format';
-import type { SubscriptionProvider } from '../lib/subscription';
+import type { SubscriptionCapabilities } from '../lib/subscription';
 import { textColor } from '../lib/theme';
 import { queryClient, trpc } from '../lib/trpc';
 import { IconButton, Tooltip } from './icon-button';
 import { SubscriptionCycleDialog, subscriptionCycleQuery } from './subscription-cycle';
 
-type Quota = RouterOutputs['admin']['catalog']['openAIQuota'];
-
-// Antigravity 以 Gemini 额度池作为账号额度，结构与其他平台一致；周期详情中有说明。
-const quotaEndpoints = {
-  openai: { query: trpc.admin.catalog.openAIQuota, refresh: trpc.admin.catalog.refreshOpenAIQuota },
-  zhipu: { query: trpc.admin.catalog.zhipuQuota, refresh: trpc.admin.catalog.refreshZhipuQuota },
-  claude: { query: trpc.admin.catalog.claudeQuota, refresh: trpc.admin.catalog.refreshClaudeQuota },
-  antigravity: { query: trpc.admin.catalog.antigravityQuota, refresh: trpc.admin.catalog.refreshAntigravityQuota },
-} satisfies Record<SubscriptionProvider, unknown>;
+type Quota = RouterOutputs['admin']['catalog']['subscriptionQuota'];
 
 /** 额度与套餐共用同一个查询，组件各自订阅时不会重复请求。 */
-export function subscriptionQuotaQuery(provider: SubscriptionProvider, channelId: string, enabled: boolean) {
-  return quotaEndpoints[provider].query.queryOptions(
+export function subscriptionQuotaQuery(channelId: string, enabled: boolean) {
+  return trpc.admin.catalog.subscriptionQuota.queryOptions(
     { channelId },
     { enabled, staleTime: 60_000, refetchInterval: 60_000, retry: false },
   );
@@ -115,21 +107,20 @@ function QuotaWindow({
 
 /** 5h 和 7d 两个紧凑额度单元，放在渠道列表行的指标网格中。 */
 export function SubscriptionQuota({
-  provider,
+  capabilities,
   channelId,
   enabled,
   reauthorizationRequired,
 }: {
-  provider: SubscriptionProvider;
+  capabilities: SubscriptionCapabilities;
   channelId: string;
   enabled: boolean;
   reauthorizationRequired: boolean;
 }) {
   const canFetch = enabled && !reauthorizationRequired;
-  const { query: quotaEndpoint, refresh: refreshEndpoint } = quotaEndpoints[provider];
-  const quotaKey = quotaEndpoint.queryKey({ channelId });
+  const quotaKey = trpc.admin.catalog.subscriptionQuota.queryKey({ channelId });
   const refresh = useMutation(
-    refreshEndpoint.mutationOptions({
+    trpc.admin.catalog.refreshSubscriptionQuota.mutationOptions({
       onMutate: () => queryClient.cancelQueries({ queryKey: quotaKey, exact: true }),
       onSuccess: async (quota) => {
         queryClient.setQueryData(quotaKey, quota);
@@ -137,13 +128,13 @@ export function SubscriptionQuota({
       },
     }),
   );
-  const query = useQuery(subscriptionQuotaQuery(provider, channelId, canFetch && !refresh.isPending));
+  const query = useQuery(subscriptionQuotaQuery(channelId, canFetch && !refresh.isPending));
   const refreshFailed = refresh.isError && refresh.submittedAt > query.dataUpdatedAt;
   const data = canFetch && !query.isError ? query.data : undefined;
   const [showingCycle, setShowingCycle] = useState(false);
   // 周期起点依赖上游 7d 重置时间，额度就绪后再估算费用。
   const cycle = useQuery(subscriptionCycleQuery(channelId, !!data?.sevenDay && !refresh.isPending));
-  const authorizationHint = provider === 'zhipu' ? '请更换 API Key' : '需要重新授权';
+  const authorizationHint = capabilities.authKind === 'api_key' ? '请更换 API Key' : '需要重新授权';
   const unavailable = !enabled
     ? '渠道已禁用'
     : reauthorizationRequired
@@ -210,7 +201,13 @@ export function SubscriptionQuota({
           </Button>
         )}
       </QuotaWindow>
-      {showingCycle && <SubscriptionCycleDialog channelId={channelId} onClose={() => setShowingCycle(false)} />}
+      {showingCycle && (
+        <SubscriptionCycleDialog
+          channelId={channelId}
+          supportsManualReset={capabilities.supportsManualCycleReset}
+          onClose={() => setShowingCycle(false)}
+        />
+      )}
     </>
   );
 }

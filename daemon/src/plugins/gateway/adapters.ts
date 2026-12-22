@@ -10,7 +10,10 @@ import {
 import type { CredentialVault } from '../../core/vault.ts';
 import type { ChannelType, channels } from '../database/schema/catalog.ts';
 import type { Endpoint, SubscriptionProvider } from '../database/schema/index.ts';
-import { type ForwardResponseOptions, forwardResponse } from './response.ts';
+import type { ForwardResponseOptions } from './response.ts';
+
+export type ForwardResponse = (options: ForwardResponseOptions) => Promise<Response>;
+export type ForwardResponseHandler = (options: ForwardResponseOptions, forward: ForwardResponse) => Promise<Response>;
 
 export type PrepareRequestOptions = {
   userId: string;
@@ -31,7 +34,7 @@ export type PreparedRequest = {
   fastMultiplier?: number;
   /** 按适配器改写后的出站请求判断。 */
   fastRequested?: boolean;
-  forwardResponse?: (options: ForwardResponseOptions) => Promise<Response>;
+  forwardResponse?: ForwardResponseHandler;
   url: string;
   headers: Headers;
   body: Buffer<ArrayBuffer>;
@@ -84,8 +87,8 @@ export interface SubscriptionChannels {
 export interface ChannelAdapter {
   prepareRequest(options: PrepareRequestOptions): PreparedRequest | Promise<PreparedRequest>;
   prepareWebSocketTurn?(options: PrepareWebSocketTurnOptions): PreparedWebSocketTurn | Promise<PreparedWebSocketTurn>;
-  // 适配器负责将上游响应和用量交给统一的请求生命周期及计费收尾。
-  forwardResponse(options: ForwardResponseOptions): Promise<Response>;
+  // 适配器可按需改写上游响应；未提供时由网关使用统一的 forwardResponse 转发。
+  forwardResponse?: ForwardResponseHandler;
 }
 
 const apiAdapter: ChannelAdapter = {
@@ -116,7 +119,6 @@ const apiAdapter: ChannelAdapter = {
       body: gatewayRequest.raw.parsed,
     };
   },
-  forwardResponse,
 };
 
 const adapters: Record<ChannelType, ChannelAdapter | undefined> = {

@@ -17,30 +17,12 @@ export function subscriptionAdminRoutes(subscription: SubscriptionService) {
     consumeOpenAIResetCredit: adminProcedure
       .input(consumeResetCreditInput)
       .mutation(({ ctx, input }) => subscription.consumeOpenAIResetCredit(ctx.principal, input)),
-    refreshOpenAIQuota: adminProcedure
+    subscriptionQuota: adminProcedure
       .input(subscriptionChannelInput)
-      .mutation(({ ctx, input }) => subscription.openAIQuota(ctx.principal, input.channelId, true)),
-    openAIQuota: adminProcedure
+      .query(({ ctx, input }) => subscription.channelQuota(ctx.principal, input.channelId)),
+    refreshSubscriptionQuota: adminProcedure
       .input(subscriptionChannelInput)
-      .query(({ ctx, input }) => subscription.openAIQuota(ctx.principal, input.channelId)),
-    refreshZhipuQuota: adminProcedure
-      .input(subscriptionChannelInput)
-      .mutation(({ ctx, input }) => subscription.zhipuUsage(ctx.principal, input.channelId, true)),
-    zhipuQuota: adminProcedure
-      .input(subscriptionChannelInput)
-      .query(({ ctx, input }) => subscription.zhipuUsage(ctx.principal, input.channelId)),
-    refreshClaudeQuota: adminProcedure
-      .input(subscriptionChannelInput)
-      .mutation(({ ctx, input }) => subscription.claudeUsage(ctx.principal, input.channelId, true)),
-    claudeQuota: adminProcedure
-      .input(subscriptionChannelInput)
-      .query(({ ctx, input }) => subscription.claudeUsage(ctx.principal, input.channelId)),
-    refreshAntigravityQuota: adminProcedure
-      .input(subscriptionChannelInput)
-      .mutation(({ ctx, input }) => subscription.antigravityUsage(ctx.principal, input.channelId, true)),
-    antigravityQuota: adminProcedure
-      .input(subscriptionChannelInput)
-      .query(({ ctx, input }) => subscription.antigravityUsage(ctx.principal, input.channelId)),
+      .mutation(({ ctx, input }) => subscription.channelQuota(ctx.principal, input.channelId, true)),
     subscriptionCycleUsage: adminProcedure
       .input(subscriptionChannelInput)
       .query(({ ctx, input }) => subscription.cycleUsage(ctx.principal, input.channelId)),

@@ -1,14 +1,35 @@
 import { GatewayError, repairGeminiHistory } from '@ohmyapi/protocols';
 
-import type { ChannelAdapter } from '../../gateway/adapters.ts';
-import { forwardResponse } from '../../gateway/response.ts';
-import type { SubscriptionRuntime } from '../runtime.ts';
+import type { SubscriptionChannelAdapter } from '../driver.ts';
 import { antigravityBaseUrl, antigravityUserAgent } from './client.ts';
+import type { AntigravityCredentials } from './credentials.ts';
 import { thinkingLevel, upstreamModel } from './models.ts';
 import { antigravityCountTokensRequest, antigravityRequest } from './request.ts';
 import { forwardAntigravityResponse } from './response.ts';
 
-export function antigravityAdapter(service: SubscriptionRuntime): ChannelAdapter {
+export interface AntigravityAdapterDeps {
+  acquire(
+    id: string,
+    signal: AbortSignal,
+    model: string,
+    proxyUrl: string | null,
+    reservation?: () => void,
+  ): Promise<{ credentials: AntigravityCredentials; release: () => void }>;
+  catalog(
+    id: string,
+    credentials: AntigravityCredentials,
+    proxyUrl: string | null,
+  ): Promise<ReadonlySet<string> | undefined>;
+  reportStatus(
+    id: string,
+    model: string,
+    status: number,
+    retryAfterMs: number | undefined,
+    accessToken: string,
+  ): Promise<void>;
+}
+
+export function antigravityAdapter(deps: AntigravityAdapterDeps): SubscriptionChannelAdapter {
   return {
     async prepareRequest({ channel, gatewayRequest, foreignHistory, signal, vault, reservation }) {
       const { endpoint, target } = gatewayRequest;
@@ -25,12 +46,12 @@ export function antigravityAdapter(service: SubscriptionRuntime): ChannelAdapter
       // 先构造请求，格式错误时不占用账号并发。
       const body = counting ? undefined : (repairGeminiHistory(parsed, foreignHistory) ?? parsed);
       const proxy = channel.proxyUrlEncrypted ? vault.decrypt(channel.proxyUrlEncrypted) : null;
-      const lease = await service.acquireAntigravity(id, signal, target.model, proxy, reservation);
+      const lease = await deps.acquire(id, signal, target.model, proxy, reservation);
       try {
         const { credentials } = lease;
         const projectId = credentials.projectId as string;
         // 规范模型名在上游可能只有思考档位变体，按请求的 thinkingConfig 选择；网关和计费仍使用规范名称。
-        const catalog = await service.antigravityCatalog(id, credentials, proxy);
+        const catalog = await deps.catalog(id, credentials, proxy);
         const model = upstreamModel(target.model, catalog, thinkingLevel(body ?? parsed));
         const payload = body
           ? antigravityRequest(model, body, projectId)
@@ -55,11 +76,11 @@ export function antigravityAdapter(service: SubscriptionRuntime): ChannelAdapter
           headers,
           body: Buffer.from(JSON.stringify(payload)),
           release: lease.release,
-          forwardResponse: (options) =>
-            forwardAntigravityResponse(options, {
+          forwardResponse: (options, forward) =>
+            forwardAntigravityResponse(options, forward, {
               projectId,
               report: (status, retryAfterMs) =>
-                service.reportAntigravityStatus(id, target.model, status, retryAfterMs, credentials.accessToken),
+                deps.reportStatus(id, target.model, status, retryAfterMs, credentials.accessToken),
             }),
         };
       } catch (error) {
@@ -67,6 +88,5 @@ export function antigravityAdapter(service: SubscriptionRuntime): ChannelAdapter
         throw error;
       }
     },
-    forwardResponse,
   };
 }
