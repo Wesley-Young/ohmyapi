@@ -1,9 +1,11 @@
+import { imageEndpoints } from '@ohmyapi/protocols';
 import { and, type Column, eq, gt, isNull, like, or, sql } from 'drizzle-orm';
 import type { PgSelect } from 'drizzle-orm/pg-core';
 
 import { type CreatedCursor, pageSize } from '../../core/pagination.ts';
 import {
   apiKeys,
+  channelEndpointFor,
   type channelEndpoints,
   channels,
   effectiveChannelEndpoints,
@@ -26,11 +28,16 @@ export const activeApiKey = () =>
 
 export const activeChannel = () => and(eq(channels.enabled, true), isNull(channels.deletedAt));
 
+const imageChannelEndpoints = sql.join(
+  [...new Set(imageEndpoints.map(channelEndpointFor))].map((item) => sql`${item}`),
+  sql`, `,
+);
+
 export const compatibleModelEndpoint = (
   endpoint:
     | typeof effectiveChannelEndpoints.endpoint
     | typeof channelEndpoints.endpoint = effectiveChannelEndpoints.endpoint,
-) => sql`(${models.outputKind} = 'image') = (${endpoint} = '/v1/images')`;
+) => sql`(${models.outputKind} = 'image') = (${endpoint} in (${imageChannelEndpoints}))`;
 
 export const activeModel = () => and(eq(models.enabled, true), isNull(models.deletedAt));
 

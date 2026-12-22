@@ -15,6 +15,7 @@ import {
 import { ErrorText, Loading, Title } from '../components/ui';
 import { ViewSwitch } from '../components/view-switch';
 import { useAuth } from '../lib/auth';
+import { imageEndpointsOf } from '../lib/endpoints';
 import { currencySymbol, displayMultiplier, formError } from '../lib/format';
 import { channelVendors, filterModels, sortModelsByBrand } from '../lib/model-brands';
 import { textColor } from '../lib/theme';
@@ -121,8 +122,8 @@ export default function ModelPlaza() {
                               </Heading>
                             </HStack>
                             <HStack gap="4" flexWrap="wrap" align="center">
-                              {channel.endpoints.includes('/v1/images') && (
-                                <PlazaProtocols endpoints={['/v1/images']} size="xs" />
+                              {imageEndpointsOf(channel.endpoints).length > 0 && (
+                                <PlazaProtocols endpoints={imageEndpointsOf(channel.endpoints)} size="xs" />
                               )}
                               <HStack gap="1.5" fontSize="xs">
                                 <Text as="span" color="fg.muted">

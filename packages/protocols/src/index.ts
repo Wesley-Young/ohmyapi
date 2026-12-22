@@ -25,6 +25,7 @@ import type {
   ApiProtocol,
   Data,
   GatewayRequest,
+  OutputKind,
   RequestContent,
   RequestReasoningRule,
   RequestSession,
@@ -75,6 +76,25 @@ export const protocolFor = (endpoint: Endpoint): ApiProtocol => registry[endpoin
 
 /** 全部协议，顺序与端点列表一致。 */
 export const protocols: readonly ApiProtocol[] = Object.values(registry);
+
+/** 全部主输出形态为图像的端点。 */
+export const imageEndpoints: readonly Endpoint[] = protocols
+  .filter((protocol) => protocol.outputKind === 'image')
+  .map((protocol) => protocol.endpoint);
+
+/** 端点的主输出形态，缺省为文本。 */
+export const endpointOutputKind = (endpoint: Endpoint): OutputKind => protocolFor(endpoint).outputKind ?? 'text';
+
+/** 端点是否属于按张计费的图像生成/编辑协议。 */
+export const isImageEndpoint = (endpoint: Endpoint): boolean => endpointOutputKind(endpoint) === 'image';
+
+/** 端点是否支持 WebSocket 升级与透传。 */
+export const supportsWebSocket = (endpoint: Endpoint): boolean =>
+  protocolFor(endpoint).transportCapabilities?.websocket === true;
+
+/** 端点是否支持出站请求体压缩。 */
+export const supportsRequestCompression = (endpoint: Endpoint): boolean =>
+  protocolFor(endpoint).transportCapabilities?.requestCompression === true;
 
 export type CreateGatewayRequestOptions = {
   endpoint: Endpoint;

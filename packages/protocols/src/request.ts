@@ -171,7 +171,7 @@ function inspectCapabilities(protocol: ApiProtocol, body: Data): RequestCapabili
 }
 
 function inspectImageMeta(protocol: ApiProtocol, target: RequestTarget, body: Data): RequestImageMeta | undefined {
-  if (protocol.family !== 'images') return undefined;
+  if (protocol.outputKind !== 'image') return undefined;
   const source = body.images ?? body.image;
   return {
     action: target.operation === 'edits' ? 'edits' : 'generations',
@@ -185,7 +185,7 @@ function inspectImageMeta(protocol: ApiProtocol, target: RequestTarget, body: Da
 function operationKindFor(protocol: ApiProtocol, target: RequestTarget): RequestOperationKind {
   if (target.unbilled) return 'auxiliary';
   if (protocol.operationKind) return protocol.operationKind;
-  if (protocol.family === 'images') return 'image';
+  if (protocol.outputKind === 'image') return 'image';
   if (protocol.family === 'decisions' || protocol.family === 'systemone') return 'decision';
   return 'conversation';
 }

@@ -78,6 +78,7 @@ function imageUsageReader(): UsageReader {
 export const imagesProtocol: ApiProtocol = {
   endpoint: path,
   family: 'images',
+  outputKind: 'image',
   operationKind: 'image',
   routes: [generationsPath, editsPath],
   multipart: { path: editsPath, parse: editFormBody },

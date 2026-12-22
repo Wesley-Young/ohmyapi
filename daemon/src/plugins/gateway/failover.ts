@@ -1,4 +1,4 @@
-import { type Endpoint, GatewayError } from '@ohmyapi/protocols';
+import { type Endpoint, GatewayError, isImageEndpoint } from '@ohmyapi/protocols';
 
 /**
  * 上游以这些状态拒绝时没有执行请求，换下一个成员可能成功：鉴权失败、模型不存在、限流和上游故障。
@@ -6,7 +6,7 @@ import { type Endpoint, GatewayError } from '@ohmyapi/protocols';
  */
 export function failoverStatus(status: number, endpoint?: Endpoint) {
   // 超时或服务端故障可能发生在出图之后，保留原尝试供核对。
-  if (endpoint === '/v1/images' && (status === 408 || status >= 500)) return false;
+  if (endpoint && isImageEndpoint(endpoint) && (status === 408 || status >= 500)) return false;
   return status === 401 || status === 403 || status === 404 || status === 408 || status === 429 || status >= 500;
 }
 

@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Cable, Check, ChevronDown, ChevronRight, CircleAlert, Copy, CreditCard, Plug, X } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 
+import { isImageEndpoint } from '../lib/endpoints';
 import {
   currencySymbol,
   displayMoney,
@@ -172,7 +173,7 @@ function MetricsStrip({ detail, summary }: { detail: Detail; summary?: RequestIt
       );
     }
   }
-  if (detail.endpoint === '/v1/images' && detail.reservation) {
+  if (isImageEndpoint(detail.endpoint) && detail.reservation) {
     items.push(
       { label: '请求张数', value: String(detail.reservation.requestedImages ?? '—') },
       { label: '实际张数', value: detail.usage?.generatedImages ?? '待确认' },

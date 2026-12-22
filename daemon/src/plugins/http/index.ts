@@ -1,5 +1,5 @@
 import { HonoService } from '@fraqjs/plugin-hono';
-import { protocols } from '@ohmyapi/protocols';
+import { protocols, supportsWebSocket } from '@ohmyapi/protocols';
 import { fetchRequestHandler } from '@trpc/server/adapters/fetch';
 import type { MiddlewareHandler } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
@@ -231,7 +231,8 @@ export const HttpPlugin = definePlugin({
           });
         }
         app.post(route, (c) => ctx.gateway.forward(c.req.raw, endpoint, c.req.param()));
-        if (route === '/v1/responses') {
+        const allowsWebSocket = supportsWebSocket(endpoint);
+        if (allowsWebSocket) {
           app.get(route, () => {
             const response = ctx.gateway.error(
               endpoint,
@@ -249,7 +250,7 @@ export const HttpPlugin = definePlugin({
             endpoint,
             405,
             'method_not_allowed',
-            route === '/v1/responses' ? 'Only POST or WebSocket GET is supported' : 'Only POST is supported',
+            allowsWebSocket ? 'Only POST or WebSocket GET is supported' : 'Only POST is supported',
             crypto.randomUUID(),
           ),
         );

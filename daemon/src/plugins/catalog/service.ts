@@ -1,5 +1,5 @@
 import { serviceToken } from '@fraqjs/kernel';
-import { isGeminiPathModel } from '@ohmyapi/protocols';
+import { isGeminiPathModel, isImageEndpoint } from '@ohmyapi/protocols';
 import { and, asc, eq, inArray, isNotNull, isNull, max, min, notInArray, or, sql } from 'drizzle-orm';
 
 import { AppError } from '../../core/errors.ts';
@@ -318,7 +318,7 @@ export class CatalogService {
         actor.id,
         names,
         input.type !== 'aggregate',
-        input.endpoints.length === 1 && input.endpoints[0] === '/v1/images' ? 'image' : 'text',
+        input.endpoints.length > 0 && input.endpoints.every((endpoint) => isImageEndpoint(endpoint)) ? 'image' : 'text',
       );
       const available = resolved.map((model) => {
         const configured = configuredModels.find((row) => row.name === model.name);

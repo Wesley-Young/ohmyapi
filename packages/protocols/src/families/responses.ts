@@ -220,6 +220,7 @@ function responsesProtocol(compact: boolean): ApiProtocol {
     endpoint: path,
     family: 'responses',
     operationKind: compact ? 'compaction' : 'conversation',
+    transportCapabilities: compact ? undefined : { websocket: true, requestCompression: true },
     routes: [path],
     apiKeyHeaders: [],
     target: (_request, body) => bodyTarget(body),

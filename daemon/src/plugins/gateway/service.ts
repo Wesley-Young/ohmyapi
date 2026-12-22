@@ -8,6 +8,7 @@ import {
   openAIErrorBody,
   parseGatewayRequest,
   protocolFor,
+  supportsRequestCompression,
 } from '@ohmyapi/protocols';
 import {
   compressRequestBody,
@@ -612,7 +613,7 @@ export class GatewayService implements Disposable {
         lifecycle.syncClientAbort();
         if (abort.signal.aborted)
           throw new GatewayError(400, 'request_cancelled', 'Request was cancelled before forwarding');
-        if (endpoint === '/v1/responses' && executionChannel.responsesRequestCompression === 'zstd') {
+        if (supportsRequestCompression(endpoint) && executionChannel.responsesRequestCompression === 'zstd') {
           const encoded = await compressRequestBody(
             body,
             headers,

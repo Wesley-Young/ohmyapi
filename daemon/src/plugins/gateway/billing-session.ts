@@ -1,3 +1,4 @@
+import { isImageEndpoint } from '@ohmyapi/protocols';
 import { eq } from 'drizzle-orm';
 
 import type { GatewayConfig } from '../../config.ts';
@@ -105,7 +106,7 @@ export class ForwardBillingSession {
       upstreamServiceTier: collector.upstreamServiceTier,
       noExecution: !dispatched || this.notSent || safeRejection,
       noUsageReported:
-        this.options.endpoint !== '/v1/images' &&
+        !isImageEndpoint(this.options.endpoint) &&
         !collector.usageSeen &&
         !collector.searchObserved &&
         !collector.unknownCosts &&

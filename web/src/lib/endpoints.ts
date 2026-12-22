@@ -38,4 +38,19 @@ export const endpointProtocolNames = {
   '/v1/images': 'OpenAI Images',
 } satisfies Record<Endpoint, string>;
 
+/** 端点的主输出形态，用于区分按 Token 计费与按张计费的界面展示。 */
+export const endpointOutputKinds = {
+  '/v1/chat/completions': 'text',
+  '/v1/responses': 'text',
+  '/v1/messages': 'text',
+  '/v1beta/generateContent': 'text',
+  '/v1/systemone': 'text',
+  '/v1/decisions': 'text',
+  '/v1/images': 'image',
+} satisfies Record<Endpoint, 'text' | 'image'>;
+
+export const isImageEndpoint = (endpoint: string): boolean => endpointOutputKinds[endpoint as Endpoint] === 'image';
+
+export const imageEndpointsOf = (list: readonly Endpoint[]): Endpoint[] => list.filter(isImageEndpoint);
+
 export const endpoints = Object.keys(endpointProtocolNames) as Endpoint[];

@@ -40,6 +40,17 @@ export type UpstreamContext = {
   foreignHistory: number;
 };
 
+/** 协议的主输出形态。 */
+export type OutputKind = 'text' | 'image';
+
+/** 协议支持的传输层能力。 */
+export type ProtocolTransportCapabilities = {
+  /** 是否支持 WebSocket 升级与透传。 */
+  readonly websocket?: boolean;
+  /** 是否支持出站请求体压缩。 */
+  readonly requestCompression?: boolean;
+};
+
 export type RequestTransport = 'http' | 'websocket';
 
 /** 请求的任务形态：按协议语义区分，避免把非对话请求强行套入对话结构。 */
@@ -222,8 +233,12 @@ export interface UsageReader {
 export interface ApiProtocol {
   readonly endpoint: Endpoint;
   readonly family: ProtocolFamily;
+  /** 协议的主输出形态，缺省为文本。 */
+  readonly outputKind?: OutputKind;
   /** 端点默认承载的任务形态，未指定时按协议族推断。 */
   readonly operationKind?: RequestOperationKind;
+  /** 协议支持的传输层能力，缺省均不支持。 */
+  readonly transportCapabilities?: ProtocolTransportCapabilities;
 
   // 入站请求
 

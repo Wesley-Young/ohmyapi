@@ -1,3 +1,4 @@
+import { isImageEndpoint } from '@ohmyapi/protocols';
 import { type RelayLimits, type RelayOutcome, type RequestLifecycle, relayResponse } from '@ohmyapi/relay';
 
 import type { GatewayConfig } from '../../config.ts';
@@ -40,7 +41,7 @@ export function forwardResponse(options: ForwardResponseOptions): Promise<Respon
   const { upstream, collector } = options;
   if (upstream.status < 300 || upstream.status >= 400)
     collector.upstreamId = (upstream.headers.get('x-request-id') ?? upstream.headers.get('request-id'))?.slice(0, 256);
-  const images = options.endpoint === '/v1/images';
+  const images = isImageEndpoint(options.endpoint);
   const json = upstream.headers.get('content-type')?.toLowerCase().split(';')[0].trim() === 'application/json';
   return relayResponse({
     upstream,

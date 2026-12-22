@@ -85,7 +85,7 @@ export class UsageCollector implements ResponseObserver {
     this.invalid = true;
     this.malformedUsage = true;
     this.appendErrorMessage(
-      this.protocol.family === 'images' ? 'Invalid image response JSON' : safeErrorMessage(error),
+      this.protocol.outputKind === 'image' ? 'Invalid image response JSON' : safeErrorMessage(error),
     );
   }
 

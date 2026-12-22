@@ -1,4 +1,4 @@
-import { GatewayError, type GatewayRequest } from '@ohmyapi/protocols';
+import { GatewayError, type GatewayRequest, isImageEndpoint } from '@ohmyapi/protocols';
 
 import type { Endpoint } from '../database/schema/index.ts';
 import { matchRule, ruleTimeMatcher } from '../pricing/rules.ts';
@@ -9,9 +9,10 @@ import { type SearchRequest, searchRequest } from './search.ts';
  * 图像按张结算，按零上下文选取规则。搜索请求在上游返回前还无法确定上下文，检查所有可能命中的规则。
  */
 export function assertRequestPriced(price: LockedPrice, search: SearchRequest, endpoint: Endpoint) {
-  if ((price.rules[0]?.outputKind === 'image') !== (endpoint === '/v1/images'))
+  const image = isImageEndpoint(endpoint);
+  if ((price.rules[0]?.outputKind === 'image') !== image)
     throw new GatewayError(400, 'model_endpoint_mismatch', 'The model output type does not support this endpoint');
-  if (endpoint === '/v1/images' && matchRule(price.rules, price.receivedAt, 0n)?.imagePriceMicros == null)
+  if (image && matchRule(price.rules, price.receivedAt, 0n)?.imagePriceMicros == null)
     throw new GatewayError(503, 'image_price_missing', 'Configure the per-image price before generating images');
   if (!search.kind) return;
   const matchesTime = ruleTimeMatcher(price.receivedAt);

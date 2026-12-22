@@ -4,6 +4,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 
 import { refreshBatchBilling, refreshRequestBilling } from '../lib/cache';
+import { isImageEndpoint } from '../lib/endpoints';
 import { displayAmount, formError } from '../lib/format';
 import { queryClient, trpc } from '../lib/trpc';
 import { SelectField } from './fields';
@@ -155,7 +156,7 @@ function ResolutionForm({ r, close }: { r: Detail; close: () => void }) {
               action === 'settle_usage'
                 ? {
                     ...usage,
-                    generatedImages: r.endpoint === '/v1/images' ? usage.generatedImages : undefined,
+                    generatedImages: isImageEndpoint(r.endpoint) ? usage.generatedImages : undefined,
                   }
                 : undefined,
           });
@@ -177,7 +178,7 @@ function ResolutionForm({ r, close }: { r: Detail; close: () => void }) {
           />
           {action === 'settle_usage' && (
             <Grid templateColumns={{ base: '1fr', sm: '1fr 1fr' }} gap="4">
-              {(r.endpoint === '/v1/images'
+              {(isImageEndpoint(r.endpoint)
                 ? ([['generatedImages', '实际出图张数']] as const)
                 : ([
                     ['inputTokens', '普通输入 Token'],
