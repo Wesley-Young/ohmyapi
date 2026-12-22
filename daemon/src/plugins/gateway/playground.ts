@@ -3,8 +3,8 @@ import { and, eq, exists, inArray } from 'drizzle-orm';
 
 import { formatMoney } from '../../core/money.ts';
 import { channelOfferings } from '../catalog/offerings.ts';
-import { compareUserChannels } from '../catalog/order.ts';
 import type { Database } from '../database/client.ts';
+import { compareUserChannels } from '../database/query.ts';
 import { effectiveChannelEndpoints, type ModelOutputKind, models, priceRules } from '../database/schema/index.ts';
 
 const endpoints = [

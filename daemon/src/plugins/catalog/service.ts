@@ -18,12 +18,12 @@ import {
   effectiveChannelEndpoints,
   effectiveChannelModels,
   models,
-  priceRules,
   type ReasoningEffortRule,
   subscriptionAccounts,
 } from '../database/schema/index.ts';
 import { channelProxy } from '../outbound/channel-proxy.ts';
 import type { OutboundHttp } from '../outbound/index.ts';
+import type { PricingService } from '../pricing/service.ts';
 import {
   providerCapabilities,
   providerEndpoints,
@@ -58,6 +58,7 @@ export class CatalogService {
   private readonly db: Database;
   private readonly auth: AuthService;
   private readonly vault: CredentialVault;
+  private readonly pricing: PricingService;
   private readonly subscription: SubscriptionService;
   private readonly outbound: OutboundHttp;
   private readonly concurrency: ChannelConcurrency;
@@ -67,6 +68,7 @@ export class CatalogService {
     db: Database;
     auth: AuthService;
     vault: CredentialVault;
+    pricing: PricingService;
     subscription: SubscriptionService;
     outbound: OutboundHttp;
     concurrency: ChannelConcurrency;
@@ -75,6 +77,7 @@ export class CatalogService {
     this.db = deps.db;
     this.auth = deps.auth;
     this.vault = deps.vault;
+    this.pricing = deps.pricing;
     this.subscription = deps.subscription;
     this.outbound = deps.outbound;
     this.concurrency = deps.concurrency;
@@ -148,7 +151,7 @@ export class CatalogService {
               sql`${channelAvailableModels.reasoningEffortRules} <> '[]'::jsonb`,
             ),
           ),
-        this.db.select({ modelId: priceRules.modelId }).from(priceRules).where(eq(priceRules.kind, 'default')),
+        this.pricing.pricedModelIds(),
         this.db.select().from(aggregateChannelMembers),
         // 透传倍率按子渠道对各模型实际适用的倍率取区间。
         this.db
@@ -212,7 +215,7 @@ export class CatalogService {
         enabled: m.enabled,
         inputTokenLimit: m.inputTokenLimit,
         outputTokenLimit: m.outputTokenLimit,
-        priced: activePrices.some((p) => p.modelId === m.id),
+        priced: activePrices.has(m.id),
       })),
     };
   }
@@ -519,25 +522,12 @@ export class CatalogService {
           includeOutput: values.moderationIncludeOutput,
         },
       });
-      const priced = resolved.length
-        ? await tx
-            .select({ modelId: priceRules.modelId })
-            .from(priceRules)
-            .where(
-              and(
-                inArray(
-                  priceRules.modelId,
-                  resolved.map((m) => m.id),
-                ),
-                eq(priceRules.kind, 'default'),
-              ),
-            )
-        : [];
+      const priced = await this.pricing.pricedModelIds({ tx, modelIds: resolved.map((m) => m.id) });
       return {
         ...row,
         createdAggregate,
         connectionInvalidated,
-        unpricedModels: resolved.filter((m) => !priced.some((p) => p.modelId === m.id)),
+        unpricedModels: resolved.filter((m) => !priced.has(m.id)),
       };
     });
     if (result.connectionInvalidated) this.notifyChannelInvalidated(result.id, 'channel configuration changed');

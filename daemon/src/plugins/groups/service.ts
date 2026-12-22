@@ -5,6 +5,7 @@ import { AppError } from '../../core/errors.ts';
 import { toPage } from '../../core/pagination.ts';
 import { recordAudit } from '../auth/audit.ts';
 import type { AuthService, Principal } from '../auth/service.ts';
+import type { ChannelAccessKind, ChannelGrants } from '../catalog/grants.ts';
 import type { Database, Transaction } from '../database/client.ts';
 import { containsText, paginate } from '../database/query.ts';
 import {
@@ -17,11 +18,8 @@ import {
 } from '../database/schema/index.ts';
 
 const eligibleUser = () => and(eq(users.role, 'user'), isNull(users.deletedAt));
-
-/** 非公开渠道的授权（grant）和公开渠道的屏蔽（block）。 */
-type AccessKind = 'grant' | 'block';
-const accessTable = { grant: userChannelGrants, block: userChannelBlocks } as const;
-const accessChannel = (kind: AccessKind) => and(eq(channels.isPublic, kind === 'block'), isNull(channels.deletedAt));
+const accessChannel = (kind: ChannelAccessKind) =>
+  and(eq(channels.isPublic, kind === 'block'), isNull(channels.deletedAt));
 const privateChannel = () => accessChannel('grant');
 
 /**
@@ -32,9 +30,11 @@ export class GroupService {
   static readonly token = serviceToken<GroupService>('ohmyapi/groups');
   private readonly db: Database;
   private readonly auth: AuthService;
-  constructor(deps: { db: Database; auth: AuthService }) {
+  private readonly channelGrants: ChannelGrants;
+  constructor(deps: { db: Database; auth: AuthService; channelGrants: ChannelGrants }) {
     this.db = deps.db;
     this.auth = deps.auth;
+    this.channelGrants = deps.channelGrants;
   }
 
   async list() {
@@ -133,8 +133,8 @@ export class GroupService {
         .where(eq(userGroupMembers.groupId, groupId))
     ).map((row) => row.userId);
     const [granted, blocked] = await Promise.all([
-      this.commonChannels(this.db, memberIds, 'grant'),
-      this.commonChannels(this.db, memberIds, 'block'),
+      this.channelGrants.commonChannels(memberIds, 'grant'),
+      this.channelGrants.commonChannels(memberIds, 'block'),
     ]);
     return [
       ...granted.map((channel) => ({ ...channel, blocked: false })),
@@ -168,14 +168,16 @@ export class GroupService {
       const shared = { grant: [] as string[], block: [] as string[] };
       if (sync && added.length)
         for (const kind of ['grant', 'block'] as const)
-          shared[kind] = (await this.commonChannels(tx, [...existing], kind, true)).map((channel) => channel.id);
+          shared[kind] = (await this.channelGrants.commonChannels([...existing], kind, { tx, lock: true })).map(
+            (channel) => channel.id,
+          );
       if (removed.length)
         await tx
           .delete(userGroupMembers)
           .where(and(eq(userGroupMembers.groupId, groupId), inArray(userGroupMembers.userId, removed)));
       if (added.length) await tx.insert(userGroupMembers).values(added.map((userId) => ({ groupId, userId })));
-      await this.insertAccess(tx, 'grant', added, shared.grant);
-      await this.insertAccess(tx, 'block', added, shared.block);
+      await this.channelGrants.addAccess(tx, 'grant', added, shared.grant);
+      await this.channelGrants.addAccess(tx, 'block', added, shared.block);
       await this.audit(tx, actor.id, 'group.members', groupId, {
         added,
         removed,
@@ -341,7 +343,7 @@ export class GroupService {
 
   private async applyAccess(
     principal: Principal,
-    kind: AccessKind,
+    kind: ChannelAccessKind,
     groupId: string,
     channelIds: string[],
     enabled: boolean,
@@ -355,26 +357,13 @@ export class GroupService {
           .where(eq(userGroupMembers.groupId, groupId))
       ).map((row) => row.userId);
       const userIds = await this.lockUsers(tx, memberIds, false);
-      const ids = [...new Set(channelIds)].sort();
-      const locked = await tx
-        .select({ id: channels.id })
-        .from(channels)
-        .where(and(inArray(channels.id, ids), accessChannel(kind)))
-        .orderBy(asc(channels.id))
-        .for('share');
-      if (locked.length !== ids.length)
-        throw new AppError('bad_request', kind === 'grant' ? '渠道不存在或已公开' : '渠道不存在或未公开');
-      const table = accessTable[kind];
-      let affected: string[] = [];
-      if (enabled) affected = await this.insertAccess(tx, kind, userIds, ids);
-      else if (userIds.length)
-        affected = (
-          await tx
-            .delete(table)
-            .where(and(inArray(table.userId, userIds), inArray(table.channelId, ids)))
-            .returning({ userId: table.userId })
-        ).map((row) => row.userId);
-      const affectedUsers = [...new Set(affected)];
+      const { channelIds: ids, affectedUsers } = await this.channelGrants.setUsersAccess(
+        tx,
+        kind,
+        userIds,
+        channelIds,
+        enabled,
+      );
       await this.audit(tx, actor.id, kind === 'grant' ? 'group.channels' : 'group.channel_blocks', groupId, {
         channelIds: ids,
         [kind === 'grant' ? 'granted' : 'blocked']: enabled,
@@ -413,12 +402,13 @@ export class GroupService {
             .where(eq(userGroupMembers.groupId, groupId))
         ).map((row) => row.userId);
         for (const kind of ['grant', 'block'] as const)
-          for (const channel of await this.commonChannels(tx, memberIds, kind, true)) synced[kind].add(channel.id);
+          for (const channel of await this.channelGrants.commonChannels(memberIds, kind, { tx, lock: true }))
+            synced[kind].add(channel.id);
       }
     if (groupIds.length) await tx.insert(userGroupMembers).values(groupIds.map((groupId) => ({ groupId, userId })));
     const result = { grant: [...synced.grant], block: [...synced.block] };
-    await this.insertAccess(tx, 'grant', [userId], result.grant);
-    await this.insertAccess(tx, 'block', [userId], result.block);
+    await this.channelGrants.addAccess(tx, 'grant', [userId], result.grant);
+    await this.channelGrants.addAccess(tx, 'block', [userId], result.block);
     return result;
   }
 
@@ -449,39 +439,6 @@ export class GroupService {
       .where(and(eq(channels.id, channelId), isNull(channels.deletedAt)));
     if (!channel) throw new AppError('not_found', '渠道不存在或已删除');
     if (channel.isPublic) throw new AppError('bad_request', '公开渠道默认对所有用户开放');
-  }
-
-  /** 给定用户共有的非公开渠道授权或公开渠道屏蔽；lock 时以共享锁锁定这些渠道。 */
-  private async commonChannels(db: Database | Transaction, userIds: string[], kind: AccessKind, lock = false) {
-    const ids = [...new Set(userIds)];
-    if (!ids.length) return [];
-    const table = accessTable[kind];
-    const query = db
-      .select({ id: channels.id, name: channels.name })
-      .from(channels)
-      .where(
-        and(
-          accessChannel(kind),
-          sql`(${db
-            .select({ total: count() })
-            .from(table)
-            .where(and(eq(table.channelId, channels.id), inArray(table.userId, ids)))}) = ${ids.length}`,
-        ),
-      )
-      .orderBy(asc(channels.name), asc(channels.id));
-    return lock ? query.for('share') : query;
-  }
-
-  /** 插入缺失的授权或屏蔽，返回新增记录的用户。 */
-  private async insertAccess(tx: Transaction, kind: AccessKind, userIds: string[], channelIds: string[]) {
-    if (!userIds.length || !channelIds.length) return [];
-    const table = accessTable[kind];
-    const rows = await tx
-      .insert(table)
-      .values(userIds.flatMap((userId) => channelIds.map((channelId) => ({ userId, channelId }))))
-      .onConflictDoNothing()
-      .returning({ userId: table.userId });
-    return rows.map((row) => row.userId);
   }
 
   private audit(

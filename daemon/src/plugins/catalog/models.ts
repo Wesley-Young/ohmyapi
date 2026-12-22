@@ -3,8 +3,9 @@ import { and, eq, isNull, sql } from 'drizzle-orm';
 
 import { AppError } from '../../core/errors.ts';
 import type { AuthService, Principal } from '../auth/service.ts';
-import { models, priceRules } from '../database/schema/index.ts';
+import { models } from '../database/schema/index.ts';
 import { expandRules, validateRules } from '../pricing/rules.ts';
+import type { PricingService } from '../pricing/service.ts';
 import { auditCatalog } from './audit.ts';
 import type { ImportModelsInput, ModelInput } from './schemas.ts';
 
@@ -12,8 +13,10 @@ import type { ImportModelsInput, ModelInput } from './schemas.ts';
 export class ModelCatalog {
   static readonly token = serviceToken<ModelCatalog>('ohmyapi/model-catalog');
   private readonly auth: AuthService;
-  constructor(deps: { auth: AuthService }) {
+  private readonly pricing: PricingService;
+  constructor(deps: { auth: AuthService; pricing: PricingService }) {
     this.auth = deps.auth;
+    this.pricing = deps.pricing;
   }
 
   async saveModel(principal: Principal, input: ModelInput) {
@@ -27,14 +30,8 @@ export class ModelCatalog {
         : [];
       if (input.id && !existing) throw new AppError('not_found', '模型不存在');
       const outputKind = input.outputKind ?? existing?.outputKind ?? 'text';
-      if (existing && outputKind !== existing.outputKind) {
-        const [rule] = await tx
-          .select({ id: priceRules.id })
-          .from(priceRules)
-          .where(eq(priceRules.modelId, existing.id))
-          .limit(1);
-        if (rule) throw new AppError('conflict', '请先清除原类型的价格规则，再修改模型类型');
-      }
+      if (existing && outputKind !== existing.outputKind && (await this.pricing.hasRules(tx, existing.id)))
+        throw new AppError('conflict', '请先清除原类型的价格规则，再修改模型类型');
       const values = {
         name: input.name,
         enabled: input.enabled,
@@ -99,7 +96,7 @@ export class ModelCatalog {
         .onConflictDoUpdate({
           target: models.name,
           targetWhere: isNull(models.deletedAt),
-          setWhere: sql`${models.outputKind} = excluded.output_kind or not exists (select 1 from ${priceRules} where ${priceRules.modelId} = ${models.id})`,
+          setWhere: sql`${models.outputKind} = excluded.output_kind or ${this.pricing.noRulesCondition(models.id)}`,
           set: {
             outputKind: sql`excluded.output_kind`,
             enabled: sql`excluded.enabled`,
@@ -112,10 +109,7 @@ export class ModelCatalog {
         throw new AppError('conflict', '已定价模型的类型与导入来源不一致，请先核对原定价');
       for (const model of imported) {
         const entry = prepared.find((item) => item.model.name === model.name) as (typeof prepared)[number];
-        if (entry.rules.length) {
-          await tx.delete(priceRules).where(eq(priceRules.modelId, model.id));
-          await tx.insert(priceRules).values(entry.rules.map((rule) => ({ ...rule, modelId: model.id })));
-        }
+        if (entry.rules.length) await this.pricing.replaceRules(tx, model.id, entry.rules);
         await auditCatalog(tx, actor.id, 'model.import', model.id, {
           source: 'models.dev',
           providerId: entry.providerId,

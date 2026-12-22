@@ -73,3 +73,15 @@ export function containsText(column: Column, search: string) {
     ? like(column, `%${search.replaceAll('\\', '\\\\').replaceAll('%', '\\%').replaceAll('_', '\\_')}%`)
     : undefined;
 }
+
+const channelNameCollator = new Intl.Collator('zh-CN', { numeric: true, sensitivity: 'base' });
+
+/** 面向用户的渠道排序：公开渠道优先，组内按名称自然顺序排列。 */
+export function compareUserChannels(
+  a: { id: string; name: string; isPublic: boolean },
+  b: { id: string; name: string; isPublic: boolean },
+) {
+  return (
+    Number(b.isPublic) - Number(a.isPublic) || channelNameCollator.compare(a.name, b.name) || a.id.localeCompare(b.id)
+  );
+}

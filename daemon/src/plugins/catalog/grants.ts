@@ -1,13 +1,20 @@
 import { serviceToken } from '@fraqjs/kernel';
-import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, asc, count, eq, inArray, isNull, sql } from 'drizzle-orm';
 
 import { AppError } from '../../core/errors.ts';
 import { toPage } from '../../core/pagination.ts';
 import type { AuthService, Principal } from '../auth/service.ts';
-import type { Database } from '../database/client.ts';
+import type { Database, Transaction } from '../database/client.ts';
 import { containsText, paginate } from '../database/query.ts';
 import { channels, userChannelBlocks, userChannelGrants, users } from '../database/schema/index.ts';
 import { auditCatalog } from './audit.ts';
+
+/** 非公开渠道的授权（grant）和公开渠道的屏蔽（block）。 */
+export type ChannelAccessKind = 'grant' | 'block';
+
+const accessTable = { grant: userChannelGrants, block: userChannelBlocks } as const;
+const accessChannel = (kind: ChannelAccessKind) =>
+  and(eq(channels.isPublic, kind === 'block'), isNull(channels.deletedAt));
 
 /** 非公开渠道的用户授权（可按用户或按渠道维护），以及公开渠道的用户屏蔽。 */
 export class ChannelGrants {
@@ -144,5 +151,71 @@ export class ChannelGrants {
       await auditCatalog(tx, actor.id, 'user.channel_blocks', userId, { channelIds: ids });
       return { success: true };
     });
+  }
+
+  /** 给定用户共有的非公开渠道授权或公开渠道屏蔽；lock 时以共享锁锁定这些渠道。 */
+  async commonChannels(userIds: string[], kind: ChannelAccessKind, options?: { tx?: Transaction; lock?: boolean }) {
+    const ids = [...new Set(userIds)];
+    if (!ids.length) return [];
+    const db = options?.tx ?? this.db;
+    const table = accessTable[kind];
+    const query = db
+      .select({ id: channels.id, name: channels.name })
+      .from(channels)
+      .where(
+        and(
+          accessChannel(kind),
+          sql`(${db
+            .select({ total: count() })
+            .from(table)
+            .where(and(eq(table.channelId, channels.id), inArray(table.userId, ids)))}) = ${ids.length}`,
+        ),
+      )
+      .orderBy(asc(channels.name), asc(channels.id));
+    return options?.lock ? query.for('share') : query;
+  }
+
+  /** 在事务内批量写入缺失的非公开渠道授权或公开渠道屏蔽，返回新增记录的用户标识。 */
+  async addAccess(tx: Transaction, kind: ChannelAccessKind, userIds: string[], channelIds: string[]) {
+    if (!userIds.length || !channelIds.length) return [];
+    const table = accessTable[kind];
+    const rows = await tx
+      .insert(table)
+      .values(userIds.flatMap((userId) => channelIds.map((channelId) => ({ userId, channelId }))))
+      .onConflictDoNothing()
+      .returning({ userId: table.userId });
+    return rows.map((row) => row.userId);
+  }
+
+  /** 在事务内校验并共享锁定目标渠道，为指定用户批量授予/撤销非公开渠道，或屏蔽/解除屏蔽公开渠道。 */
+  async setUsersAccess(
+    tx: Transaction,
+    kind: ChannelAccessKind,
+    userIds: string[],
+    channelIds: string[],
+    enabled: boolean,
+  ) {
+    const ids = [...new Set(channelIds)].sort();
+    const locked = ids.length
+      ? await tx
+          .select({ id: channels.id })
+          .from(channels)
+          .where(and(inArray(channels.id, ids), accessChannel(kind)))
+          .orderBy(asc(channels.id))
+          .for('share')
+      : [];
+    if (locked.length !== ids.length)
+      throw new AppError('bad_request', kind === 'grant' ? '渠道不存在或已公开' : '渠道不存在或未公开');
+    const table = accessTable[kind];
+    let affected: string[] = [];
+    if (enabled) affected = await this.addAccess(tx, kind, userIds, ids);
+    else if (userIds.length && ids.length)
+      affected = (
+        await tx
+          .delete(table)
+          .where(and(inArray(table.userId, userIds), inArray(table.channelId, ids)))
+          .returning({ userId: table.userId })
+      ).map((row) => row.userId);
+    return { channelIds: ids, affectedUsers: [...new Set(affected)] };
   }
 }

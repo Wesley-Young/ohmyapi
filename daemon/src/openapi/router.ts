@@ -16,6 +16,8 @@ import type { GroupService } from '../plugins/groups/service.ts';
 import { keyApi } from '../plugins/keys/api.ts';
 import type { KeyService } from '../plugins/keys/service.ts';
 import type { PricingService } from '../plugins/pricing/service.ts';
+import { statsApi } from '../plugins/stats/api.ts';
+import type { StatsService } from '../plugins/stats/service.ts';
 import { subscriptionApi } from '../plugins/subscription/api.ts';
 import type { SubscriptionService } from '../plugins/subscription/service.ts';
 import { userApi } from '../plugins/users/api.ts';
@@ -35,6 +37,7 @@ export interface ApiServices {
   users: UserService;
   groups: GroupService;
   wallet: WalletService;
+  stats: StatsService;
   channels: ChannelDirectory;
   channelHealth: ChannelHealthService;
   subscription: SubscriptionService;
@@ -65,6 +68,7 @@ export function createPublicApi(services: ApiServices, { logger, requestId }: Ap
   api.route('/', keyApi(services.keys, services.pricing, auth));
   api.route('/', gatewayApi(services.requestHistory, services.billingRecords, auth));
   api.route('/', walletApi(services.wallet, auth));
+  api.route('/', statsApi(services.stats, auth));
   api.route('/', userApi(services.users, auth));
   api.route('/', groupApi(services.groups, auth));
   // 静态路径 /admin/channels/health* 先于参数路径 /admin/channels/{channelId} 注册。

@@ -28,6 +28,7 @@ import { GroupService } from '../groups/service.ts';
 import { KeyService } from '../keys/service.ts';
 import { ModerationService } from '../moderation/service.ts';
 import { PricingService } from '../pricing/service.ts';
+import { StatsService } from '../stats/service.ts';
 import { SubscriptionService } from '../subscription/service.ts';
 import { UserService } from '../users/service.ts';
 import { WalletService } from '../wallet/service.ts';
@@ -55,6 +56,7 @@ export const HttpPlugin = definePlugin({
     users: UserService,
     groups: GroupService,
     wallet: WalletService,
+    stats: StatsService,
     moderation: ModerationService,
   },
   apply(ctx) {
@@ -68,6 +70,7 @@ export const HttpPlugin = definePlugin({
       groups: ctx.groups,
       keys: ctx.keys,
       wallet: ctx.wallet,
+      stats: ctx.stats,
       pricing: ctx.pricing,
       billingRecords: ctx.billingRecords,
       billingReview: ctx.billingReview,
@@ -161,6 +164,7 @@ export const HttpPlugin = definePlugin({
           users: ctx.users,
           groups: ctx.groups,
           wallet: ctx.wallet,
+          stats: ctx.stats,
           channels: ctx.channelDirectory,
           channelHealth: ctx.channelHealth,
           subscription: ctx.subscription,

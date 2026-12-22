@@ -4,8 +4,6 @@ import { parseMoney } from '../../core/money.ts';
 import { pageInput } from '../../core/pagination.ts';
 import { userIdInput } from '../users/schemas.ts';
 
-export const statsRangeInput = z.object({ range: z.enum(['24h', '30d']) });
-export const trendRangeInput = z.object({ range: z.enum(['7d', '30d']) });
 export const ledgerFilter = z.enum(['all', 'manual']);
 export const ledgerInput = z
   .object({ page: pageInput, filter: ledgerFilter.default('all') })
@@ -25,7 +23,5 @@ export const adjustWalletInput = userIdInput.extend({
   idempotencyKey: z.uuid(),
 });
 
-export type StatsRange = z.infer<typeof statsRangeInput>['range'];
-export type TrendRange = z.infer<typeof trendRangeInput>['range'];
 export type LedgerFilter = z.infer<typeof ledgerFilter>;
 export type AdjustWalletInput = z.infer<typeof adjustWalletInput>;

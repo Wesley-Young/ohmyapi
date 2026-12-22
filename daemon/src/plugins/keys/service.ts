@@ -10,9 +10,15 @@ import { recordAudit } from '../auth/audit.ts';
 import type { AuthService, Principal } from '../auth/service.ts';
 import { channelAccessible } from '../catalog/access.ts';
 import { channelOfferings } from '../catalog/offerings.ts';
-import { compareUserChannels } from '../catalog/order.ts';
 import type { Database, Transaction } from '../database/client.ts';
-import { activeApiKey, activeChannel, activeModel, availableSubscription, paginate } from '../database/query.ts';
+import {
+  activeApiKey,
+  activeChannel,
+  activeModel,
+  availableSubscription,
+  compareUserChannels,
+  paginate,
+} from '../database/query.ts';
 import {
   apiKeyChannels,
   apiKeyModelGrants,

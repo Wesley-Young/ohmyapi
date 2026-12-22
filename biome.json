@@ -227,11 +227,13 @@
                       "**/catalog/**",
                       "**/channel-health/**",
                       "**/gateway/**",
+                      "**/groups/**",
                       "**/http/**",
                       "**/keys/**",
                       "**/moderation/**",
                       "**/outbound/**",
                       "**/pricing/**",
+                      "**/stats/**",
                       "**/subscription/**",
                       "**/users/**",
                       "**/vault/**",
@@ -294,6 +296,62 @@
                   {
                     "group": ["**/subscription/**"],
                     "message": "\u7f51\u5173\u901a\u8fc7 SubscriptionChannels \u63a5\u53e3\u4f7f\u7528\u8ba2\u9605\u6e20\u9053\u3002"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["daemon/src/plugins/pricing/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["@trpc/server", "@trpc/server/*", "**/trpc/**"],
+                    "message": "业务代码不依赖 tRPC，传输层映射放在模块的 router.ts 中。"
+                  },
+                  {
+                    "group": ["@hono/zod-openapi", "**/openapi/**"],
+                    "message": "业务代码不依赖公开 API 的传输层，映射放在模块的 api.ts 中。"
+                  },
+                  {
+                    "group": ["**/catalog/**"],
+                    "message": "定价模块不反向依赖目录模块。"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["daemon/src/plugins/wallet/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["@trpc/server", "@trpc/server/*", "**/trpc/**"],
+                    "message": "业务代码不依赖 tRPC，传输层映射放在模块的 router.ts 中。"
+                  },
+                  {
+                    "group": ["@hono/zod-openapi", "**/openapi/**"],
+                    "message": "业务代码不依赖公开 API 的传输层，映射放在模块的 api.ts 中。"
+                  },
+                  {
+                    "group": ["**/stats/**"],
+                    "message": "钱包模块聚焦余额与账本，不依赖统计报表模块。"
                   }
                 ]
               }

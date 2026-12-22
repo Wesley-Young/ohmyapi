@@ -3,6 +3,7 @@ import { definePlugin } from '../../kernel.ts';
 import { AuthService } from '../auth/service.ts';
 import { DatabaseService } from '../database/index.ts';
 import { OutboundHttp } from '../outbound/index.ts';
+import { PricingService } from '../pricing/service.ts';
 import { SubscriptionService } from '../subscription/service.ts';
 import { ChannelConcurrency } from './concurrency.ts';
 import { ChannelDirectory } from './directory.ts';
@@ -16,6 +17,7 @@ export const CatalogPlugin = definePlugin({
     database: DatabaseService,
     auth: AuthService,
     vault: CredentialVault,
+    pricing: PricingService,
     subscription: SubscriptionService,
     outbound: OutboundHttp,
   },
@@ -29,6 +31,7 @@ export const CatalogPlugin = definePlugin({
         db: ctx.database.db,
         auth: ctx.auth,
         vault: ctx.vault,
+        pricing: ctx.pricing,
         subscription: ctx.subscription,
         outbound: ctx.outbound,
         concurrency,
@@ -39,7 +42,7 @@ export const CatalogPlugin = definePlugin({
       ChannelDirectory,
       new ChannelDirectory({ db: ctx.database.db, subscription: ctx.subscription, concurrency }),
     );
-    ctx.provide(ModelCatalog, new ModelCatalog({ auth: ctx.auth }));
+    ctx.provide(ModelCatalog, new ModelCatalog({ auth: ctx.auth, pricing: ctx.pricing }));
     ctx.provide(ChannelGrants, new ChannelGrants({ db: ctx.database.db, auth: ctx.auth }));
   },
 });

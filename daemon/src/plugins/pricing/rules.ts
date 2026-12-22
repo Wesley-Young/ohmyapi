@@ -52,6 +52,7 @@ export function expandRules(inputs: RuleInput[], outputKind: ModelOutputKind) {
     return [rule];
   });
 }
+export type ExpandedRule = ReturnType<typeof expandRules>[number];
 export function validateRules(rules: Omit<Rule, 'id'>[]) {
   if (rules.filter((r) => r.kind === 'default').length !== 1) throw new Error('模型定价必须恰好有一条默认规则');
   for (const r of rules) {

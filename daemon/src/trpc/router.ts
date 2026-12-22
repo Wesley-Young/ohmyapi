@@ -23,6 +23,8 @@ import { moderationAdminRoutes } from '../plugins/moderation/router.ts';
 import type { ModerationService } from '../plugins/moderation/service.ts';
 import { pricingRoutes } from '../plugins/pricing/router.ts';
 import type { PricingService } from '../plugins/pricing/service.ts';
+import { statsRoutes } from '../plugins/stats/router.ts';
+import type { StatsService } from '../plugins/stats/service.ts';
 import { subscriptionAdminRoutes } from '../plugins/subscription/router.ts';
 import type { SubscriptionService } from '../plugins/subscription/service.ts';
 import { userAdminRoutes } from '../plugins/users/router.ts';
@@ -40,6 +42,7 @@ export interface RouterServices {
   groups: GroupService;
   keys: KeyService;
   wallet: WalletService;
+  stats: StatsService;
   pricing: PricingService;
   billingRecords: BillingRecords;
   billingReview: BillingReview;
@@ -55,6 +58,7 @@ export interface RouterServices {
 /** 汇总各模块的路由；这里即是完整的 RPC 接口清单。 */
 export function createAppRouter(services: RouterServices) {
   const wallet = walletRoutes(services.wallet);
+  const stats = statsRoutes(services.stats);
   const pricing = pricingRoutes(services.pricing, services.keys);
   const billing = billingRoutes(services.billingRecords, services.billingReview);
   const requests = requestRoutes(services.requestHistory);
@@ -66,12 +70,15 @@ export function createAppRouter(services: RouterServices) {
     playground: playgroundRoutes(services.gateway),
     keys: keyRoutes(services.keys),
     modelPlaza: pricing.modelPlaza,
-    wallet: wallet.user,
+    wallet: {
+      ...wallet.user,
+      ...stats.user,
+    },
     requests: requests.user,
     requestFilterOptions: requests.ownOptions,
     requestDetail: billing.requestDetail,
     admin: {
-      ...wallet.platform,
+      ...stats.platform,
       billing: billing.admin,
       pricing: pricing.admin,
       catalog: {

@@ -1,14 +1,14 @@
 import { serviceToken } from '@fraqjs/kernel';
 import { GatewayError } from '@ohmyapi/protocols';
-import { and, eq, inArray, isNull, or } from 'drizzle-orm';
+import { and, type Column, eq, inArray, isNull, or, type SQL, sql } from 'drizzle-orm';
 import { z } from 'zod';
 
 import { AppError } from '../../core/errors.ts';
 import { formatMoney, parseMoney } from '../../core/money.ts';
 import { recordAudit } from '../auth/audit.ts';
 import type { AuthService, Principal } from '../auth/service.ts';
-import { compareUserChannels } from '../catalog/order.ts';
-import type { Database } from '../database/client.ts';
+import type { Database, Transaction } from '../database/client.ts';
+import { compareUserChannels } from '../database/query.ts';
 import {
   channelModelPrices,
   channels,
@@ -19,7 +19,15 @@ import {
   pricingModes,
 } from '../database/schema/index.ts';
 import type { KeyService } from '../keys/service.ts';
-import { expandRules, fastTokenMultiplier, type Quantities, quote, type Rule, validateRules } from './rules.ts';
+import {
+  type ExpandedRule,
+  expandRules,
+  fastTokenMultiplier,
+  type Quantities,
+  quote,
+  type Rule,
+  validateRules,
+} from './rules.ts';
 import type { PreviewInput, PriceScope, SavePriceInput } from './schemas.ts';
 import { applySearchDefaults, defaultSearchPrices } from './search-defaults.ts';
 
@@ -247,9 +255,7 @@ export class PricingService {
           throw new AppError('bad_request', (error as Error).message);
         }
       }
-      // Replace the complete set atomically; requests read either the old or the new set.
-      await tx.delete(priceRules).where(eq(priceRules.modelId, input.modelId));
-      if (expanded.length) await tx.insert(priceRules).values(expanded.map((r) => ({ ...r, modelId: input.modelId })));
+      await this.replaceRules(tx, input.modelId, expanded);
       await recordAudit(tx, {
         actorId: actor.id,
         action: 'price.save',
@@ -259,6 +265,43 @@ export class PricingService {
       });
       return { success: true };
     });
+  }
+
+  /** 检查模型是否已配置任何价格规则。 */
+  async hasRules(tx: Transaction, modelId: string): Promise<boolean> {
+    const [rule] = await tx
+      .select({ id: priceRules.id })
+      .from(priceRules)
+      .where(eq(priceRules.modelId, modelId))
+      .limit(1);
+    return Boolean(rule);
+  }
+
+  /** 返回用于 SQL 条件的“模型尚无任何价格规则”谓词。 */
+  noRulesCondition(modelId: Column): SQL {
+    return sql`not exists (select 1 from ${priceRules} where ${priceRules.modelId} = ${modelId})`;
+  }
+
+  /** 返回已配置默认价格规则的模型标识集合；传入 modelIds 时只检查这些模型。 */
+  async pricedModelIds(options?: { tx?: Transaction; modelIds?: string[] }): Promise<Set<string>> {
+    if (options?.modelIds && !options.modelIds.length) return new Set();
+    const db = options?.tx ?? this.db;
+    const rows = await db
+      .select({ modelId: priceRules.modelId })
+      .from(priceRules)
+      .where(
+        options?.modelIds
+          ? and(inArray(priceRules.modelId, options.modelIds), eq(priceRules.kind, 'default'))
+          : eq(priceRules.kind, 'default'),
+      );
+    return new Set(rows.map((row) => row.modelId));
+  }
+
+  /** 在事务内原子替换模型的完整价格规则集；调用方需已持有模型锁并完成规则校验。 */
+  async replaceRules(tx: Transaction, modelId: string, rules: ExpandedRule[]) {
+    // Replace the complete set atomically; requests read either the old or the new set.
+    await tx.delete(priceRules).where(eq(priceRules.modelId, modelId));
+    if (rules.length) await tx.insert(priceRules).values(rules.map((rule) => ({ ...rule, modelId })));
   }
 
   /** 网关请求的价格：倍率和价格规则互不依赖，并行读取。 */
