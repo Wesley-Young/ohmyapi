@@ -18,6 +18,7 @@ import {
   healthDimensionLabels,
   healthSourceLabels,
   healthStatusLabels,
+  readCacheQuality,
 } from '../lib/channel-health';
 import {
   type CatalogChannel,
@@ -136,6 +137,23 @@ function HealthRowFrame({
   const rowBg = indented ? (channel.enabled ? 'bg.nested' : 'bg.muted') : channel.enabled ? 'bg.panel' : 'bg.subtle';
   const metrics = health?.metrics;
   const status = health?.status ?? 'idle';
+  const cacheQuality = readCacheQuality(health?.extensions);
+  const hasCacheDrop = health?.reasons.some((reason) => reason.code === 'cache_hit_rate_drop') ?? false;
+  const cacheTitle = (() => {
+    const parts: string[] = [];
+    if (metrics && metrics.cacheSampleCount > 0) {
+      parts.push(
+        `缓存读取 ${compactCount(metrics.cacheReadTokens)} / 上下文 ${compactCount(metrics.cacheContextTokens)}（${metrics.cacheSampleCount.toLocaleString()} 次采样）`,
+      );
+    }
+    if (cacheQuality) {
+      const penaltyText = cacheQuality.penalty > 0 ? `，扣 ${cacheQuality.penalty} 分` : '';
+      parts.push(
+        `近 ${cacheQuality.windowMinutes}m ${formatCacheHitRate(cacheQuality.currentRate)} / ${cacheQuality.baselineHours}h 基线 ${formatCacheHitRate(cacheQuality.baselineRate)}${penaltyText}`,
+      );
+    }
+    return parts.length > 0 ? parts.join('；') : undefined;
+  })();
   return (
     <Box
       as="article"
@@ -213,13 +231,10 @@ function HealthRowFrame({
             </Text>
             <Text
               fontSize="sm"
-              color="fg.muted"
+              fontWeight={hasCacheDrop ? '500' : undefined}
+              color={hasCacheDrop ? 'orange.fg' : 'fg.muted'}
               fontVariantNumeric="tabular-nums"
-              title={
-                metrics && metrics.cacheSampleCount > 0
-                  ? `缓存读取 ${compactCount(metrics.cacheReadTokens)} / 上下文 ${compactCount(metrics.cacheContextTokens)}（${metrics.cacheSampleCount.toLocaleString()} 次采样，不纳入评分）`
-                  : '仅展示，不纳入评分'
-              }
+              title={cacheTitle}
             >
               {formatCacheHitRate(metrics?.cacheHitRate ?? null)}
             </Text>

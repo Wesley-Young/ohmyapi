@@ -166,7 +166,7 @@ function readModerationConfig(env: Environment) {
 
 export type ModerationConfig = ReturnType<typeof readModerationConfig>;
 
-/** 渠道健康度审计的定时汇总间隔、评估窗口、故障率阈值和数据保留期。 */
+/** 渠道健康度审计的定时汇总间隔、评估窗口、故障率阈值、缓存质量基线与数据保留期。 */
 function readChannelHealthConfig(env: Environment) {
   const degradedErrorRatePercent = integerSetting(env, 'CHANNEL_HEALTH_DEGRADED_ERROR_PERCENT', 15, 100);
   const unhealthyErrorRatePercent = integerSetting(env, 'CHANNEL_HEALTH_UNHEALTHY_ERROR_PERCENT', 50, 100);
@@ -175,12 +175,23 @@ function readChannelHealthConfig(env: Environment) {
       'CHANNEL_HEALTH_UNHEALTHY_ERROR_PERCENT must not be less than CHANNEL_HEALTH_DEGRADED_ERROR_PERCENT',
     );
   }
+  const cacheWindowMinutes = integerSetting(env, 'CHANNEL_HEALTH_CACHE_WINDOW_MINUTES', 60, 1440);
+  const cacheBaselineHours = integerSetting(env, 'CHANNEL_HEALTH_CACHE_BASELINE_HOURS', 24, 168);
+  if (cacheBaselineHours * 60 <= cacheWindowMinutes) {
+    throw new Error('CHANNEL_HEALTH_CACHE_BASELINE_HOURS must be greater than CHANNEL_HEALTH_CACHE_WINDOW_MINUTES');
+  }
+  const cacheMinBaselinePercent = integerSetting(env, 'CHANNEL_HEALTH_CACHE_MIN_BASELINE_PERCENT', 30, 100);
   return {
     tickIntervalMs: integerSetting(env, 'CHANNEL_HEALTH_TICK_INTERVAL_MS', 60_000, 3_600_000),
     windowMinutes: integerSetting(env, 'CHANNEL_HEALTH_WINDOW_MINUTES', 15, 1440),
     minSamples: integerSetting(env, 'CHANNEL_HEALTH_MIN_SAMPLES', 5, 10_000),
     degradedErrorRate: degradedErrorRatePercent / 100,
     unhealthyErrorRate: unhealthyErrorRatePercent / 100,
+    cacheWindowMinutes,
+    cacheBaselineHours,
+    cacheMinSamples: integerSetting(env, 'CHANNEL_HEALTH_CACHE_MIN_SAMPLES', 10, 10_000),
+    cacheMinContextTokens: integerSetting(env, 'CHANNEL_HEALTH_CACHE_MIN_CONTEXT_TOKENS', 50_000, 100_000_000),
+    cacheMinBaselineRate: cacheMinBaselinePercent / 100,
     bucketRetentionDays: integerSetting(env, 'CHANNEL_HEALTH_BUCKET_RETENTION_DAYS', 30, 365),
     eventRetentionDays: integerSetting(env, 'CHANNEL_HEALTH_EVENT_RETENTION_DAYS', 90, 3650),
   };

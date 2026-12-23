@@ -1,8 +1,9 @@
 import { sql } from 'drizzle-orm';
 
+import type { ChannelHealthConfig } from '../../config.ts';
 import type { Database, Transaction } from '../database/client.ts';
 import type { ChannelHealthMetrics, ChannelType } from '../database/schema/index.ts';
-import { roundRate } from './evaluator.ts';
+import { type ChannelCacheQualityInput, roundRate } from './evaluator.ts';
 
 export const bucketWidthMinutes = 5;
 export const healthRanges = ['1h', '24h', '7d'] as const;
@@ -358,6 +359,75 @@ export async function queryWindowMetrics(
       cacheReadTokens,
       cacheContextTokens,
       cacheHitRate: cacheContextTokens > 0 ? roundRate(cacheReadTokens / cacheContextTokens) : null,
+    });
+  }
+  return map;
+}
+
+/** 从 5 分钟汇总桶查询各叶子渠道在近期缓存窗口与历史基线窗口的缓存命中统计（基线排除近期窗口）。 */
+export async function queryCacheQualitySamples(
+  db: Executor,
+  now: number,
+  config: Pick<ChannelHealthConfig, 'cacheWindowMinutes' | 'cacheBaselineHours'>,
+  channelIds?: readonly string[],
+): Promise<Map<string, ChannelCacheQualityInput>> {
+  if (channelIds && channelIds.length === 0) return new Map();
+  const currentSince = floorToBucket(new Date(now - config.cacheWindowMinutes * 60_000));
+  const baselineSince = floorToBucket(new Date(now - config.cacheBaselineHours * 3_600_000));
+  const channelFilter =
+    channelIds && channelIds.length > 0
+      ? sql`AND channel_id IN (${sql.join(
+          channelIds.map((id) => sql`${id}::uuid`),
+          sql`, `,
+        )})`
+      : sql``;
+
+  type CacheQualityRow = {
+    channel_id: string;
+    current_sample_count: number;
+    current_read_tokens: string | number;
+    current_context_tokens: string | number;
+    baseline_sample_count: number;
+    baseline_read_tokens: string | number;
+    baseline_context_tokens: string | number;
+  };
+
+  const result = await db.execute<CacheQualityRow>(sql`
+    SELECT
+      channel_id,
+      coalesce(sum(cache_sample_count) FILTER (WHERE bucket_start >= ${currentSince}), 0)::int AS current_sample_count,
+      coalesce(sum(cache_read_tokens) FILTER (WHERE bucket_start >= ${currentSince}), 0)::bigint AS current_read_tokens,
+      coalesce(sum(cache_context_tokens) FILTER (WHERE bucket_start >= ${currentSince}), 0)::bigint AS current_context_tokens,
+      coalesce(sum(cache_sample_count) FILTER (WHERE bucket_start < ${currentSince}), 0)::int AS baseline_sample_count,
+      coalesce(sum(cache_read_tokens) FILTER (WHERE bucket_start < ${currentSince}), 0)::bigint AS baseline_read_tokens,
+      coalesce(sum(cache_context_tokens) FILTER (WHERE bucket_start < ${currentSince}), 0)::bigint AS baseline_context_tokens
+    FROM channel_health_buckets
+    WHERE bucket_start >= ${baselineSince}
+      ${channelFilter}
+    GROUP BY channel_id
+  `);
+
+  const map = new Map<string, ChannelCacheQualityInput>();
+  for (const row of result.rows) {
+    const currentRead = Number(row.current_read_tokens);
+    const currentContext = Number(row.current_context_tokens);
+    const baselineRead = Number(row.baseline_read_tokens);
+    const baselineContext = Number(row.baseline_context_tokens);
+    map.set(row.channel_id, {
+      windowMinutes: config.cacheWindowMinutes,
+      baselineHours: config.cacheBaselineHours,
+      current: {
+        sampleCount: Number(row.current_sample_count),
+        readTokens: currentRead,
+        contextTokens: currentContext,
+        hitRate: currentContext > 0 ? roundRate(currentRead / currentContext) : null,
+      },
+      baseline: {
+        sampleCount: Number(row.baseline_sample_count),
+        readTokens: baselineRead,
+        contextTokens: baselineContext,
+        hitRate: baselineContext > 0 ? roundRate(baselineRead / baselineContext) : null,
+      },
     });
   }
   return map;

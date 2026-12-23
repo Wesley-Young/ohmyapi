@@ -17,6 +17,7 @@ import {
   healthSourceLabels,
   healthStatusColors,
   healthStatusLabels,
+  readCacheQuality,
 } from '../lib/channel-health';
 import { channelTypeLabels } from '../lib/channels';
 import { compactCount, formError, localDateTime, localTime } from '../lib/format';
@@ -177,6 +178,7 @@ export function ChannelHealthDialog({
     trpc.admin.channelHealth.acknowledge.mutationOptions({ onSuccess: refreshChannelHealth }),
   );
   const data = query.data;
+  const cacheQuality = readCacheQuality(data?.channel.extensions);
 
   return (
     <FormDialog open title={`健康度审计 · ${channelName}`} busy={acknowledge.isPending} onClose={onClose} size="xl">
@@ -214,7 +216,7 @@ export function ChannelHealthDialog({
                           as="span"
                           gap="1.5"
                           fontVariantNumeric="tabular-nums"
-                          title={`缓存读取 ${compactCount(data.channel.metrics.cacheReadTokens)} / 上下文 ${compactCount(data.channel.metrics.cacheContextTokens)}（${data.channel.metrics.cacheSampleCount.toLocaleString()} 次采样，仅展示不纳入评分）`}
+                          title={`缓存读取 ${compactCount(data.channel.metrics.cacheReadTokens)} / 上下文 ${compactCount(data.channel.metrics.cacheContextTokens)}（${data.channel.metrics.cacheSampleCount.toLocaleString()} 次采样）`}
                         >
                           <Text as="span">{formatCacheHitRate(data.channel.metrics.cacheHitRate)}</Text>
                           <Text as="span" fontSize="xs" fontWeight="400" color="fg.muted">
@@ -223,7 +225,7 @@ export function ChannelHealthDialog({
                           </Text>
                         </HStack>
                       ) : (
-                        <Text as="span" fontVariantNumeric="tabular-nums" title="仅展示，不纳入评分">
+                        <Text as="span" fontVariantNumeric="tabular-nums">
                           —
                         </Text>
                       ),
@@ -272,10 +274,24 @@ export function ChannelHealthDialog({
                   {
                     label: '质量校验',
                     value: data.channel.qualityStatus ? (
-                      <HealthStatusLabel status={data.channel.qualityStatus} />
+                      <HStack as="span" gap="2" flexWrap="wrap">
+                        <HealthStatusLabel status={data.channel.qualityStatus} />
+                        {cacheQuality && (
+                          <Text
+                            as="span"
+                            fontSize="xs"
+                            fontWeight="400"
+                            color="fg.muted"
+                            fontVariantNumeric="tabular-nums"
+                          >
+                            {cacheQuality.windowMinutes}m {formatCacheHitRate(cacheQuality.currentRate)} /{' '}
+                            {cacheQuality.baselineHours}h 基线 {formatCacheHitRate(cacheQuality.baselineRate)}
+                          </Text>
+                        )}
+                      </HStack>
                     ) : (
                       <Text as="span" color="fg.subtle">
-                        未启用
+                        样本不足
                       </Text>
                     ),
                   },
@@ -306,7 +322,7 @@ export function ChannelHealthDialog({
                 title="可用性趋势"
                 hint={
                   data.rangeMetrics.cacheHitRate !== null
-                    ? `${healthRangeLabels[range]}可用率 ${formatAvailabilityRate(data.rangeMetrics.availabilityRate)}，缓存率 ${formatCacheHitRate(data.rangeMetrics.cacheHitRate)}（缓存率仅展示，不纳入评分）`
+                    ? `${healthRangeLabels[range]}可用率 ${formatAvailabilityRate(data.rangeMetrics.availabilityRate)}，缓存率 ${formatCacheHitRate(data.rangeMetrics.cacheHitRate)}`
                     : `${healthRangeLabels[range]}可用率 ${formatAvailabilityRate(data.rangeMetrics.availabilityRate)}，仅统计计入渠道可用性的尝试`
                 }
                 action={<ViewSwitch label="选择时间范围" items={rangeItems} value={range} onChange={setRange} />}

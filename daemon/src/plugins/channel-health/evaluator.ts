@@ -9,12 +9,44 @@ import type {
 } from '../database/schema/index.ts';
 import type { ChannelBreakerState } from '../gateway/health.ts';
 
-/** 未来扩展的质量校验维度评估结果；Phase 1 中始终为 null。 */
+/** 质量校验维度评估结果（当前用于缓存命中率基线检测）。 */
 export type QualityDimensionEvaluation = {
   status: ChannelHealthStatus;
   score: number | null;
   reasons: ChannelHealthReason[];
   extensions?: Record<string, unknown>;
+};
+
+export type CacheWindowStats = {
+  sampleCount: number;
+  readTokens: number;
+  contextTokens: number;
+  hitRate: number | null;
+};
+
+export type ChannelCacheQualityInput = {
+  windowMinutes: number;
+  baselineHours: number;
+  current: CacheWindowStats;
+  baseline: CacheWindowStats;
+};
+
+export type CacheQualityExtension = {
+  windowMinutes: number;
+  baselineHours: number;
+  status: ChannelHealthStatus;
+  score: number;
+  penalty: number;
+  currentRate: number;
+  baselineRate: number;
+  dropAbs: number;
+  dropRatio: number;
+  sampleCount: number;
+  readTokens: number;
+  contextTokens: number;
+  baselineSampleCount: number;
+  baselineReadTokens: number;
+  baselineContextTokens: number;
 };
 
 export type LeafChannelInput = {
@@ -43,6 +75,7 @@ export type EvaluatedChannelHealth = {
   qualityStatus: ChannelHealthStatus | null;
   reasons: ChannelHealthReason[];
   metrics: ChannelHealthMetrics;
+  primaryDimension: ChannelHealthDimension;
   primarySource: ChannelHealthSource;
   extensions: Record<string, unknown>;
 };
@@ -223,9 +256,164 @@ export function roundRate(value: number) {
   return Math.round(value * 10_000) / 10_000;
 }
 
+const minCacheAvgContextTokens = 1024;
+const cacheMildDropRatio = 0.35;
+const cacheMildDropAbs = 0.15;
+const cacheDegradedDropRatio = 0.55;
+const cacheDegradedDropAbs = 0.25;
+const cacheRecoverDropRatio = 0.4;
+const cacheRecoverDropAbs = 0.15;
+
+function hasValidCacheSample(
+  stats: CacheWindowStats,
+  config: ChannelHealthConfig,
+): stats is CacheWindowStats & { hitRate: number } {
+  return (
+    stats.hitRate !== null &&
+    stats.sampleCount >= config.cacheMinSamples &&
+    stats.contextTokens >= config.cacheMinContextTokens &&
+    stats.contextTokens / stats.sampleCount >= minCacheAvgContextTokens
+  );
+}
+
+function formatPercentText(rate: number) {
+  const percent = rate * 100;
+  if (percent >= 99.95) return '100';
+  if (percent <= 0) return '0';
+  return percent.toFixed(1);
+}
+
+/**
+ * 基于渠道自身历史缓存率基线评估近期缓存质量：
+ * 仅在历史与当前窗口均满足样本量、上下文规模与基线下限时生效，避免误伤短上下文或非缓存流量；
+ * 缓存下跌最高将渠道置为 degraded（分值不低于 75），不触发 unhealthy，并带滞回阈值防止状态抖动。
+ */
+export function evaluateCacheQuality(input: {
+  sample: ChannelCacheQualityInput | null;
+  previousQualityStatus: ChannelHealthStatus | null;
+  config: ChannelHealthConfig;
+}): QualityDimensionEvaluation | null {
+  const { sample, previousQualityStatus, config } = input;
+  if (
+    !sample ||
+    !hasValidCacheSample(sample.baseline, config) ||
+    sample.baseline.hitRate < config.cacheMinBaselineRate ||
+    !hasValidCacheSample(sample.current, config)
+  ) {
+    return null;
+  }
+
+  const currentRate = sample.current.hitRate;
+  const baselineRate = sample.baseline.hitRate;
+  const dropAbs = roundRate(Math.max(0, baselineRate - currentRate));
+  const dropRatio = baselineRate > 0 ? roundRate(Math.max(0, baselineRate - currentRate) / baselineRate) : 0;
+  const wasDegraded = previousQualityStatus === 'degraded' || previousQualityStatus === 'unhealthy';
+  const degraded = wasDegraded
+    ? dropRatio >= cacheRecoverDropRatio && dropAbs >= cacheRecoverDropAbs
+    : dropRatio >= cacheDegradedDropRatio && dropAbs >= cacheDegradedDropAbs;
+  const mild = !degraded && dropRatio >= cacheMildDropRatio && dropAbs >= cacheMildDropAbs;
+
+  let penalty = 0;
+  if (degraded) {
+    const ratioAbove = Math.max(0, Math.min(dropRatio, 1) - cacheDegradedDropRatio);
+    penalty = Math.round(16 + (ratioAbove / (1 - cacheDegradedDropRatio)) * 9);
+  } else if (mild) {
+    const ratioAbove = Math.max(0, Math.min(dropRatio, cacheDegradedDropRatio) - cacheMildDropRatio);
+    penalty = Math.round(5 + (ratioAbove / (cacheDegradedDropRatio - cacheMildDropRatio)) * 5);
+  }
+
+  const status: ChannelHealthStatus = degraded ? 'degraded' : 'healthy';
+  const score = Math.max(75, Math.min(100, 100 - penalty));
+  const reasons: ChannelHealthReason[] = [];
+
+  if (degraded || mild) {
+    const currentPct = formatPercentText(currentRate);
+    const baselinePct = formatPercentText(baselineRate);
+    const dropPct = Math.round(dropRatio * 100);
+    reasons.push({
+      code: 'cache_hit_rate_drop',
+      severity: 'warning',
+      dimension: 'quality',
+      source: 'traffic',
+      message: `近 ${sample.windowMinutes} 分钟缓存率 ${currentPct}%，较近 ${sample.baselineHours} 小时基线 ${baselinePct}% 下降 ${dropPct}%`,
+      details: {
+        windowMinutes: sample.windowMinutes,
+        baselineHours: sample.baselineHours,
+        currentRate,
+        baselineRate,
+        dropAbs,
+        dropRatio,
+        penalty,
+        sampleCount: sample.current.sampleCount,
+        contextTokens: sample.current.contextTokens,
+        baselineSampleCount: sample.baseline.sampleCount,
+        baselineContextTokens: sample.baseline.contextTokens,
+      },
+    });
+  }
+
+  const cacheExtension: CacheQualityExtension = {
+    windowMinutes: sample.windowMinutes,
+    baselineHours: sample.baselineHours,
+    status,
+    score,
+    penalty,
+    currentRate,
+    baselineRate,
+    dropAbs,
+    dropRatio,
+    sampleCount: sample.current.sampleCount,
+    readTokens: sample.current.readTokens,
+    contextTokens: sample.current.contextTokens,
+    baselineSampleCount: sample.baseline.sampleCount,
+    baselineReadTokens: sample.baseline.readTokens,
+    baselineContextTokens: sample.baseline.contextTokens,
+  };
+
+  return {
+    status,
+    score,
+    reasons,
+    extensions: { cache: cacheExtension },
+  };
+}
+
+/** 从持久化健康快照还原质量校验维度评估，供汇总视图在叠加实时熔断状态时复用。 */
+export function restoreQualityEvaluation(
+  persisted:
+    | {
+        qualityStatus: ChannelHealthStatus | null;
+        reasons: readonly ChannelHealthReason[];
+        extensions: Record<string, unknown>;
+      }
+    | undefined,
+): QualityDimensionEvaluation | null {
+  if (!persisted?.qualityStatus) return null;
+  const cache = persisted.extensions.cache;
+  const rawScore =
+    cache && typeof cache === 'object' && 'score' in cache && typeof cache.score === 'number' ? cache.score : null;
+  const score =
+    rawScore !== null && Number.isFinite(rawScore) ? Math.max(0, Math.min(100, Math.round(rawScore))) : null;
+  return {
+    status: persisted.qualityStatus,
+    score,
+    reasons: persisted.reasons.filter((reason) => reason.dimension === 'quality'),
+    extensions: persisted.extensions,
+  };
+}
+
 function combineStatuses(availability: ChannelHealthStatus, quality: ChannelHealthStatus | null): ChannelHealthStatus {
   if (!quality) return availability;
+  if (availability === 'idle' && quality === 'healthy') return 'idle';
   return statusSeverity[quality] > statusSeverity[availability] ? quality : availability;
+}
+
+function primaryDimensionOf(
+  availabilityStatus: ChannelHealthStatus,
+  qualityStatus: ChannelHealthStatus | null,
+): ChannelHealthDimension {
+  if (qualityStatus && statusSeverity[qualityStatus] > statusSeverity[availabilityStatus]) return 'quality';
+  return 'availability';
 }
 
 function dominantFaultLabel(metrics: ChannelHealthMetrics): string | null {
@@ -252,7 +440,7 @@ function primarySourceOf(reasons: readonly ChannelHealthReason[]): ChannelHealth
   return severe?.source ?? reasons[0]?.source ?? 'traffic';
 }
 
-/** 评估叶子渠道（API / 订阅）的可用性健康度，并预留质量维度合并入口。 */
+/** 评估叶子渠道（API / 订阅）的可用性与质量维度健康度。 */
 export function evaluateLeafChannel(input: LeafChannelInput): EvaluatedChannelHealth {
   const { channel, subscription, breaker, metrics, quality, config, now } = input;
   const qualityStatus = quality?.status ?? null;
@@ -263,11 +451,12 @@ export function evaluateLeafChannel(input: LeafChannelInput): EvaluatedChannelHe
       status: 'idle',
       score: null,
       availabilityStatus: 'idle',
-      qualityStatus,
+      qualityStatus: null,
       reasons: [],
       metrics,
+      primaryDimension: 'availability',
       primarySource: 'traffic',
-      extensions,
+      extensions: {},
     };
   }
 
@@ -433,12 +622,13 @@ export function evaluateLeafChannel(input: LeafChannelInput): EvaluatedChannelHe
     qualityStatus,
     reasons,
     metrics,
+    primaryDimension: primaryDimensionOf(availabilityStatus, qualityStatus),
     primarySource: primarySourceOf(reasons),
     extensions,
   };
 }
 
-/** 评估聚合渠道的健康度：综合子渠道状态与流量指标。 */
+/** 评估聚合渠道的健康度：综合子渠道可用性、质量维度与流量指标。 */
 export function evaluateAggregateChannel(input: {
   channel: { id: string; name: string; enabled: boolean };
   members: readonly AggregateMemberHealthInput[];
@@ -460,6 +650,7 @@ export function evaluateAggregateChannel(input: {
       qualityStatus: null,
       reasons: [],
       metrics,
+      primaryDimension: 'availability',
       primarySource: 'traffic',
       extensions: {},
     };
@@ -481,14 +672,15 @@ export function evaluateAggregateChannel(input: {
       qualityStatus: null,
       reasons: [reason],
       metrics,
+      primaryDimension: 'availability',
       primarySource: 'traffic',
       extensions: {},
     };
   }
 
-  const unhealthyMembers = enabledMembers.filter((member) => member.health.status === 'unhealthy');
-  const degradedMembers = enabledMembers.filter((member) => member.health.status === 'degraded');
-  const healthyMembers = enabledMembers.filter((member) => member.health.status === 'healthy');
+  const unhealthyMembers = enabledMembers.filter((member) => member.health.availabilityStatus === 'unhealthy');
+  const degradedMembers = enabledMembers.filter((member) => member.health.availabilityStatus === 'degraded');
+  const healthyMembers = enabledMembers.filter((member) => member.health.availabilityStatus === 'healthy');
 
   const reasons: ChannelHealthReason[] = [];
   let availabilityStatus: ChannelHealthStatus;
@@ -542,6 +734,32 @@ export function evaluateAggregateChannel(input: {
     availabilityStatus = 'idle';
   }
 
+  const qualityDegradedMembers = enabledMembers.filter(
+    (member) => member.health.qualityStatus === 'degraded' || member.health.qualityStatus === 'unhealthy',
+  );
+  if (qualityDegradedMembers.length > 0) {
+    const names = qualityDegradedMembers.slice(0, 3).map((member) => member.channel.name);
+    const suffix = qualityDegradedMembers.length > 3 ? ` 等 ${qualityDegradedMembers.length} 个` : '';
+    reasons.push({
+      code: 'member_degraded',
+      severity: 'warning',
+      dimension: 'quality',
+      source: primarySourceOf(
+        qualityDegradedMembers.flatMap((member) =>
+          member.health.reasons.filter((reason) => reason.dimension === 'quality'),
+        ),
+      ),
+      message: `${qualityDegradedMembers.length}/${enabledMembers.length} 个启用子渠道缓存命中率显著下降（${names.join('、')}${suffix}）`,
+      details: {
+        enabledMembers: enabledMembers.length,
+        qualityDegradedMembers: qualityDegradedMembers.map((member) => ({
+          id: member.channel.id,
+          name: member.channel.name,
+        })),
+      },
+    });
+  }
+
   const qualityMembers = enabledMembers
     .map((member) => member.health.qualityStatus)
     .filter((item): item is ChannelHealthStatus => item !== null);
@@ -576,6 +794,7 @@ export function evaluateAggregateChannel(input: {
     qualityStatus,
     reasons,
     metrics,
+    primaryDimension: primaryDimensionOf(availabilityStatus, qualityStatus),
     primarySource: primarySourceOf(reasons),
     extensions: {},
   };

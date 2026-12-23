@@ -28,6 +28,7 @@ import {
   type HealthRange,
   type ModelHealthBreakdown,
   queryBucketTimeline,
+  queryCacheQualitySamples,
   queryModelBreakdown,
   queryRecentErrors,
   queryWindowMetrics,
@@ -41,8 +42,11 @@ import {
   type EvaluatedChannelHealth,
   emptyMetrics,
   evaluateAggregateChannel,
+  evaluateCacheQuality,
   evaluateLeafChannel,
   normalizeMetrics,
+  type QualityDimensionEvaluation,
+  restoreQualityEvaluation,
   shouldRecordTransition,
 } from './evaluator.ts';
 import type { ChannelHealthEventListInput } from './schemas.ts';
@@ -195,15 +199,29 @@ export class ChannelHealthService implements Disposable {
         await rollupHealthBuckets(tx, rollupSince);
 
         const windowSince = new Date(now - this.config.windowMinutes * 60_000);
-        const [channelRows, memberRows, persistedRows, windowMetrics] = await Promise.all([
+        const [channelRows, memberRows, persistedRows, windowMetrics, cacheSamples] = await Promise.all([
           this.loadChannels(tx),
           tx.select().from(aggregateChannelMembers),
           tx.select().from(channelHealthStates),
           queryWindowMetrics(tx, windowSince, this.config.windowMinutes),
+          queryCacheQualitySamples(tx, now, this.config),
         ]);
 
         const persistedById = new Map(persistedRows.map((row) => [row.channelId, row]));
-        const evaluated = this.evaluateAll(channelRows, memberRows, windowMetrics, breakerMap, now);
+        const qualityByChannel = new Map<string, QualityDimensionEvaluation | null>();
+        for (const row of channelRows) {
+          if (row.type === 'aggregate') continue;
+          const prev = persistedById.get(row.id);
+          qualityByChannel.set(
+            row.id,
+            evaluateCacheQuality({
+              sample: cacheSamples.get(row.id) ?? null,
+              previousQualityStatus: prev?.qualityStatus ?? null,
+              config: this.config,
+            }),
+          );
+        }
+        const evaluated = this.evaluateAll(channelRows, memberRows, windowMetrics, qualityByChannel, breakerMap, now);
         const evaluatedAt = new Date(now);
         const changed: Array<{
           channelId: string;
@@ -253,9 +271,15 @@ export class ChannelHealthService implements Disposable {
 
           if (shouldRecordTransition(prev?.status ?? null, result.status)) {
             const previousStatus = prev?.status ?? 'idle';
+            const recoveredFromQuality =
+              (result.status === 'healthy' || result.status === 'idle') &&
+              (prev?.qualityStatus === 'degraded' || prev?.qualityStatus === 'unhealthy') &&
+              prev?.availabilityStatus !== 'degraded' &&
+              prev?.availabilityStatus !== 'unhealthy';
+            const dimension: ChannelHealthDimension = recoveredFromQuality ? 'quality' : result.primaryDimension;
             await tx.insert(channelHealthEvents).values({
               channelId: row.id,
-              dimension: 'availability',
+              dimension,
               source: result.primarySource,
               previousStatus,
               currentStatus: result.status,
@@ -341,6 +365,7 @@ export class ChannelHealthService implements Disposable {
     channelRows: readonly ChannelRow[],
     memberRows: readonly (typeof aggregateChannelMembers.$inferSelect)[],
     metricsByChannel: ReadonlyMap<string, ChannelHealthMetrics>,
+    qualityByChannel: ReadonlyMap<string, QualityDimensionEvaluation | null>,
     breakerMap: ReadonlyMap<string, ChannelBreakerState>,
     now: number,
   ) {
@@ -356,7 +381,7 @@ export class ChannelHealthService implements Disposable {
           subscription: row.subscription,
           breaker: breakerMap.get(row.id) ?? null,
           metrics: metricsByChannel.get(row.id) ?? emptyMetrics(this.config.windowMinutes),
-          quality: null,
+          quality: qualityByChannel.get(row.id) ?? null,
           config: this.config,
           now,
         }),
@@ -407,14 +432,16 @@ export class ChannelHealthService implements Disposable {
 
     const persistedById = new Map(persistedRows.map((row) => [row.channelId, row]));
     const metricsByChannel = new Map<string, ChannelHealthMetrics>();
+    const qualityByChannel = new Map<string, QualityDimensionEvaluation | null>();
     let latestEvaluatedAt = 0;
     for (const row of persistedRows) {
       metricsByChannel.set(row.channelId, normalizeMetrics(row.metrics));
+      qualityByChannel.set(row.channelId, restoreQualityEvaluation(row));
       const ts = row.evaluatedAt.getTime();
       if (ts > latestEvaluatedAt) latestEvaluatedAt = ts;
     }
 
-    const evaluated = this.evaluateAll(channelRows, memberRows, metricsByChannel, breakerMap, now);
+    const evaluated = this.evaluateAll(channelRows, memberRows, metricsByChannel, qualityByChannel, breakerMap, now);
     const items: ChannelHealthSummaryItem[] = [];
     for (const row of channelRows) {
       if (filters?.type && row.type !== filters.type) continue;
@@ -501,35 +528,42 @@ export class ChannelHealthService implements Disposable {
         : [];
 
     const leafIds = target.type === 'aggregate' ? memberLinks.map((m) => m.channel.id) : [target.id];
+    const stateIds = [...new Set([target.id, ...leafIds])];
     const windowSince = new Date(now - this.config.windowMinutes * 60_000);
     const rangeSince = new Date(now - rangeSpec(range).minutes * 60_000);
 
-    const [windowMetrics, timelineResult, models, recentErrors, persistedState, recentEvents] = await Promise.all([
-      leafIds.length
-        ? queryWindowMetrics(this.db, windowSince, this.config.windowMinutes, leafIds)
-        : Promise.resolve(new Map<string, ChannelHealthMetrics>()),
-      queryBucketTimeline(this.db, leafIds, range, now),
-      queryModelBreakdown(this.db, leafIds, rangeSince),
-      queryRecentErrors(this.db, leafIds, rangeSince),
-      this.db
-        .select()
-        .from(channelHealthStates)
-        .where(eq(channelHealthStates.channelId, target.id))
-        .then((rows) => rows[0]),
-      this.recentEventsForChannel(target.id, 20),
-    ]);
+    const [windowMetrics, cacheSamples, timelineResult, models, recentErrors, persistedStates, recentEvents] =
+      await Promise.all([
+        leafIds.length
+          ? queryWindowMetrics(this.db, windowSince, this.config.windowMinutes, leafIds)
+          : Promise.resolve(new Map<string, ChannelHealthMetrics>()),
+        queryCacheQualitySamples(this.db, now, this.config, leafIds),
+        queryBucketTimeline(this.db, leafIds, range, now),
+        queryModelBreakdown(this.db, leafIds, rangeSince),
+        queryRecentErrors(this.db, leafIds, rangeSince),
+        this.db.select().from(channelHealthStates).where(inArray(channelHealthStates.channelId, stateIds)),
+        this.recentEventsForChannel(target.id, 20),
+      ]);
+
+    const persistedById = new Map(persistedStates.map((row) => [row.channelId, row]));
+    const persistedState = persistedById.get(target.id);
 
     let evaluated: EvaluatedChannelHealth;
     const memberSummaries: ChannelHealthDetail['members'] = [];
 
     if (target.type === 'aggregate') {
       const evaluatedMembers: AggregateMemberHealthInput[] = memberLinks.map((link) => {
+        const quality = evaluateCacheQuality({
+          sample: cacheSamples.get(link.channel.id) ?? null,
+          previousQualityStatus: persistedById.get(link.channel.id)?.qualityStatus ?? null,
+          config: this.config,
+        });
         const health = evaluateLeafChannel({
           channel: link.channel,
           subscription: link.subscription,
           breaker: breakerMap.get(link.channel.id) ?? null,
           metrics: windowMetrics.get(link.channel.id) ?? emptyMetrics(this.config.windowMinutes),
-          quality: null,
+          quality,
           config: this.config,
           now,
         });
@@ -563,12 +597,17 @@ export class ChannelHealthService implements Disposable {
         windowMinutes: this.config.windowMinutes,
       });
     } else {
+      const quality = evaluateCacheQuality({
+        sample: cacheSamples.get(target.id) ?? null,
+        previousQualityStatus: persistedState?.qualityStatus ?? null,
+        config: this.config,
+      });
       evaluated = evaluateLeafChannel({
         channel: target,
         subscription: target.subscription,
         breaker: breakerMap.get(target.id) ?? null,
         metrics: windowMetrics.get(target.id) ?? emptyMetrics(this.config.windowMinutes),
-        quality: null,
+        quality,
         config: this.config,
         now,
       });

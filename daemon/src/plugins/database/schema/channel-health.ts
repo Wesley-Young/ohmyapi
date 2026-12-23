@@ -21,7 +21,7 @@ export const channelHealthStatuses = ['healthy', 'degraded', 'unhealthy', 'idle'
 export type ChannelHealthStatus = (typeof channelHealthStatuses)[number];
 export const channelHealthStatus = pgEnum('channel_health_status', channelHealthStatuses);
 
-/** 审计维度：当前实现可用性，预留质量校验维度。 */
+/** 审计维度：可用性与质量校验（如缓存命中率基线检测）。 */
 export const channelHealthDimensions = ['availability', 'quality'] as const;
 export type ChannelHealthDimension = (typeof channelHealthDimensions)[number];
 export const channelHealthDimension = pgEnum('channel_health_dimension', channelHealthDimensions);
@@ -43,6 +43,7 @@ export const channelHealthReasonCodes = [
   'upstream_errors',
   'timeouts',
   'model_not_found',
+  'cache_hit_rate_drop',
   'member_unhealthy',
   'member_degraded',
   'all_members_unhealthy',

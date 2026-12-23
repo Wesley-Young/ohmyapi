@@ -70,3 +70,36 @@ export function formatLatencyMs(ms: number | null) {
   if (ms < 1000) return `${Math.round(ms)}ms`;
   return `${(ms / 1000).toFixed(ms >= 10_000 ? 1 : 2)}s`;
 }
+
+export type CacheQualitySummary = {
+  windowMinutes: number;
+  baselineHours: number;
+  currentRate: number;
+  baselineRate: number;
+  dropRatio: number;
+  penalty: number;
+};
+
+export function readCacheQuality(extensions: Record<string, unknown> | undefined): CacheQualitySummary | null {
+  const raw = extensions?.cache;
+  if (!raw || typeof raw !== 'object') return null;
+  const record = raw as Record<string, unknown>;
+  if (
+    typeof record.windowMinutes !== 'number' ||
+    typeof record.baselineHours !== 'number' ||
+    typeof record.currentRate !== 'number' ||
+    typeof record.baselineRate !== 'number' ||
+    typeof record.dropRatio !== 'number' ||
+    typeof record.penalty !== 'number'
+  ) {
+    return null;
+  }
+  return {
+    windowMinutes: record.windowMinutes,
+    baselineHours: record.baselineHours,
+    currentRate: record.currentRate,
+    baselineRate: record.baselineRate,
+    dropRatio: record.dropRatio,
+    penalty: record.penalty,
+  };
+}

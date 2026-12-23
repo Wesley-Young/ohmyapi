@@ -24,7 +24,7 @@ const healthStatusSchema = z.enum(channelHealthStatuses).meta({
 });
 
 const healthDimensionSchema = z.enum(channelHealthDimensions).meta({
-  description: '审计维度：`availability` 可用性；`quality` 质量校验（预留）',
+  description: '审计维度：`availability` 可用性；`quality` 质量校验（缓存命中率基线检测）',
 });
 
 const healthSourceSchema = z.enum(channelHealthSources).meta({
@@ -68,11 +68,11 @@ const healthMetricsSchema = z
     avgTtftMs: z.number().int().nullable().meta({ description: '单次成功流式尝试的平均首字延迟，毫秒' }),
     p50TtftMs: z.number().int().nullable().meta({ description: '单次成功流式尝试的 P50 首字延迟，毫秒' }),
     p95TtftMs: z.number().int().nullable().meta({ description: '单次成功流式尝试的 P95 首字延迟，毫秒' }),
-    cacheSampleCount: z.number().int().meta({ description: '计入缓存率统计的成功尝试数（仅展示，不参与健康评分）' }),
+    cacheSampleCount: z.number().int().meta({ description: '计入缓存率统计的成功尝试数' }),
     cacheReadTokens: z.number().int().meta({ description: '命中缓存读取的输入 token 总数' }),
     cacheContextTokens: z.number().int().meta({ description: '计入缓存率统计的输入上下文 token 总数' }),
     cacheHitRate: z.number().nullable().meta({
-      description: '缓存命中率，0–1（缓存读取 token / 上下文 token，仅展示，不参与健康评分）；无有效样本时为 null',
+      description: '缓存命中率，0–1（缓存读取 token / 上下文 token）；无有效样本时为 null',
     }),
   })
   .meta({ id: 'ChannelHealthMetrics' });
@@ -102,11 +102,15 @@ const healthSummaryItemSchema = z
     status: healthStatusSchema,
     score: z.number().int().nullable().meta({ description: '综合健康分，0–100；无有效样本时为 null' }),
     availabilityStatus: healthStatusSchema,
-    qualityStatus: healthStatusSchema.nullable().meta({ description: '质量校验维度状态；未启用质量校验时为 null' }),
+    qualityStatus: healthStatusSchema.nullable().meta({
+      description: '质量校验维度状态（如缓存命中率基线检测）；样本不足或不适用时为 null',
+    }),
     reasons: z.array(healthReasonSchema),
     metrics: healthMetricsSchema,
     breaker: breakerSchema,
-    extensions: z.record(z.string(), z.unknown()).meta({ description: '预留给未来质量校验等扩展维度的附加信息' }),
+    extensions: z
+      .record(z.string(), z.unknown())
+      .meta({ description: '质量校验维度的附加摘要（如缓存命中率基线对比）' }),
     evaluatedAt: z.iso.datetime(),
     statusChangedAt: z.iso.datetime(),
   })
