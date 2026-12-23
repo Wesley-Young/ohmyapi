@@ -29,7 +29,7 @@ export function ModerationSettings({ settings, onClose }: { settings: Settings; 
   );
   const error = formError(task.error);
   return (
-    <FormDialog open title="审核设置" busy={task.isPending} onClose={onClose}>
+    <FormDialog open title="审计设置" busy={task.isPending} onClose={onClose}>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -40,7 +40,7 @@ export function ModerationSettings({ settings, onClose }: { settings: Settings; 
         <fieldset disabled={task.isPending} style={{ border: 0, padding: 0, minWidth: 0 }}>
           <Stack gap="5">
             <SelectField
-              label="审核接口"
+              label="接口"
               value={endpoint}
               disabled={task.isPending}
               onChange={(value) => {
@@ -54,26 +54,26 @@ export function ModerationSettings({ settings, onClose }: { settings: Settings; 
             />
             <Stack gap="2">
               <SelectField
-                label="审核渠道"
-                placeholder="不选择（停用审计）"
+                label="渠道"
+                placeholder="不选择（停用）"
                 clearable
                 disabled={task.isPending}
                 value={channelId}
                 onChange={setChannelId}
                 options={channels.map((channel) => ({
                   id: channel.id,
-                  name: channel.enabled ? channel.name : `${channel.name}（已禁用）`,
+                  name: channel.enabled ? channel.name : `${channel.name}（已停用）`,
                 }))}
               />
-              <Text fontSize="sm" color="fg.muted">
-                {channels.length
-                  ? '通过所选决策接口审核；不选择渠道时停用审计。'
-                  : `没有支持 ${endpoint} 端点的 API 渠道，请先添加。`}
-              </Text>
+              {!channels.length && (
+                <Text fontSize="sm" color="fg.muted">
+                  暂无支持 {endpoint} 的渠道
+                </Text>
+              )}
             </Stack>
             {channelId && (
               <FormInput
-                label="审核模型"
+                label="模型"
                 value={model}
                 onChange={(e) => setModel(e.target.value)}
                 placeholder={endpoint === '/v1/decisions' ? 'gpt-6-luna' : 'jev-latest'}
@@ -83,9 +83,9 @@ export function ModerationSettings({ settings, onClose }: { settings: Settings; 
               />
             )}
             <Field.Root invalid={Boolean(error?.fields.rules)}>
-              <Field.Label>审核规则</Field.Label>
+              <Field.Label>规则</Field.Label>
               <Textarea
-                aria-label="审核规则"
+                aria-label="规则"
                 value={rules}
                 onChange={(e) => setRules(e.target.value)}
                 placeholder={settings.defaultRules}
@@ -99,7 +99,7 @@ export function ModerationSettings({ settings, onClose }: { settings: Settings; 
         </fieldset>
         <HStack mt="5">
           <PrimaryButton type="submit" loading={task.isPending}>
-            保存设置
+            保存
           </PrimaryButton>
           <Button type="button" variant="ghost" disabled={task.isPending} onClick={onClose}>
             取消

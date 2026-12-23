@@ -166,7 +166,7 @@ export default function Playground() {
             }}
           >
             <Trash2 size={16} aria-hidden="true" />
-            清空对话
+            清空
           </Button>
         ) : (
           <Button
@@ -177,7 +177,7 @@ export default function Playground() {
             onClick={() => imageSession.clear()}
           >
             <Trash2 size={16} aria-hidden="true" />
-            清空记录
+            清空
           </Button>
         )}
       </HStack>
@@ -217,20 +217,7 @@ export default function Playground() {
               {options.isPending ? (
                 <Loading />
               ) : !messages.length ? (
-                <Flex
-                  flex="1"
-                  direction="column"
-                  align="center"
-                  justify="center"
-                  gap="3"
-                  px="4"
-                  py="8"
-                  textAlign="center"
-                >
-                  <Text color="fg.muted" fontSize="sm">
-                    {ready ? '试一试「给我讲个程序员冷笑话」' : '请先选择渠道和模型'}
-                  </Text>
-                </Flex>
+                <Flex flex="1" />
               ) : (
                 <Stack gap="8" w="full" maxW="800px" mx="auto" px={{ base: 1, md: 4 }} pt="4">
                   {messages.map((message, index) => (
@@ -253,11 +240,11 @@ export default function Playground() {
                           </Text>
                         ) : messageText(message) ? (
                           <Markdown content={messageText(message)} streaming={busy && index === messages.length - 1} />
-                        ) : (
+                        ) : !busy ? (
                           <Text color="fg.muted" fontSize="sm" lineHeight="1.9">
-                            {busy ? '等待回复…' : '未返回文字内容'}
+                            无文字内容
                           </Text>
-                        )}
+                        ) : null}
                       </Box>
                       {(message.metadata?.usage || (index === messages.length - 1 && !busy)) && (
                         <HStack maxW="full" gap="2">
@@ -305,7 +292,7 @@ export default function Playground() {
                   ))}
                   {busy && (
                     <Text role="status" color="fg.muted" fontSize="xs">
-                      {status === 'submitted' ? '正在连接…' : '正在生成…'}
+                      {status === 'submitted' ? '连接中…' : '生成中…'}
                     </Text>
                   )}
                 </Stack>
@@ -333,7 +320,7 @@ export default function Playground() {
                 <ErrorText>{formError(options.error)?.message ?? error?.message}</ErrorText>
                 {!options.isPending && !options.error && !chatChannels.length && (
                   <Text fontSize="sm" color="fg.muted">
-                    当前账号暂无可用的对话模型，请联系管理员开通渠道。
+                    暂无可用对话模型，请联系管理员。
                   </Text>
                 )}
               </Box>
@@ -412,8 +399,8 @@ export default function Playground() {
                         variant="outline"
                         size="sm"
                         borderRadius="full"
-                        aria-label="停止生成"
-                        title="停止生成"
+                        aria-label="停止"
+                        title="停止"
                         onClick={() => void stop()}
                       >
                         <Square size={14} aria-hidden="true" />
@@ -428,8 +415,8 @@ export default function Playground() {
                         size="sm"
                         px="0"
                         minW="36px"
-                        aria-label="发送消息"
-                        title="发送消息"
+                        aria-label="发送"
+                        title="发送"
                         disabled={!ready || !input.trim()}
                       >
                         <ArrowUp size={18} aria-hidden="true" />
@@ -439,18 +426,6 @@ export default function Playground() {
                 </Stack>
               </form>
             </Box>
-            <Text
-              fontSize="xs"
-              color="fg.muted"
-              textAlign="center"
-              px="2"
-              bg="bg.panel"
-              borderRadius="md"
-              alignSelf="center"
-              pointerEvents="auto"
-            >
-              Enter 发送，Shift + Enter 换行
-            </Text>
           </Stack>
         </Box>
       )}

@@ -116,7 +116,7 @@ export function GroupAccessActions({
             label={text.undo}
             danger={kind === 'grant'}
             disabled={task.isPending}
-            description={`将${kind === 'grant' ? '撤销' : '解除'}「${groupName}」中 ${granted} 个成员对「${channelName}」的${text.undoVerb}，包括单独${text.applyVerb}或经其他用户组${text.applyVerb}的${text.undoVerb}。`}
+            description={`${kind === 'grant' ? '撤销' : '解除'}「${groupName}」内 ${granted} 名成员对「${channelName}」的${text.undoVerb}（含单独或其他组${text.applyVerb}）。`}
             action={undo}
             onSuccess={refreshGrants}
           />
@@ -190,13 +190,13 @@ export function GroupChannelRow({
               </Text>
               {!channel.enabled && (
                 <Text fontSize="xs" color="fg.subtle" flexShrink="0">
-                  已禁用
+                  已停用
                 </Text>
               )}
             </HStack>
             {parentNames && parentNames.length > 0 && (
-              <Text fontSize="xs" color="fg.subtle" truncate title={`归属聚合：${parentNames.join('、')}`}>
-                归属聚合：{parentNames.join('、')}
+              <Text fontSize="xs" color="fg.subtle" truncate title={`聚合：${parentNames.join('、')}`}>
+                聚合：{parentNames.join('、')}
               </Text>
             )}
           </Stack>
@@ -233,7 +233,7 @@ export function GroupChannelRow({
               label={text.undo}
               danger={kind === 'grant'}
               disabled={task.isPending}
-              description={`将${kind === 'grant' ? '撤销' : '解除'}「${groupName}」中 ${channel.count} 个成员对「${channel.name}」的${text.undoVerb}，包括单独${text.applyVerb}或经其他用户组${text.applyVerb}的${text.undoVerb}。`}
+              description={`${kind === 'grant' ? '撤销' : '解除'}「${groupName}」内 ${channel.count} 名成员对「${channel.name}」的${text.undoVerb}（含单独或其他组${text.applyVerb}）。`}
               action={undo}
               onSuccess={refreshGrants}
             />

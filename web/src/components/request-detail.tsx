@@ -43,7 +43,7 @@ const attemptStatuses = {
   forwarding: { label: '转发中', color: 'blue.500' },
   completed: { label: '已完成', color: 'green.500' },
   failed: { label: '失败', color: 'red.500' },
-  unknown: { label: '执行结果待核对', color: 'orange.400' },
+  unknown: { label: '待核对', color: 'orange.400' },
 } satisfies Record<Detail['attempts'][number]['status'], { label: string; color: string }>;
 
 const priceCategories: Record<string, string> = {
@@ -177,8 +177,8 @@ function MetricsStrip({ detail, summary }: { detail: Detail; summary?: RequestIt
     items.push(
       { label: '请求张数', value: String(detail.reservation.requestedImages ?? '—') },
       { label: '实际张数', value: detail.usage?.generatedImages ?? '待确认' },
-      { label: '尺寸', value: String(detail.reservation.imageSize ?? '上游默认') },
-      { label: '质量', value: String(detail.reservation.imageQuality ?? '上游默认') },
+      { label: '尺寸', value: String(detail.reservation.imageSize ?? '默认') },
+      { label: '质量', value: String(detail.reservation.imageQuality ?? '默认') },
     );
   }
   if (!items.length) return null;
@@ -358,7 +358,7 @@ function PreviewItemsTable({
           _hover={{ color: textColor, bg: 'transparent' }}
           onClick={() => setShowZero((prev) => !prev)}
         >
-          {showZero ? '隐藏零用量项目' : `显示 ${zeroCount} 项零用量项目`}
+          {showZero ? '隐藏零用量' : `显示 ${zeroCount} 项零用量`}
         </Button>
       )}
     </Stack>
@@ -389,7 +389,7 @@ function LedgerSection({
       >
         <Text fontWeight="500">关联流水</Text>
         <Text fontSize="xs" color="fg.subtle">
-          无关联流水
+          无
         </Text>
       </Flex>
     );
@@ -412,7 +412,7 @@ function LedgerSection({
           <span>关联流水</span>
         </HStack>
         <Text as="span" fontSize="xs" fontWeight="400" color="fg.muted" fontVariantNumeric="tabular-nums">
-          {ledger.length} 条记录
+          {ledger.length} 条
         </Text>
       </Button>
       {open && (
@@ -574,7 +574,7 @@ export function RequestDetail({
                   </Stack>
                   <Stack gap="0.5" align={{ base: 'start', sm: 'end' }} flexShrink="0">
                     <Text fontSize="xs" color="fg.muted">
-                      扣费金额
+                      扣费
                     </Text>
                     <Text
                       fontSize="2xl"
@@ -588,11 +588,20 @@ export function RequestDetail({
                       {r.charged === null ? '—' : `${symbol}${displayMoney(r.charged)}`}
                     </Text>
                     {(!isZeroMoney(r.held) || !isZeroMoney(r.reserved)) && (
-                      <Text fontSize="xs" color="fg.muted" fontVariantNumeric="tabular-nums">
-                        {!isZeroMoney(r.held) && `冻结 ${symbol}${displayMoney(r.held)}`}
-                        {!isZeroMoney(r.held) && !isZeroMoney(r.reserved) && ' · '}
-                        {!isZeroMoney(r.reserved) && `原预占 ${symbol}${displayMoney(r.reserved)}`}
-                      </Text>
+                      <HStack gap="2.5" fontSize="xs" color="fg.muted" fontVariantNumeric="tabular-nums">
+                        {!isZeroMoney(r.held) && (
+                          <Text as="span">
+                            冻结 {symbol}
+                            {displayMoney(r.held)}
+                          </Text>
+                        )}
+                        {!isZeroMoney(r.reserved) && (
+                          <Text as="span">
+                            预占 {symbol}
+                            {displayMoney(r.reserved)}
+                          </Text>
+                        )}
+                      </HStack>
                     )}
                   </Stack>
                 </Flex>
@@ -630,10 +639,10 @@ export function RequestDetail({
                         >
                           <HStack gap="2" color="orange.fg" fontSize="sm">
                             <CircleAlert size={15} aria-hidden="true" style={{ flexShrink: 0 }} />
-                            <Text fontWeight="500">该请求等待核对费用</Text>
+                            <Text fontWeight="500">费用待核对</Text>
                           </HStack>
                           <PrimaryButton size="xs" onClick={() => onBilling('resolve')}>
-                            核对费用
+                            核对
                           </PrimaryButton>
                         </HStack>
                       )}
@@ -646,7 +655,7 @@ export function RequestDetail({
 
                       {r.usageEstimate && (
                         <Notice tone="orange">
-                          <Text>客户端断连，用量按上游报告和已收到的内容估算，可能与上游最终账单存在差异。</Text>
+                          <Text>客户端断连，用量为估算值，可能与最终账单有差异。</Text>
                           {r.usage?.cacheReadTokens === null && <Text fontWeight="500">缓存用量未知。</Text>}
                         </Notice>
                       )}
@@ -721,7 +730,7 @@ export function RequestDetail({
                                 r.preview &&
                                 !r.usageFinal && (
                                   <Badge size="sm" colorPalette="gray">
-                                    用量未最终确认
+                                    待确认
                                   </Badge>
                                 )
                               )}
@@ -779,12 +788,12 @@ export function RequestDetail({
 
                           {r.pricing?.source === 'administrator_amount' && (
                             <Text fontSize="sm" color="fg.muted">
-                              已按管理员核对费用结算，依据：{String(r.pricing.reason)}
+                              人工核对：{String(r.pricing.reason)}
                             </Text>
                           )}
                           {r.pricing?.source === 'no_usage_reported' && (
                             <Text fontSize="sm" color="fg.muted">
-                              上游未报告用量，已按 0 结算。
+                              无上游用量，按 0 结算。
                             </Text>
                           )}
                           <ErrorText>{r.previewError}</ErrorText>

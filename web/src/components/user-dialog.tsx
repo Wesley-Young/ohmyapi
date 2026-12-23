@@ -59,12 +59,12 @@ function ResetPassword({ userId }: { userId: string }) {
             maxLength={1024}
             required
             error={error?.fields.password?.[0]}
-            helper="至少 8 个字符；会话和 API Key 将失效"
+            helper="至少 8 位；重置后会话和 API Key 失效"
           />
           <ErrorText>{error?.message}</ErrorText>
           {task.isSuccess && (
             <Text role="status" fontSize="sm">
-              密码已重置
+              已重置
             </Text>
           )}
           <PrimaryButton type="submit" size="sm" alignSelf="start" loading={task.isPending}>
@@ -98,7 +98,7 @@ function RenameUsername({ userId, value }: { userId: string; value: string }) {
       >
         <Stack gap="4" maxW="400px">
           <FormInput
-            label="登录用户名"
+            label="用户名"
             value={draft}
             autoComplete="off"
             required
@@ -109,7 +109,6 @@ function RenameUsername({ userId, value }: { userId: string; value: string }) {
               task.reset();
             }}
             error={error?.fields.username?.[0]}
-            helper="3–64 位小写字母、数字、点、下划线或连字符；会话和 API Key 不受影响"
           />
           <ErrorText>{error?.fields.username ? undefined : error?.message}</ErrorText>
           {task.isSuccess && (
@@ -144,7 +143,7 @@ function ConcurrencyLimit({ userId, value, fallback }: { userId: string; value: 
       >
         <Stack gap="4" maxW="400px">
           <FormInput
-            label="同时进行的请求数"
+            label="并发上限"
             type="number"
             min={1}
             max={1000}
@@ -155,7 +154,7 @@ function ConcurrencyLimit({ userId, value, fallback }: { userId: string; value: 
               task.reset();
             }}
             error={error?.fields.maxConcurrent?.[0]}
-            helper={`1–1000，留空使用全局配置（${fallback}）`}
+            helper={`留空沿用全局默认（${fallback}）`}
           />
           <ErrorText>{error?.message}</ErrorText>
           {task.isSuccess && (
@@ -194,15 +193,10 @@ function Account({ user, onDeleted }: { user: AccountUser; onDeleted: () => void
         {user.role === 'user' && (
           <SettingRow
             title="状态"
-            hint={
-              active ? '目前启用，禁用后会话失效，API Key 暂停访问' : '目前禁用，启用后可重新登录并使用未撤销的 API Key'
-            }
             action={
               <ConfirmAction
-                label={active ? '禁用用户' : '启用用户'}
-                description={
-                  active ? '该用户的会话将失效，API Key 将暂停访问。' : '重新允许该用户登录及使用尚未撤销的 API Key。'
-                }
+                label={active ? '停用' : '启用'}
+                description={active ? '停用后会话失效，API Key 暂停访问。' : '启用后可重新登录并使用未撤销的 API Key。'}
                 action={async () => {
                   await trpcClient.admin.users.setStatus.mutate({ userId, status: active ? 'disabled' : 'active' });
                   await refreshUser(userId);
@@ -214,11 +208,10 @@ function Account({ user, onDeleted }: { user: AccountUser; onDeleted: () => void
         {user.role === 'user' && (
           <SettingRow
             title="登录会话"
-            hint="强制重新登录，API Key 不受影响"
             action={
               <ConfirmAction
                 label="退出所有会话"
-                description="该用户需要重新登录，API Key 不受影响。"
+                description="强制该用户重新登录，API Key 不受影响。"
                 action={async () => {
                   await trpcClient.admin.users.revokeSessions.mutate({ userId });
                   await refreshUser(userId);
@@ -227,15 +220,11 @@ function Account({ user, onDeleted }: { user: AccountUser; onDeleted: () => void
             }
           />
         )}
-        <SettingRow
-          title="角色"
-          hint={user.role === 'admin' ? '降级后失去管理员权限' : '提升后可管理用户、渠道、定价和余额'}
-          action={<UserRoleAction user={user} />}
-        />
+        <SettingRow title="角色" action={<UserRoleAction user={user} />} />
         <Stack gap="2">
           <SettingRow
             title="允许透支"
-            hint="开启后，可用余额为零或负数仍可发起请求，按实际用量正常扣费"
+            hint="余额不足时仍可发起请求"
             action={
               <Switch.Root
                 size="sm"
@@ -253,13 +242,12 @@ function Account({ user, onDeleted }: { user: AccountUser; onDeleted: () => void
         </Stack>
         {user.role === 'user' && (
           <SettingRow
-            title="删除用户"
-            hint="会话和 API Key 失效，余额、请求与流水保留"
+            title="删除账号"
             action={
               <ConfirmAction
-                label="删除用户"
+                label="删除"
                 danger
-                description={`删除用户「${user.username}」后，其会话和所有 API Key 将失效。余额、历史请求与流水保留。`}
+                description={`删除「${user.username}」将使其会话和 API Key 失效，余额与历史记录保留。`}
                 action={() => trpcClient.admin.users.delete.mutate({ userId })}
                 onSuccess={async () => {
                   await refreshUser(userId);
@@ -331,7 +319,7 @@ export function UserDialog({ userId, onClose }: { userId: string; onClose: () =>
           { value: 'blocks' as const, label: '渠道屏蔽', count: blocks.data?.length },
         ]
       : []),
-    { value: 'wallet', label: '钱包流水' },
+    { value: 'wallet', label: '钱包' },
   ];
   const activeTab = tabs.some((item) => item.value === tab) ? tab : 'account';
   const errorMessage = formError(user.error ?? wallet.error)?.message;
@@ -387,7 +375,7 @@ export function UserDialog({ userId, onClose }: { userId: string; onClose: () =>
                 {user.data && (
                   <HStack gap="2.5" flexShrink="0" flexWrap="wrap">
                     {(user.data.deleted || user.data.status === 'disabled') && (
-                      <Badge colorPalette="gray">{user.data.deleted ? '已删除' : '已禁用'}</Badge>
+                      <Badge colorPalette="gray">{user.data.deleted ? '已删除' : '已停用'}</Badge>
                     )}
                     <HStack gap="1" fontSize="xs" color="fg.muted">
                       {user.data.role === 'admin' && <Shield size={12} aria-hidden="true" />}
@@ -479,13 +467,6 @@ export function UserDialog({ userId, onClose }: { userId: string; onClose: () =>
                             ),
                           },
                           { label: '创建时间', value: localDate(user.data.createdAt) },
-                          {
-                            label: '并发上限',
-                            value:
-                              user.data.maxConcurrent === null
-                                ? `${user.data.defaultMaxConcurrent}（全局默认）`
-                                : `${user.data.maxConcurrent}（自定义）`,
-                          },
                         ]}
                       />
                       <Account user={user.data} onDeleted={onClose} />

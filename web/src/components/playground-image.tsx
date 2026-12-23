@@ -289,10 +289,10 @@ export function PlaygroundImage({
             <Upload size={22} aria-hidden="true" />
           </Flex>
           <Text fontSize="md" fontWeight="600" color="fg">
-            松开以添加图片进行编辑
+            松开添加图片
           </Text>
           <Text fontSize="xs" color="fg.muted">
-            支持 PNG、JPEG、WebP、GIF，单次最多 {MAX_IMAGE_SOURCES} 张，总大小不超过 24 MB
+            最多 {MAX_IMAGE_SOURCES} 张，总计不超过 24 MB
           </Text>
         </Flex>
       )}
@@ -316,28 +316,7 @@ export function PlaygroundImage({
           {loadingOptions ? (
             <Loading />
           ) : !turns.length ? (
-            <Flex flex="1" direction="column" align="center" justify="center" gap="4" px="4" py="8" textAlign="center">
-              <Text color="fg.muted" fontSize="sm">
-                {ready
-                  ? '输入描述生成图片，或上传、拖放图片进行编辑'
-                  : !optionsError && !channels.length
-                    ? '当前账号暂无可用的生图模型，请联系管理员开通渠道'
-                    : '请先选择渠道和模型'}
-              </Text>
-              {ready && (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  borderRadius="full"
-                  disabled={busy}
-                  onClick={() => fileInput.current?.click()}
-                >
-                  <Upload size={14} aria-hidden="true" />
-                  上传图片编辑
-                </Button>
-              )}
-            </Flex>
+            <Flex flex="1" />
           ) : (
             <Stack gap="8" w="full" maxW="800px" mx="auto" px={{ base: 1, md: 4 }} pt="4">
               {turns.map((turn) => (
@@ -364,9 +343,7 @@ export function PlaygroundImage({
                                 _hover={{ borderColor: 'border.emphasized' }}
                                 _focusVisible={{ outline: `2px solid ${brandColor}`, outlineOffset: '2px' }}
                                 aria-label={`查看原图 ${source.name}`}
-                                onClick={() =>
-                                  setPreview({ src: source.src, title: source.name, subtitle: '编辑原图' })
-                                }
+                                onClick={() => setPreview({ src: source.src, title: source.name })}
                               >
                                 <Image src={source.src} alt={source.name} w="56px" h="56px" objectFit="cover" />
                               </Button>
@@ -416,7 +393,7 @@ export function PlaygroundImage({
                       >
                         <Spinner size="sm" color="fg.muted" />
                         <Text fontSize="xs" color="fg.muted">
-                          {turn.operation === 'edit' ? '正在编辑图片…' : '正在生成图片…'}
+                          {turn.operation === 'edit' ? '编辑中…' : '生成中…'}
                         </Text>
                       </Flex>
                     ) : turn.status === 'error' ? (
@@ -450,7 +427,7 @@ export function PlaygroundImage({
                                 cursor="zoom-in"
                                 bg="bg.subtle"
                                 _focusVisible={{ outline: `2px solid ${brandColor}`, outlineOffset: '-2px' }}
-                                aria-label={`放大查看图片 ${imageIndex + 1}`}
+                                aria-label={`查看图片 ${imageIndex + 1}`}
                                 onClick={() =>
                                   setPreview({
                                     src: image.src,
@@ -486,14 +463,14 @@ export function PlaygroundImage({
                                   onClick={() => startEditingImage(image)}
                                 >
                                   <Pencil size={13} aria-hidden="true" />
-                                  继续编辑
+                                  编辑
                                 </Button>
                                 <HStack gap="1">
                                   <IconButton
                                     variant="ghost"
                                     size="xs"
                                     color="fg.muted"
-                                    aria-label="查看大图"
+                                    aria-label="放大"
                                     onClick={() =>
                                       setPreview({
                                         src: image.src,
@@ -509,7 +486,7 @@ export function PlaygroundImage({
                                     variant="ghost"
                                     size="xs"
                                     color="fg.muted"
-                                    aria-label="下载图片"
+                                    aria-label="下载"
                                     onClick={() => void downloadGeneratedImage(image)}
                                   >
                                     <Download size={13} aria-hidden="true" />
@@ -569,7 +546,7 @@ export function PlaygroundImage({
                           variant="ghost"
                           size="xs"
                           color="fg.muted"
-                          aria-label={turn.operation === 'edit' ? '重新编辑' : '重新生成'}
+                          aria-label="重试"
                           disabled={busy || !ready}
                           onClick={() => retryTurn(turn)}
                         >
@@ -606,7 +583,7 @@ export function PlaygroundImage({
             <ErrorText>{formError(optionsError)?.message ?? uploadError}</ErrorText>
             {!loadingOptions && !optionsError && !channels.length && (
               <Text fontSize="sm" color="fg.muted">
-                当前账号暂无可用的生图模型，请联系管理员开通渠道。
+                暂无可用生图模型，请联系管理员。
               </Text>
             )}
           </Box>
@@ -633,10 +610,10 @@ export function PlaygroundImage({
                   <HStack justify="space-between" gap="2">
                     <HStack gap="2">
                       <Badge size="xs" variant="subtle" colorPalette="purple">
-                        编辑模式
+                        编辑
                       </Badge>
                       <Text fontSize="xs" color="fg.muted">
-                        已选 {draftSources.length} 张原图
+                        {draftSources.length} 张原图
                       </Text>
                     </HStack>
                     <Button
@@ -650,7 +627,7 @@ export function PlaygroundImage({
                         session.clearDraftSources();
                       }}
                     >
-                      退出编辑
+                      退出
                     </Button>
                   </HStack>
                   <HStack gap="2" flexWrap="wrap">
@@ -670,8 +647,8 @@ export function PlaygroundImage({
                           bg="bg.subtle"
                           cursor="zoom-in"
                           _focusVisible={{ outline: `2px solid ${brandColor}`, outlineOffset: '2px' }}
-                          aria-label={`预览待编辑图片 ${source.name}`}
-                          onClick={() => setPreview({ src: source.src, title: source.name, subtitle: '待编辑图片' })}
+                          aria-label={`预览 ${source.name}`}
+                          onClick={() => setPreview({ src: source.src, title: source.name })}
                         >
                           <Image src={source.src} alt={source.name} w="56px" h="56px" objectFit="cover" />
                         </Button>
@@ -709,8 +686,8 @@ export function PlaygroundImage({
                         h="56px"
                         p="0"
                         borderRadius="lg"
-                        aria-label="继续添加参考图"
-                        title="继续添加参考图"
+                        aria-label="添加图片"
+                        title="添加图片"
                         disabled={busy}
                         onClick={() => fileInput.current?.click()}
                       >
@@ -728,7 +705,7 @@ export function PlaygroundImage({
                 value={input}
                 onChange={(event) => setInput(event.target.value)}
                 onPaste={handlePaste}
-                placeholder={operation === 'edit' ? '描述想要对图片进行的修改…' : '描述想要生成的图片…'}
+                placeholder={operation === 'edit' ? '描述修改内容…' : '描述画面内容…'}
                 disabled={!ready || busy}
                 rows={1}
                 minW="0"
@@ -755,8 +732,8 @@ export function PlaygroundImage({
                   size="sm"
                   borderRadius="full"
                   color="fg.muted"
-                  aria-label="上传图片进行编辑"
-                  title="上传图片进行编辑"
+                  aria-label="上传图片"
+                  title="上传图片"
                   disabled={busy || loadingOptions || draftSources.length >= MAX_IMAGE_SOURCES}
                   onClick={() => fileInput.current?.click()}
                 >
@@ -789,8 +766,8 @@ export function PlaygroundImage({
                       flexShrink="1"
                       minW="0"
                       disabled={busy || loadingOptions}
-                      aria-label="生图参数"
-                      title="生图参数"
+                      aria-label="参数"
+                      title="参数"
                     >
                       <SlidersHorizontal size={14} aria-hidden="true" style={{ flexShrink: 0 }} />
                       <Text truncate>{activeParams.length ? activeParams.join(' · ') : '参数'}</Text>
@@ -810,10 +787,10 @@ export function PlaygroundImage({
                         <Stack gap="4">
                           <Stack gap="1.5">
                             <Text fontSize="xs" fontWeight="500" color="fg.muted">
-                              生成数量
+                              数量
                             </Text>
                             <ViewSwitch
-                              label="生成数量"
+                              label="数量"
                               items={countOptions}
                               value={String(n) as '1' | '2' | '4'}
                               onChange={(value) => setN(Number(value))}
@@ -845,7 +822,7 @@ export function PlaygroundImage({
                               质量
                             </Text>
                             <ViewSwitch
-                              label="图像质量"
+                              label="质量"
                               items={qualityOptions}
                               value={quality as '' | 'low' | 'medium' | 'high'}
                               onChange={setQuality}
@@ -864,8 +841,8 @@ export function PlaygroundImage({
                     variant="outline"
                     size="sm"
                     borderRadius="full"
-                    aria-label="停止生成"
-                    title="停止生成"
+                    aria-label="停止"
+                    title="停止"
                     onClick={() => session.stop()}
                   >
                     <Square size={14} aria-hidden="true" />
@@ -880,8 +857,8 @@ export function PlaygroundImage({
                     size="sm"
                     px="0"
                     minW="36px"
-                    aria-label={operation === 'edit' ? '编辑图片' : '生成图片'}
-                    title={operation === 'edit' ? '编辑图片' : '生成图片'}
+                    aria-label={operation === 'edit' ? '编辑' : '生成'}
+                    title={operation === 'edit' ? '编辑' : '生成'}
                     disabled={!ready || !input.trim()}
                   >
                     <ArrowUp size={18} aria-hidden="true" />
@@ -891,18 +868,6 @@ export function PlaygroundImage({
             </Stack>
           </form>
         </Box>
-        <Text
-          fontSize="xs"
-          color="fg.muted"
-          textAlign="center"
-          px="2"
-          bg="bg.panel"
-          borderRadius="md"
-          alignSelf="center"
-          pointerEvents="auto"
-        >
-          Enter 发送，Shift + Enter 换行，支持拖放或粘贴图片编辑
-        </Text>
       </Stack>
 
       <Dialog.Root
@@ -966,7 +931,7 @@ export function PlaygroundImage({
                           onClick={() => startEditingImage(generated)}
                         >
                           <Pencil size={14} aria-hidden="true" />
-                          继续编辑
+                          编辑
                         </Button>
                       </>
                     );

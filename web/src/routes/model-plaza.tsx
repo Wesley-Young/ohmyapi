@@ -58,9 +58,7 @@ export default function ModelPlaza() {
     <Stack gap="7" minW="0">
       <Title action={<ViewSwitch label="浏览方式" items={views} value={view} onChange={setView} />}>模型广场</Title>
       <Text fontSize="sm" color="fg.muted">
-        {view === 'models'
-          ? '展示默认规则下的最低配置价格，已包含渠道倍率。实际价格以命中的计费规则和倍率为准。'
-          : '展示所选渠道的默认价格，已包含渠道倍率。'}
+        价格已含渠道倍率
       </Text>
       {(admin || all.length > 0) && (
         <Flex gap="4" direction={{ base: 'column', md: 'row' }}>
@@ -77,7 +75,7 @@ export default function ModelPlaza() {
             >
               <Switch.HiddenInput />
               <Switch.Control />
-              <Switch.Label>只展示公开渠道</Switch.Label>
+              <Switch.Label>仅公开渠道</Switch.Label>
             </Switch.Root>
           )}
         </Flex>
@@ -147,19 +145,6 @@ export default function ModelPlaza() {
                             </Text>
                           )}
                         </Stack>
-                        {channel.multiplier !== channel.maxMultiplier && (
-                          <Text
-                            px="4"
-                            py="2"
-                            bg="bg.subtle"
-                            borderBottomWidth="1px"
-                            borderColor="border.muted"
-                            fontSize="xs"
-                            color="fg.muted"
-                          >
-                            价格区间已包含渠道倍率，实际价格取决于本次请求的适用倍率。
-                          </Text>
-                        )}
                         <PlazaRules outputKind={model.outputKind} rules={channel.rules} symbol={symbol} embedded />
                       </Box>
                     ))}
@@ -170,11 +155,7 @@ export default function ModelPlaza() {
           </PlazaPriceTables>
         ) : (
           <Text py="8" color="fg.muted" fontSize="sm">
-            {available.length
-              ? '没有匹配的模型。'
-              : admin && publicOnly
-                ? '公开渠道暂无已定价的可用模型。'
-                : '暂无已定价的可用模型。'}
+            {available.length ? '无匹配模型' : admin && publicOnly ? '公开渠道暂无模型' : '暂无模型'}
           </Text>
         ))
       )}

@@ -391,7 +391,7 @@ export function ConfirmAction({
             <Dialog.Footer>
               <Dialog.CloseTrigger asChild>
                 <Button variant="ghost" disabled={task.isPending}>
-                  关闭
+                  取消
                 </Button>
               </Dialog.CloseTrigger>
               <PrimaryButton
@@ -399,7 +399,7 @@ export function ConfirmAction({
                 onClick={() => task.mutate()}
                 {...(danger ? { bg: 'red.600', _hover: { bg: 'red.700' } } : {})}
               >
-                确认{label}
+                {label}
               </PrimaryButton>
             </Dialog.Footer>
           </Dialog.Content>

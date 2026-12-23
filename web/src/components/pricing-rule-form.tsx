@@ -29,7 +29,7 @@ export function RuleForm({
   const time = ['time', 'combined'].includes(rule.kind);
   const set = <K extends keyof Rule>(key: K, value: Rule[K]) => setRule((r) => ({ ...r, [key]: value }));
   return (
-    <FormDialog open title="价格规则" onClose={close} busy={busy}>
+    <FormDialog open title="定价规则" onClose={close} busy={busy}>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -48,7 +48,7 @@ export function RuleForm({
       >
         <Stack gap="5">
           <FormInput
-            label="规则名称"
+            label="名称"
             value={rule.label}
             onChange={(e) => set('label', e.target.value)}
             required
@@ -78,14 +78,14 @@ export function RuleForm({
           {context && (
             <Grid templateColumns={{ base: '1fr', sm: '1fr 1fr' }} gap="4">
               <FormInput
-                label="最小上下文 Token（含）"
+                label="最小上下文（含）"
                 inputMode="numeric"
                 value={rule.contextMin ?? ''}
                 required
                 onChange={(e) => set('contextMin', e.target.value)}
               />
               <FormInput
-                label="最大上下文 Token（不含）"
+                label="最大上下文（不含）"
                 inputMode="numeric"
                 value={rule.contextMax ?? ''}
                 placeholder="无上限"
@@ -135,29 +135,21 @@ export function RuleForm({
                   }}
                   required
                   placeholder="24:00"
-                  helper="HH:mm，允许 24:00；早于开始时间表示跨午夜"
                 />
               </Grid>
               <Text fontSize="xs" color="fg.muted">
-                Asia/Shanghai；跨午夜按所选星期的开始日计算。
+                上海时间，结束早于开始视为跨日（按起始日计）
               </Text>
             </>
           )}
-          {!byImage && (
-            <Text fontSize="sm" color="fg.muted">
-              Token
-              单价按每百万，搜索单价按每千次调用，最多六位小数。缓存价格留空表示未配置，搜索价格留空使用模型默认值，填写
-              0 表示免费。
-            </Text>
-          )}
           <Grid templateColumns={{ base: '1fr', sm: '1fr 1fr' }} gap="4">
             {(byImage
-              ? ([['imagePrice', '每张单价']] as const)
+              ? ([['imagePrice', '单价 / 张']] as const)
               : ([
-                  ['inputPrice', '普通输入单价'],
-                  ['outputPrice', '输出单价'],
-                  ['cacheReadPrice', '缓存读取单价'],
-                  ['cacheWritePrice', '缓存写入单价'],
+                  ['inputPrice', '输入 / 百万'],
+                  ['outputPrice', '输出 / 百万'],
+                  ['cacheReadPrice', '缓存读 / 百万'],
+                  ['cacheWritePrice', '缓存写 / 百万'],
                   ['webSearchPrice', 'Web Search / 千次'],
                   ['webSearchPreviewPrice', 'Web Search Preview / 千次'],
                 ] as const)
@@ -170,14 +162,9 @@ export function RuleForm({
                 value={rule[key] ?? ''}
                 placeholder={
                   key === 'webSearchPrice' || key === 'webSearchPreviewPrice'
-                    ? (searchDefaults[key] ?? undefined)
-                    : undefined
-                }
-                helper={
-                  key === 'webSearchPrice' || key === 'webSearchPreviewPrice'
-                    ? searchDefaults[key] === null
-                      ? '该模型无默认搜索价格'
-                      : `默认 ${searchDefaults[key]} / 千次`
+                    ? searchDefaults[key]
+                      ? `默认 ${searchDefaults[key]}`
+                      : undefined
                     : undefined
                 }
                 onChange={(e) =>
@@ -189,7 +176,7 @@ export function RuleForm({
           <ErrorText>{localError ?? error}</ErrorText>
           <HStack>
             <PrimaryButton type="submit" loading={busy}>
-              保存规则
+              保存
             </PrimaryButton>
             <Button variant="ghost" disabled={busy} onClick={close}>
               取消

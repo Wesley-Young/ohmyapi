@@ -10,10 +10,12 @@ export function Tooltip({
   content,
   children,
   triggerId,
+  hideAbove,
 }: {
   content: string;
   children: ReactNode;
   triggerId?: string;
+  hideAbove?: 'md';
 }) {
   return (
     <ChakraTooltip.Root
@@ -24,7 +26,7 @@ export function Tooltip({
     >
       <ChakraTooltip.Trigger asChild>{children}</ChakraTooltip.Trigger>
       <Portal>
-        <ChakraTooltip.Positioner>
+        <ChakraTooltip.Positioner display={hideAbove ? { base: undefined, [hideAbove]: 'none' } : undefined}>
           <ChakraTooltip.Content maxW="xs">{content}</ChakraTooltip.Content>
         </ChakraTooltip.Positioner>
       </Portal>

@@ -17,7 +17,7 @@ export type CatalogChannel = RouterOutputs['admin']['catalog']['list']['channels
 export type ResponsesWebsocketMode = CatalogChannel['responsesWebsocketMode'];
 export const responsesWebsocketModeLabels = {
   off: '关闭',
-  passthrough: '直通透传',
+  passthrough: '透传',
 } satisfies Record<ResponsesWebsocketMode, string>;
 export type ResponsesRequestCompression = CatalogChannel['responsesRequestCompression'];
 export const responsesRequestCompressionLabels = {

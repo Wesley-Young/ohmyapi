@@ -83,19 +83,19 @@ function fieldSummary(source: CatalogChannel, field: SyncField): string {
     }
     case 'moderation': {
       const { samplePpm, dailyFloor, includeOutput } = source.moderation;
-      if (samplePpm <= 0 && dailyFloor <= 0) return '未启用抽样';
+      if (samplePpm <= 0 && dailyFloor <= 0) return '未启用';
       return [
         samplePpm > 0 && `抽样 ${ppmToPercent(samplePpm)}%`,
-        dailyFloor > 0 && `每用户每天保底 ${dailyFloor} 个会话`,
+        dailyFloor > 0 && `每日保底 ${dailyFloor} 会话`,
         includeOutput && '含模型输出',
       ]
         .filter(Boolean)
         .join('，');
     }
     case 'visibility':
-      return source.isPublic ? '公开渠道' : '非公开渠道';
+      return source.isPublic ? '公开' : '非公开';
     case 'proxy':
-      return source.proxyUrl ? '已配置代理' : '直连 / 无代理';
+      return source.proxyUrl ? '已配置代理' : '直连';
   }
 }
 
@@ -452,7 +452,7 @@ export function ChannelSyncDialog({
                       同步内容
                     </Text>
                     <Text fontSize="xs" color="fg.muted">
-                      仅覆盖勾选的配置项；渠道名称、订阅凭据与启停状态保持不变。
+                      名称、凭据与启停状态不变
                     </Text>
                   </Stack>
                   <Box borderWidth="1px" borderColor="border" borderRadius="xl" overflow="hidden">

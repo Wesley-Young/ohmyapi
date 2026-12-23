@@ -59,16 +59,15 @@ function ChannelPrices({ channel, symbol }: { channel: Channel; symbol: string }
           >
             <Stack gap="4">
               <PlazaModelMeta
-                multiplier={{ min: offer.multiplier, max: offer.maxMultiplier }}
+                multiplier={
+                  offer.multiplier !== channel.multiplier || offer.maxMultiplier !== channel.maxMultiplier
+                    ? { min: offer.multiplier, max: offer.maxMultiplier }
+                    : undefined
+                }
                 inputTokenLimit={model.outputKind === 'text' ? model.inputTokenLimit : undefined}
                 outputTokenLimit={model.outputKind === 'text' ? model.outputTokenLimit : undefined}
                 endpoints={offer.endpoints}
               />
-              {offer.multiplier !== offer.maxMultiplier && (
-                <Text fontSize="xs" color="fg.muted">
-                  价格区间已包含渠道倍率，实际价格取决于本次请求的适用倍率。
-                </Text>
-              )}
               <PlazaRules outputKind={model.outputKind} rules={offer.rules} symbol={symbol} />
             </Stack>
           </PlazaPriceRow>
@@ -93,7 +92,7 @@ export function PlazaChannels({
   if (!selected)
     return (
       <Text color="fg.muted" fontSize="sm">
-        暂无可用渠道。
+        暂无渠道
       </Text>
     );
   return (
@@ -113,7 +112,7 @@ export function PlazaChannels({
         p="2"
       >
         <Heading as="h2" size="sm" px="3" pt="1">
-          可用渠道{' '}
+          渠道{' '}
           <Text as="span" color="fg.muted" fontWeight="400">
             ({channels.length})
           </Text>

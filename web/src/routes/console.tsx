@@ -78,7 +78,7 @@ export default function Console() {
             end: false,
             icon: 'channelHealth' as const,
             badge: channelHealthAlerts,
-            badgeLabel: '条待确认异常',
+            badgeLabel: '条待确认',
           },
           { to: '/console/models', label: '模型', end: false, icon: 'models' as const },
           { to: '/console/users', label: '用户', end: false, icon: 'users' as const },
@@ -89,7 +89,7 @@ export default function Console() {
             end: false,
             icon: 'moderation' as const,
             badge: moderationAlerts,
-            badgeLabel: '条待确认预警',
+            badgeLabel: '条待确认',
           },
         ]
       : []),
@@ -145,7 +145,7 @@ export default function Console() {
             {links.map((link) => {
               const name = link.badge ? `${link.label}，${link.badge} ${link.badgeLabel}` : link.label;
               return (
-                <Tooltip key={link.to} content={name}>
+                <Tooltip key={link.to} content={name} hideAbove="md">
                   <NavLink
                     to={link.to}
                     end={link.end}
@@ -185,7 +185,7 @@ export default function Console() {
             })}
           </Stack>
           <Box mt="auto">
-            <Tooltip content="关于">
+            <Tooltip content="关于" hideAbove="md">
               <RouterLink to="/about" aria-label="关于" style={{ display: 'block', borderRadius: '8px' }}>
                 <HStack
                   gap="3"

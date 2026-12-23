@@ -119,7 +119,7 @@ export function ModelImport({
   }
 
   return (
-    <FormDialog open title="从 models.dev 导入模型" onClose={close} busy={task.isPending} size="xl">
+    <FormDialog open title="从 models.dev 导入" onClose={close} busy={task.isPending} size="xl">
       <form
         onSubmit={(event) => {
           event.preventDefault();
@@ -183,7 +183,7 @@ export function ModelImport({
               >
                 2
               </Box>
-              <Text as="span">预览定价与预设</Text>
+              <Text as="span">确认定价</Text>
             </HStack>
             <Text color="fg.muted" ms="auto" fontVariantNumeric="tabular-nums">
               已选 {selected.length} / 100
@@ -193,16 +193,16 @@ export function ModelImport({
             <>
               <Grid templateColumns={{ base: '1fr', sm: 'minmax(0, 1fr) minmax(0, 1fr)' }} gap="4">
                 <FormInput
-                  label="搜索模型"
+                  label="搜索"
                   value={search}
-                  placeholder="模型名称或供应商"
+                  placeholder="名称或供应商"
                   onChange={(event) => {
                     setSearch(event.target.value);
                     setPage(0);
                   }}
                 />
                 <SelectField
-                  label="供应商（留空显示全部）"
+                  label="供应商"
                   placeholder="全部供应商"
                   clearable
                   value={providerId}
@@ -213,25 +213,20 @@ export function ModelImport({
                   }}
                 />
               </Grid>
-              <HStack justify="space-between" flexWrap="wrap" gap="2">
-                <Text fontSize="xs" color="fg.muted">
-                  每个模型可选择一个供应商，同名模型会更新配置。
-                </Text>
-                <HStack>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    disabled={!selected.length}
-                    onClick={() => setSelection([])}
-                  >
-                    清空选择
-                  </Button>
-                </HStack>
+              <HStack justify="end" flexWrap="wrap" gap="2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  disabled={!selected.length}
+                  onClick={() => setSelection([])}
+                >
+                  清空
+                </Button>
               </HStack>
               {selection === undefined && defaultSources.size > 100 && (
                 <Text fontSize="xs" color="fg.muted">
-                  匹配 {defaultSources.size} 个未定价模型，本轮默认选中前 100 个。
+                  共 {defaultSources.size} 个未定价模型，已默认选中前 100 个
                 </Text>
               )}
               {source.isPending ? (
@@ -255,7 +250,7 @@ export function ModelImport({
                     <Table.Root size="sm" whiteSpace="nowrap" stickyHeader>
                       <Table.Header>
                         <Table.Row>
-                          <Table.ColumnHeader>选择</Table.ColumnHeader>
+                          <Table.ColumnHeader w="10" aria-label="选择" />
                           <Table.ColumnHeader>模型</Table.ColumnHeader>
                           <Table.ColumnHeader>供应商</Table.ColumnHeader>
                         </Table.Row>
@@ -295,19 +290,20 @@ export function ModelImport({
                                   )}
                                   {(alreadyExists || otherSource) && (
                                     <HStack gap="2.5" flexWrap="wrap" fontSize="xs">
-                                      {unpriced.has(model.name) && (
+                                      {unpriced.has(model.name) ? (
                                         <Text as="span" color="fg.warning" fontWeight="500">
                                           未定价
                                         </Text>
-                                      )}
-                                      {alreadyExists && (
-                                        <Text as="span" color="fg.muted">
-                                          已有模型
-                                        </Text>
+                                      ) : (
+                                        alreadyExists && (
+                                          <Text as="span" color="fg.muted">
+                                            已有
+                                          </Text>
+                                        )
                                       )}
                                       {otherSource && (
                                         <Text as="span" color="fg.subtle">
-                                          已选其他来源
+                                          已选其他
                                         </Text>
                                       )}
                                     </HStack>
@@ -339,13 +335,13 @@ export function ModelImport({
                     </Table.Root>
                     {!visible.length && (
                       <Text p="6" textAlign="center" fontSize="sm" color="fg.muted">
-                        没有匹配的模型
+                        无匹配模型
                       </Text>
                     )}
                   </Box>
                   <HStack justify="space-between" flexWrap="wrap" gap="3">
                     <Text fontSize="sm" color="fg.muted">
-                      共 {filtered.length} 个模型来源
+                      共 {filtered.length} 项
                     </Text>
                     <PageControls page={page} hasMore={(page + 1) * pageSize < filtered.length} onPage={setPage} />
                   </HStack>
@@ -354,26 +350,16 @@ export function ModelImport({
             </>
           ) : (
             <>
-              <Stack gap="2" fontSize="sm" color="fg.muted">
-                {selected.some((item) => item.source.outputKind === 'text') && (
-                  <>
-                    <Text>文本模型的基础价格按每百万 Token 计。缺失的缓存单价保留为空。</Text>
-                    <Text>GPT 预设在上下文超过 272k 时，输出按 1.5 倍计价，输入和缓存按 2 倍计价。</Text>
-                    <Text>DeepSeek 预设在上海时间工作日 09:00–12:00、14:00–18:00 按 2 倍计价。</Text>
-                  </>
-                )}
-                {selected.some((item) => item.source.outputKind === 'image') && (
-                  <Text>图像模型仅在来源明确按张计价时填入单价。</Text>
-                )}
-                {selected.some((item) => existing.has(item.source.name)) && (
-                  <Text>导入会启用同名模型。下方有价格的模型将替换原定价规则。</Text>
-                )}
-              </Stack>
+              {selected.some((item) => existing.has(item.source.name)) && (
+                <Text fontSize="sm" color="fg.muted">
+                  同名模型将自动启用，有价目时覆盖原定价。
+                </Text>
+              )}
               <ErrorText>{formError(wallet.error)?.message}</ErrorText>
               {wallet.isPending && <Loading />}
               {currency && currency !== 'USD' && (
                 <FormInput
-                  label={`USD → ${currency} 换算系数`}
+                  label={`USD → ${currency} 汇率`}
                   value={rate}
                   inputMode="decimal"
                   required
@@ -407,7 +393,7 @@ export function ModelImport({
                           fontVariantNumeric="tabular-nums"
                         >
                           <Text>{selection.source.providerName}</Text>
-                          {existing.has(selection.source.name) && <Text>已有模型</Text>}
+                          {existing.has(selection.source.name) && <Text>已有</Text>}
                           {selection.source.outputKind === 'text' && (
                             <>
                               <Text>输入容量 {formatCount(selection.source.inputTokenLimit)}</Text>
@@ -422,7 +408,7 @@ export function ModelImport({
                           value={selection.imagePrice ?? rules?.[0]?.imagePrice ?? ''}
                           inputMode="decimal"
                           disabled={task.isPending}
-                          helper="留空可只导入模型，已有定价会保留。"
+                          helper="留空则不更新定价"
                           onChange={(event) =>
                             setSelection(
                               selected.map((item) =>
@@ -436,7 +422,7 @@ export function ModelImport({
                       ) : (
                         <Box>
                           <SelectField
-                            label={`${selection.source.name} 规则定价预设`}
+                            label="定价预设"
                             value={selection.preset}
                             disabled={task.isPending}
                             options={Object.entries(importPresets).map(([id, name]) => ({ id, name }))}
@@ -472,9 +458,7 @@ export function ModelImport({
                               {rules.map((rule) => (
                                 <Table.Row key={rule.label}>
                                   <Table.Cell minW="160px">
-                                    <Text fontSize="sm">
-                                      {rule.kind === 'default' ? '默认价格（其余情况）' : rule.label}
-                                    </Text>
+                                    <Text fontSize="sm">{rule.label}</Text>
                                     {rule.contextMin !== null && (
                                       <Text fontSize="xs" color="fg.muted" mt="0.5" fontVariantNumeric="tabular-nums">
                                         ≥ {formatCount(rule.contextMin)} Token
