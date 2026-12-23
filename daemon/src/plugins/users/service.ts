@@ -365,9 +365,8 @@ export class UserService {
         .for('update');
       if (!target) throw new AppError('not_found', '用户不存在');
       if (target.role === role) return publicUser(target);
-      if (actor.id === userId) throw new AppError('forbidden', '请由其他管理员将你降级为普通用户');
-      if (role === 'admin' && target.status !== 'active')
-        throw new AppError('bad_request', '请先启用该用户，再提升为管理员');
+      if (actor.id === userId) throw new AppError('forbidden', '不能降级自己');
+      if (role === 'admin' && target.status !== 'active') throw new AppError('bad_request', '已停用用户不能设为管理员');
       const [updated] = await tx.update(users).set({ role }).where(eq(users.id, userId)).returning();
       // 管理员不属于任何用户组。
       const leftGroups =

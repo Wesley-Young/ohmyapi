@@ -156,8 +156,7 @@ export async function prepareBillableAttempt<TPrepared extends PreparedAttemptBa
     } else {
       await billing.reserve(reservationInput);
       lifecycle.syncClientAbort();
-      if (abort.signal.aborted)
-        throw new GatewayError(400, 'request_cancelled', 'Request was cancelled before forwarding');
+      if (abort.signal.aborted) throw new GatewayError(400, 'request_cancelled', 'Request cancelled before forwarding');
       await billing.forwarding(requestId, attemptId);
     }
   } catch (error) {

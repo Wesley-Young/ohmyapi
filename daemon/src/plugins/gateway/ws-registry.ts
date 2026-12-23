@@ -24,11 +24,7 @@ export class ResponsesWebSocketRegistry {
   acquireUserSlot(userId: string, maxConnections: number): () => void {
     const current = this.byUser.get(userId) ?? 0;
     if (current >= maxConnections)
-      throw new GatewayError(
-        429,
-        'ws_connection_limit_exceeded',
-        'Too many open WebSocket connections for this user, please retry later',
-      );
+      throw new GatewayError(429, 'ws_connection_limit_exceeded', 'WebSocket connection limit exceeded');
     this.byUser.set(userId, current + 1);
     let released = false;
     return () => {

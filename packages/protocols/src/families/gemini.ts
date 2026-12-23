@@ -312,8 +312,7 @@ export const geminiProtocol: ApiProtocol = {
     const match = /^(.+):([A-Za-z]+)$/.exec(params.action ?? '');
     if (!match) throw new GatewayError(404, 'not_found', 'Use models/{model}:generateContent');
     const [, model, method] = match;
-    if (!methods.includes(method))
-      throw new GatewayError(404, 'unsupported_method', `${method} is not supported by this gateway`);
+    if (!methods.includes(method)) throw new GatewayError(404, 'unsupported_method', `${method} is not supported`);
     if (!isPathModel(model))
       throw new GatewayError(400, 'invalid_request', 'Model names may contain only letters, digits, _, - and .');
     // countTokens 不产生费用，不计费转发。

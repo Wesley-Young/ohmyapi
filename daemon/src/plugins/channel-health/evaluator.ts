@@ -430,9 +430,9 @@ function dominantFaultLabel(metrics: ChannelHealthMetrics): string | null {
 }
 
 function subscriptionErrorText(code: string) {
-  if (code === 'subscription_api_key_invalid') return '订阅凭据无效，请更换 API Key';
-  if (code === 'subscription_refresh_uncertain') return '订阅令牌刷新状态不明确，需重新导入凭据';
-  return '订阅账号凭据失效，需要重新授权';
+  if (code === 'subscription_api_key_invalid') return '订阅 API Key 无效';
+  if (code === 'subscription_refresh_uncertain') return '订阅令牌刷新未确认，需重新导入';
+  return '订阅凭据失效，需重新授权';
 }
 
 function primarySourceOf(reasons: readonly ChannelHealthReason[]): ChannelHealthSource {
@@ -480,7 +480,7 @@ export function evaluateLeafChannel(input: LeafChannelInput): EvaluatedChannelHe
         severity: 'warning',
         dimension: availabilityDimension,
         source: 'subscription',
-        message: '订阅账号触发上游限流，正在冷却中',
+        message: '订阅账号限流冷却中',
         details: { cooldownUntil: subscription.cooldownUntil.toISOString() },
       });
     }
@@ -512,7 +512,7 @@ export function evaluateLeafChannel(input: LeafChannelInput): EvaluatedChannelHe
       source: 'breaker',
       message: isOpen
         ? `渠道已熔断（连续失败 ${breaker.failures} 次，剩余约 ${remainingSec}s）`
-        : `渠道处于熔断试探期（连续失败 ${breaker.failures} 次，等待试探请求恢复）`,
+        : `渠道熔断试探中（连续失败 ${breaker.failures} 次）`,
       details: {
         state: breaker.state,
         failures: breaker.failures,
@@ -662,7 +662,7 @@ export function evaluateAggregateChannel(input: {
       severity: 'error',
       dimension: 'availability',
       source: 'traffic',
-      message: '全部子渠道均已停用',
+      message: '全部子渠道已停用',
       details: { totalMembers: members.length },
     };
     return {

@@ -119,7 +119,7 @@ export function createAntigravityDriver(ctx: SubscriptionDriverContext): Subscri
           return toPrepared(await oauth.complete(actorId, input.callbackUrl, ctx.outbound.forProxy(proxyUrl)));
         } catch (error) {
           if (error instanceof AppError) throw error;
-          throw new AppError('bad_request', '授权失败，请重新授权并粘贴完整回调地址');
+          throw new AppError('bad_request', '授权失败');
         }
       }
       if (!input.credentials) return undefined;
@@ -135,8 +135,8 @@ export function createAntigravityDriver(ctx: SubscriptionDriverContext): Subscri
         throw new AppError(
           'bad_request',
           error instanceof GatewayError && error.code === 'subscription_reauthorization_required'
-            ? 'Google 拒绝了该 refresh token，请重新授权'
-            : 'Antigravity 凭据无效；需要 refresh_token，并通过出站代理查询 Google 账号',
+            ? 'Google 凭据已失效'
+            : 'Antigravity 凭据格式无效',
         );
       }
     },

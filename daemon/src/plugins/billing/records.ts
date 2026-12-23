@@ -57,10 +57,10 @@ export class BillingRecords {
     let preview: PricedUsage | undefined;
     let previewError: string | undefined;
     const recorded = usage ? priceRecordedUsage(this.pricing, r, usage) : undefined;
-    if (recorded?.problem === 'cache_unknown') previewError = '缓存用量未知，请依据上游账单核对，不能按零缓存计算费用';
+    if (recorded?.problem === 'cache_unknown') previewError = '缓存用量未知，需人工核对';
     else if (r.billingEnabled && recorded) {
       preview = recorded.priced;
-      if (recorded.problem) previewError = '保存的用量或价格不足以自动计算，请依据上游账单人工核对';
+      if (recorded.problem) previewError = '用量或价格不足，需人工核对';
     }
     return {
       id: r.id,
@@ -86,9 +86,7 @@ export class BillingRecords {
       currency: this.pricing.currency,
       errorCode: r.errorCode,
       errorMessage:
-        r.errorMessage ??
-        requestErrorMessage(r.errorCode) ??
-        (r.status === 'needs_review' ? '该历史请求未保存具体错误消息，请通过请求 ID 查询服务日志。' : null),
+        r.errorMessage ?? requestErrorMessage(r.errorCode) ?? (r.status === 'needs_review' ? '未记录错误详情' : null),
       httpStatus: r.httpStatus,
       upstreamRequestId: r.upstreamRequestId,
       upstreamServiceTier: r.upstreamServiceTier,

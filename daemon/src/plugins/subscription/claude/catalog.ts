@@ -45,14 +45,14 @@ export async function fetchClaudeModels(credentials: ClaudeCredentials, request:
     throw new AppError(
       'bad_request',
       response.status === 404
-        ? 'Claude 模型目录接口不可用（HTTP 404），请手动添加模型'
-        : `获取 Claude 模型失败（HTTP ${response.status}），请检查账号权限和出站代理，或手动添加模型`,
+        ? 'Claude 模型目录接口不可用（HTTP 404）'
+        : `获取 Claude 模型失败（HTTP ${response.status}）`,
     );
   }
   const result = catalogSchema.safeParse(await readJson(response));
-  if (!result.success) throw new AppError('bad_request', 'Claude 模型目录格式无效，请手动添加模型');
+  if (!result.success) throw new AppError('bad_request', 'Claude 模型目录格式无效');
   const rows = result.data.model_selector_config.find((surface) => surface.id === 'cc')?.models;
-  if (!rows) throw new AppError('bad_request', '该 Claude 账号未下发 CC 模型目录，请手动添加模型');
+  if (!rows) throw new AppError('bad_request', '账号未返回模型目录');
   const names = new Set<string>();
   let ignored = 0;
   let unavailable = 0;
@@ -69,6 +69,6 @@ export async function fetchClaudeModels(credentials: ClaudeCredentials, request:
     }
     names.add(model.data.id);
   }
-  if (!names.size) throw new AppError('bad_request', 'Claude 未返回可选模型，请检查账号权限或手动添加模型');
+  if (!names.size) throw new AppError('bad_request', 'Claude 未返回可选模型');
   return { names: [...names].sort(), ignored, unavailable };
 }

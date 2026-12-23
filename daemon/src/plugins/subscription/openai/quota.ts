@@ -57,7 +57,5 @@ async function fetchQuota(tokens: OpenAITokens, id: string, signal: AbortSignal,
 }
 
 export function createOpenAIQuota(tokens: OpenAITokens) {
-  return new QuotaCache('获取 OpenAI 额度失败，请稍后重试或检查账号凭据', (id, { signal, plans }) =>
-    fetchQuota(tokens, id, signal, plans),
-  );
+  return new QuotaCache('获取 OpenAI 额度失败', (id, { signal, plans }) => fetchQuota(tokens, id, signal, plans));
 }

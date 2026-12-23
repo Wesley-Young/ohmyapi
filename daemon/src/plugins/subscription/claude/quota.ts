@@ -64,7 +64,7 @@ async function fetchQuota(tokens: ClaudeTokens, id: string, signal: AbortSignal,
 }
 
 export function createClaudeQuota(tokens: ClaudeTokens) {
-  return new QuotaCache('获取 Claude 用量失败，请检查出站代理或账号凭据后重试', (id, { signal, plans, force }) =>
+  return new QuotaCache('获取 Claude 额度失败', (id, { signal, plans, force }) =>
     fetchQuota(tokens, id, signal, plans, force),
   );
 }

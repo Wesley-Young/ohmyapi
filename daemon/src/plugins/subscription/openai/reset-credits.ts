@@ -57,22 +57,22 @@ export class OpenAIResetCredits {
       const { credentials, request } = await tokens.authorize(id);
       return await readCredits(credentials, request);
     } catch {
-      throw new AppError('bad_gateway', '获取 OpenAI 重置卡失败，请刷新查询或检查账号凭据');
+      throw new AppError('bad_gateway', '获取重置卡失败');
     }
   }
 
   async consume(tokens: OpenAITokens, id: string, creditId: string, redeemRequestId: string) {
-    if (this.consuming.has(id)) throw new AppError('conflict', '该账号正在使用重置卡，请等待操作完成');
+    if (this.consuming.has(id)) throw new AppError('conflict', '重置卡使用中，请稍候');
     this.consuming.add(id);
     try {
       const { credentials, request } = await tokens.authorize(id);
       const snapshot = await readCredits(credentials, request).catch(() => {
-        throw new AppError('bad_gateway', '无法确认重置卡状态，尚未提交使用请求，请刷新查询');
+        throw new AppError('bad_gateway', '无法确认重置卡状态，未提交使用');
       });
       if (!snapshot.credits.some((credit) => credit.id === creditId && credit.usable))
-        throw new AppError('bad_request', '所选重置卡已使用、已过期或当前套餐不可用，请刷新查询');
+        throw new AppError('bad_request', '所选重置卡不可用');
       if (snapshot.credits.find((credit) => credit.usable)?.id !== creditId)
-        throw new AppError('conflict', '最近到期的可用重置卡已变化，请刷新查询后重新确认');
+        throw new AppError('conflict', '可用重置卡已变化，请刷新');
       try {
         // 固定选中的卡和兑换标识，不自动重试，也不回退到由上游选择另一张卡。
         const response = await request(`${creditsUrl}/consume`, {
@@ -90,7 +90,7 @@ export class OpenAIResetCredits {
         if (result.code !== 'ok' && result.code !== 'success') throw new Error('上游未确认重置结果');
         return { windowsReset: result.windows_reset };
       } catch {
-        throw new AppError('bad_gateway', '使用结果未确认，请先刷新重置卡和额度。再次提交只会尝试使用同一张卡');
+        throw new AppError('bad_gateway', '使用结果未确认，请刷新后重试（重试复用同一张卡）');
       }
     } finally {
       this.consuming.delete(id);

@@ -253,7 +253,7 @@ export class KeyService {
       if (key.revokedAt || (key.expiresAt && key.expiresAt <= new Date()))
         throw new AppError('bad_request', 'Key 已失效');
       const [existing] = await tx.select().from(apiKeyChannels).where(eq(apiKeyChannels.apiKeyId, keyId));
-      if (existing) throw new AppError('conflict', 'Key 已绑定渠道，请通过编辑修改');
+      if (existing) throw new AppError('conflict', 'Key 已绑定渠道');
       const offerings = await this.offerings(user, tx);
       if (!offerings.some((o) => o.channelId === channelId))
         throw new AppError('forbidden', '渠道不可用、未授权或没有可用模型');
@@ -414,7 +414,7 @@ export class KeyService {
         const offerings = (await this.offerings(user, tx)).filter((o) => o.channelId === channelId);
         if (!offerings.length) throw new AppError('forbidden', '渠道不可用、未授权或没有可用模型');
         if (modelIds.some((id) => !offerings.some((o) => o.modelId === id)))
-          throw new AppError('forbidden', '包含渠道不可用或未授权的模型，请重新选择');
+          throw new AppError('forbidden', '包含渠道不可用或未授权的模型');
       }
       await tx
         .update(apiKeys)

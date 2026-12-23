@@ -14,11 +14,7 @@ async function main() {
   const { db, pool } = createDatabase(readDatabaseConfig());
   try {
     const result = await initializeDatabase(db, options);
-    logger.info(
-      result.created
-        ? 'Administrator, wallet, and billing settings initialized'
-        : 'Database already initialized; existing credentials preserved',
-    );
+    logger.info(result.created ? '数据库初始化完成' : '数据库已初始化，保留现有凭据');
   } finally {
     await pool.end();
   }

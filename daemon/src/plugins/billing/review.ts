@@ -66,7 +66,7 @@ export class BillingReview {
       // 按固定顺序锁定请求和钱包，整批结算在同一事务中完成。
       const plans = await this.planBatch(tx, ids, true);
       if (plans.length !== ids.length || plans.some((p) => p.plan === 'stale'))
-        throw new AppError('conflict', '部分请求已发生状态变化，请刷新后重新选择待核对请求');
+        throw new AppError('conflict', '部分请求状态已变化，请刷新');
       const settled = plans.filter((p) => p.plan !== 'manual');
       const userIds = [...new Set(settled.map((p) => p.r.userId))].sort();
       if (userIds.length)
@@ -120,8 +120,7 @@ export class BillingReview {
     };
     const r = await lockRequest(tx, input.requestId);
     if (!r) throw new AppError('not_found', '请求不存在');
-    if (!r.billingEnabled || r.status !== 'needs_review')
-      throw new AppError('conflict', `请求 ${r.id} 已发生状态变化，请刷新后重新选择待核对请求`);
+    if (!r.billingEnabled || r.status !== 'needs_review') throw new AppError('conflict', `请求 ${r.id} 状态已变化`);
     const [originalUsage] = await tx.select().from(requestUsage).where(eq(requestUsage.requestId, r.id));
     if (input.action === 'release') await releaseRequest(tx, r, actorId, input.reason);
     else {
@@ -152,14 +151,14 @@ export class BillingReview {
             reason: input.reason,
           };
         } catch {
-          throw new AppError('bad_request', '保存的价格无法计算该用量，请核对价格或确认费用');
+          throw new AppError('bad_request', '当前价格无法计算该用量');
         }
         amount = BigInt(snapshot.totalMicros as string);
         await writeUsage(tx, r.id, usage);
         await tx.update(requests).set({ usageFinal: true, usageEstimate: null }).where(eq(requests.id, r.id));
       } else if (input.action === 'settle_recorded') {
         const recorded = originalUsage ? priceRecordedUsage(this.pricing, r, originalUsage) : undefined;
-        if (!recorded?.priced) throw new AppError('conflict', `请求 ${r.id} 的用量无法自动计价，请逐条核对`);
+        if (!recorded?.priced) throw new AppError('conflict', `请求 ${r.id} 无法自动计价`);
         snapshot = { ...recorded.priced, source: 'administrator_recorded_usage', reason: input.reason };
         amount = BigInt(recorded.priced.totalMicros);
         await tx.update(requests).set({ usageFinal: true, usageEstimate: null }).where(eq(requests.id, r.id));

@@ -39,16 +39,14 @@ export class OpenAIOAuth {
 
   async complete(actorId: string, callbackUrl: string, request: OutboundFetch) {
     const url = new URL(callbackUrl);
-    if (`${url.origin}${url.pathname}` !== redirectUri)
-      throw new AppError('bad_request', '请粘贴完整的 localhost:1455 授权回调地址');
+    if (`${url.origin}${url.pathname}` !== redirectUri) throw new AppError('bad_request', '回调地址无效');
     const state = url.searchParams.get('state') ?? '';
     const entry = this.sessions.get(state);
     if (!entry || entry.actorId !== actorId || entry.expiresAt <= Date.now())
-      throw new AppError('bad_request', '授权会话无效或已过期，请重新授权');
+      throw new AppError('bad_request', '授权会话无效或已过期');
     const code = url.searchParams.get('code');
     if (!code || url.searchParams.has('error')) throw new AppError('bad_request', '授权未完成');
-    if (entry.code && entry.code !== code)
-      throw new AppError('bad_request', '授权回调不匹配，请使用同一次授权的完整回调地址');
+    if (entry.code && entry.code !== code) throw new AppError('bad_request', '授权回调不匹配');
     entry.code = code;
     // 授权码只兑换一次；拉取模型与保存渠道复用服务端暂存的凭据。
     entry.credentials ??= exchangeToken(

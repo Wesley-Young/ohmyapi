@@ -77,7 +77,5 @@ async function fetchQuota(
 }
 
 export function createZhipuQuota(loadAccount: (id: string) => Promise<{ apiKey: string; request: OutboundFetch }>) {
-  return new QuotaCache('获取智谱套餐额度失败，请检查 API Key 和出站代理', (id, { signal }) =>
-    fetchQuota(loadAccount, id, signal),
-  );
+  return new QuotaCache('获取智谱额度失败', (id, { signal }) => fetchQuota(loadAccount, id, signal));
 }

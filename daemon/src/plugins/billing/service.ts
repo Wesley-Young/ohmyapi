@@ -412,7 +412,7 @@ export class BillingService implements Disposable {
     if (!usage) return markNeedsReview(tx, r, 'usage_missing');
     if (!r.usageFinal && (r.subscriptionAccountId || reportedCacheReadTokens(r.endpoint, usage.rawUsage) === null))
       return markNeedsReview(tx, r, 'usage_not_final', {
-        errorMessage: '上游最终用量或缓存用量未确认，停止自动估算扣费，请依据上游账单核对',
+        errorMessage: '最终用量或缓存用量未确认，待人工核对',
       });
     let priced: PricedUsage;
     try {

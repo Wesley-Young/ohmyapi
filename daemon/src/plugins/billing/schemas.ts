@@ -28,7 +28,7 @@ export const correctBillInput = z.object({
 export const batchRequestsInput = z.object({
   requestIds: z
     .array(requestId)
-    .min(1, '请先选择待核对请求')
+    .min(1, '至少选择一个待核对请求')
     .max(100, '每批最多核对 100 个请求')
     .refine((ids) => new Set(ids).size === ids.length, '请求标识不能重复'),
 });

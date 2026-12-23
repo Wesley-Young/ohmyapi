@@ -40,15 +40,14 @@ async function fetchQuota(
 
 /** Gemini 额度池的 5h 与 7d 额度，缓存 60 秒；失败结果缓存 15 秒，避免频繁请求上游。 */
 export function createAntigravityQuota(tokens: AntigravityTokens) {
-  return new QuotaCache('获取 Antigravity 额度失败，请检查出站代理或账号状态后重试', (id, { signal, plans, force }) =>
+  return new QuotaCache('获取 Antigravity 额度失败', (id, { signal, plans, force }) =>
     fetchQuota(tokens, id, signal, plans, force),
   );
 }
 
 /** 账号可调用的模型；名称需能放入 Gemini 路径。 */
 export async function antigravityModelNames(credentials: AntigravityCredentials, request: OutboundFetch) {
-  if (!credentials.projectId)
-    throw new AppError('bad_request', '该 Google 账号尚未开通 Antigravity，请先在官方客户端完成初始化');
+  if (!credentials.projectId) throw new AppError('bad_request', '该 Google 账号尚未开通 Antigravity');
   const models = await fetchAntigravityModels(
     credentials.accessToken,
     credentials.projectId,

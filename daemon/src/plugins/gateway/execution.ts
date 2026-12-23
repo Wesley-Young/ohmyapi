@@ -379,8 +379,7 @@ export async function executeWithFailover<TPrepared extends PreparedAttemptBase,
 
     lifecycle.setTimeout('upstream_timeout', timeoutMs);
     lifecycle.syncClientAbort();
-    if (abort.signal.aborted)
-      throw new GatewayError(400, 'request_cancelled', 'Request was cancelled before forwarding');
+    if (abort.signal.aborted) throw new GatewayError(400, 'request_cancelled', 'Request cancelled before forwarding');
     if (beforeDispatch) await beforeDispatch({ prepared, executionChannel, timeoutMs });
     // 客户端断开后继续读取上游以取得最终用量。
     lifecycle.retainUpstreamOnDisconnect(runtime.config.disconnectDrainTimeoutMs);

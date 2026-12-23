@@ -381,11 +381,7 @@ export class GatewayService implements Disposable {
     try {
       if (this.stopping) throw new GatewayError(503, 'server_stopping', 'Gateway is stopping');
       if (protocol.family === 'messages' && /^claude-(?:cli|code)\//i.test(req.headers.get('user-agent')?.trim() ?? ''))
-        throw new GatewayError(
-          403,
-          'client_not_allowed',
-          '此端点不支持 Claude Code 客户端，请在其他兼容 Anthropic Messages 的客户端中使用。',
-        );
+        throw new GatewayError(403, 'client_not_allowed', 'Claude Code clients are not supported on this endpoint');
       const identity = await admitGatewayIdentity({ runtime, req, endpoint, lifecycle, session, playground });
 
       const received = await lifecycle.withBodyTimeout(
@@ -457,7 +453,7 @@ export class GatewayService implements Disposable {
             prepared.headers = encoded.headers;
             lifecycle.syncClientAbort();
             if (abort.signal.aborted)
-              throw new GatewayError(400, 'request_cancelled', 'Request was cancelled before forwarding');
+              throw new GatewayError(400, 'request_cancelled', 'Request cancelled before forwarding');
           }
         },
         dispatch: async ({ adapter, prepared, executionChannel, report, failover, switchTo }) => {
@@ -584,8 +580,7 @@ export class GatewayService implements Disposable {
     const request = runtime.outbound.forProxy(
       executionChannel.proxyUrlEncrypted ? runtime.vault.decrypt(executionChannel.proxyUrlEncrypted) : null,
     );
-    if (abort.signal.aborted)
-      throw new GatewayError(400, 'request_cancelled', 'Request was cancelled before forwarding');
+    if (abort.signal.aborted) throw new GatewayError(400, 'request_cancelled', 'Request cancelled before forwarding');
     session.markDispatched();
     const upstream = await request(prepared.url, {
       method: 'POST',

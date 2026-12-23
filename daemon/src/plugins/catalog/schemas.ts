@@ -50,7 +50,7 @@ export const channelInput = z.object({
     .refine((value) => {
       const url = new URL(value);
       return ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password && !url.search && !url.hash;
-    }, 'Base URL 需为无凭据、查询参数和片段的 HTTP(S) 地址')
+    }, 'Base URL 需为不含凭据、参数和锚点的 HTTP(S) 地址')
     .optional(),
   proxyUrl: proxyUrlInput,
   subscription: subscriptionInput.optional(),
@@ -170,12 +170,12 @@ export const syncSubscriptionChannelsInput = z
     sourceChannelId: z.uuid(),
     targetChannelIds: z
       .array(z.uuid())
-      .min(1, '请选择至少一个目标渠道')
+      .min(1, '至少选择一个目标渠道')
       .max(100, '每次最多同步 100 个渠道')
       .refine((ids) => new Set(ids).size === ids.length, '目标渠道不能重复'),
     fields: z
       .array(z.enum(syncSubscriptionFields))
-      .min(1, '请选择至少一项要同步的配置')
+      .min(1, '至少选择一项同步配置')
       .refine((items) => new Set(items).size === items.length, '同步项不能重复'),
   })
   .refine((data) => !data.targetChannelIds.includes(data.sourceChannelId), '目标渠道不能包含模板渠道本身');

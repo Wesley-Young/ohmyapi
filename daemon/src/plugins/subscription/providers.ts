@@ -30,7 +30,7 @@ export const subscriptionProviderCapabilities = {
     supportsTokenRefresh: true,
     supportsManualCycleReset: false,
     supportsResetCredits: true,
-    unsupportedEndpointMessage: 'OpenAI 订阅渠道仅支持 Responses 协议',
+    unsupportedEndpointMessage: 'OpenAI 订阅仅支持 Responses',
   },
   claude: {
     endpoints: [familyEndpoints.messages],
@@ -42,7 +42,7 @@ export const subscriptionProviderCapabilities = {
     supportsTokenRefresh: true,
     supportsManualCycleReset: true,
     supportsResetCredits: false,
-    unsupportedEndpointMessage: 'Claude 订阅渠道仅支持 Messages',
+    unsupportedEndpointMessage: 'Claude 订阅仅支持 Messages',
   },
   antigravity: {
     endpoints: [familyEndpoints.gemini],
@@ -54,7 +54,7 @@ export const subscriptionProviderCapabilities = {
     supportsTokenRefresh: true,
     supportsManualCycleReset: false,
     supportsResetCredits: false,
-    unsupportedEndpointMessage: 'Antigravity 订阅渠道仅支持 Gemini 端点',
+    unsupportedEndpointMessage: 'Antigravity 订阅仅支持 Gemini',
   },
   zhipu: {
     endpoints: [familyEndpoints.responses, familyEndpoints.chat, familyEndpoints.messages],
@@ -66,7 +66,7 @@ export const subscriptionProviderCapabilities = {
     supportsTokenRefresh: false,
     supportsManualCycleReset: false,
     supportsResetCredits: false,
-    unsupportedEndpointMessage: '智谱订阅渠道支持 Responses、Chat Completions 和 Messages',
+    unsupportedEndpointMessage: '智谱订阅仅支持 Responses、Chat Completions 和 Messages',
   },
 } as const satisfies Record<SubscriptionProvider, SubscriptionProviderCapabilities>;
 

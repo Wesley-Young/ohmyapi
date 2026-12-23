@@ -104,7 +104,7 @@ export function createPublicApi(services: ApiServices, { logger, requestId }: Ap
         ...errorDetails(error),
       }),
     );
-    return c.json(apiError('internal_error', '操作失败，请稍后重试'), 500);
+    return c.json(apiError('internal_error', '服务内部错误'), 500);
   });
   return api;
 }

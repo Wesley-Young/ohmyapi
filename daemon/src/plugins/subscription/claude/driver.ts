@@ -121,7 +121,7 @@ export function createClaudeDriver(ctx: SubscriptionDriverContext): Subscription
           return toPrepared(await oauth.complete(actorId, input.callbackUrl, ctx.outbound.forProxy(proxyUrl)));
         } catch (error) {
           if (error instanceof AppError) throw error;
-          throw new AppError('bad_request', '授权失败，请重新授权并粘贴完整回调地址');
+          throw new AppError('bad_request', '授权失败');
         }
       }
       if (!input.credentials) return undefined;
@@ -130,10 +130,7 @@ export function createClaudeDriver(ctx: SubscriptionDriverContext): Subscription
           await importClaudeCredentials(JSON.parse(input.credentials), ctx.outbound.forProxy(proxyUrl)),
         );
       } catch {
-        throw new AppError(
-          'bad_request',
-          'Claude 凭据无效；需要 OAuth 令牌、有效期及 account_uuid，缺少账号信息时将通过代理查询',
-        );
+        throw new AppError('bad_request', 'Claude 凭据格式无效');
       }
     },
     mergeCredentials(existingRaw, next) {

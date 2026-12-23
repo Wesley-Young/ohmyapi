@@ -257,7 +257,7 @@ export class CatalogService {
         }),
       );
       if (error instanceof AppError) throw error;
-      throw new AppError('bad_request', '无法获取上游模型，请检查地址、凭据和连接后重试');
+      throw new AppError('bad_request', '获取上游模型失败');
     }
     this.logger.debug(
       formatEvent('上游模型列表获取完成', {
@@ -567,16 +567,14 @@ export class CatalogService {
       throw new AppError('bad_request', '聚合渠道的上游模型名由子渠道配置');
     if (input.type === 'aggregate' && configuredModels.some((model) => model.reasoningEffortRules.length))
       throw new AppError('bad_request', '聚合渠道的推理强度映射由子渠道配置');
-    if (existing && existing.type !== input.type)
-      throw new AppError('bad_request', '渠道类型创建后不可更改，请新建渠道');
+    if (existing && existing.type !== input.type) throw new AppError('bad_request', '渠道类型不可更改');
     if (input.attachToAggregate && input.attachToAggregates?.length)
-      throw new AppError('bad_request', '请勿同时传入 attachToAggregate 和 attachToAggregates');
+      throw new AppError('bad_request', 'attachToAggregate 与 attachToAggregates 不能同时传入');
     const hasAttachments = Boolean(input.attachToAggregate || input.attachToAggregates?.length);
-    if (hasAttachments && input.createAggregate)
-      throw new AppError('bad_request', '新建渠道时不能同时加入已有聚合渠道和创建新的聚合渠道');
+    if (hasAttachments && input.createAggregate) throw new AppError('bad_request', '不能同时加入和新建聚合渠道');
     if (hasAttachments || input.createAggregate) {
       if (existing) throw new AppError('bad_request', '仅新建渠道时支持加入或创建聚合渠道');
-      if (input.type === 'aggregate') throw new AppError('bad_request', '聚合渠道不能作为子渠道加入或嵌套创建聚合渠道');
+      if (input.type === 'aggregate') throw new AppError('bad_request', '聚合渠道不能嵌套');
     }
     if (input.createAggregate && input.createAggregate.name === input.name)
       throw new AppError('bad_request', '聚合渠道名称不能与上游渠道名称相同');
@@ -616,15 +614,14 @@ export class CatalogService {
         input.availableModels &&
         configuredModels.some((model) => !aggregateModels.some((member) => member.name === model.name))
       )
-        throw new AppError('bad_request', '只能为子渠道提供的模型设置倍率，请刷新后重试');
+        throw new AppError('bad_request', '只能为子渠道提供的模型设置倍率');
     } else if (input.type === 'api') {
       if (!input.baseUrl || (!existing && !input.credential))
         throw new AppError('bad_request', '请填写 Base URL 和上游凭据');
       if (input.subscription) throw new AppError('bad_request', 'API 渠道不能配置订阅凭据');
     } else {
       if (!input.subscription) throw new AppError('bad_request', '请填写订阅配置');
-      if (input.baseUrl || input.credential)
-        throw new AppError('bad_request', '订阅渠道使用账号凭据，无需填写 API 连接信息');
+      if (input.baseUrl || input.credential) throw new AppError('bad_request', '订阅渠道不能填写 API 连接信息');
       const { provider } = input.subscription;
       if (input.endpoints.some((endpoint) => !providerSupports(provider, endpoint)))
         throw new AppError('bad_request', providerCapabilities(provider).unsupportedEndpointMessage);
@@ -883,7 +880,7 @@ export class CatalogService {
         .innerJoin(channels, eq(channels.id, aggregateChannelMembers.aggregateChannelId))
         .where(and(eq(aggregateChannelMembers.memberChannelId, channelId), isNull(channels.deletedAt)))
         .limit(1);
-      if (reference) throw new AppError('conflict', `请先从聚合渠道「${reference.name}」移除此子渠道`);
+      if (reference) throw new AppError('conflict', `渠道正被聚合渠道「${reference.name}」引用`);
       if (channel.subscriptionAccountId) await this.subscription.removeAccount(tx, channel.subscriptionAccountId);
       await tx.delete(aggregateChannelMembers).where(eq(aggregateChannelMembers.aggregateChannelId, channelId));
       await tx.update(channels).set({ deletedAt: new Date(), enabled: false }).where(eq(channels.id, channel.id));

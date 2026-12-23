@@ -31,7 +31,7 @@ export function openAIAdapter(deps: OpenAIAdapterDeps): SubscriptionChannelAdapt
       const lease = await deps.acquire(id, signal, reservation);
       if (signal.aborted) {
         lease.release();
-        throw new GatewayError(400, 'request_cancelled', 'Request was cancelled before forwarding');
+        throw new GatewayError(400, 'request_cancelled', 'Request cancelled before forwarding');
       }
       const headers = accountHeaders(
         lease.credentials,
@@ -64,7 +64,7 @@ export function openAIAdapter(deps: OpenAIAdapterDeps): SubscriptionChannelAdapt
         const slot = await deps.acquireSlot(id, reservation);
         if (signal.aborted) {
           slot.release();
-          throw new GatewayError(400, 'request_cancelled', 'Request was cancelled before forwarding');
+          throw new GatewayError(400, 'request_cancelled', 'Request cancelled before forwarding');
         }
         return {
           body,
@@ -77,7 +77,7 @@ export function openAIAdapter(deps: OpenAIAdapterDeps): SubscriptionChannelAdapt
       const lease = await deps.acquire(id, signal, reservation);
       if (signal.aborted) {
         lease.release();
-        throw new GatewayError(400, 'request_cancelled', 'Request was cancelled before forwarding');
+        throw new GatewayError(400, 'request_cancelled', 'Request cancelled before forwarding');
       }
       const headers = accountHeaders(lease.credentials, 'text/event-stream');
       headers.delete('content-type');

@@ -21,6 +21,6 @@ export const proxyUrlInput = z
     } catch {
       return false;
     }
-  }, '代理需为 HTTP(S) 地址，可包含用户名和密码，不含路径、查询参数和片段')
+  }, '代理地址仅支持不含路径、参数和锚点的 HTTP(S) 地址')
   .nullable()
   .optional();

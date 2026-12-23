@@ -8,11 +8,11 @@ import { createHash, randomBytes } from 'node:crypto';
 function parseCallback(callbackUrl: string) {
   const url = new URL(callbackUrl);
   if (`${url.origin}${url.pathname}` !== redirectUri || url.username || url.password)
-    throw new AppError('bad_request', '请粘贴完整的 localhost:51121/oauth-callback 授权回调地址');
+    throw new AppError('bad_request', '回调地址无效');
   const codes = url.searchParams.getAll('code');
   const states = url.searchParams.getAll('state');
   if (url.searchParams.has('error') || codes.length !== 1 || states.length !== 1 || !codes[0] || !states[0])
-    throw new AppError('bad_request', '授权未完成，请重新授权');
+    throw new AppError('bad_request', '授权未完成');
   return { code: codes[0], state: states[0] };
 }
 
@@ -61,17 +61,14 @@ export class AntigravityOAuth {
     const { code, state } = parseCallback(callbackUrl);
     const entry = this.sessions.get(state);
     if (!entry || entry.actorId !== actorId || entry.expiresAt <= Date.now())
-      throw new AppError('bad_request', '授权会话无效或已过期，请重新授权');
-    if (entry.code && entry.code !== code)
-      throw new AppError('bad_request', '授权回调不匹配，请使用同一次授权的完整回调地址');
+      throw new AppError('bad_request', '授权会话无效或已过期');
+    if (entry.code && entry.code !== code) throw new AppError('bad_request', '授权回调不匹配');
     entry.code = code;
     entry.tokens ??= exchangeAntigravityCode(code, entry.verifier, request, this.abort.signal).catch((error) => {
       this.sessions.delete(state);
       throw new AppError(
         'bad_request',
-        error instanceof Error && error.message.includes('refresh token')
-          ? error.message
-          : 'Google 授权码兑换失败，请检查出站代理并重新授权',
+        error instanceof Error && error.message.includes('refresh token') ? error.message : 'Google 授权码兑换失败',
       );
     });
     entry.credentials ??= entry.tokens
@@ -79,7 +76,7 @@ export class AntigravityOAuth {
       .catch((error) => {
         entry.credentials = undefined;
         if (error instanceof AppError) throw error;
-        throw new AppError('bad_request', 'Google 账号信息获取失败，请检查出站代理后重试保存');
+        throw new AppError('bad_request', 'Google 账号信息获取失败');
       });
     return entry.credentials;
   }

@@ -82,15 +82,14 @@ export class SubscriptionService {
           .where(and(eq(subscriptionAccounts.id, input.id), isNull(subscriptionAccounts.deletedAt)))
           .for('update')
       : [];
-    if (existing && existing.provider !== input.provider)
-      throw new AppError('bad_request', '订阅平台不可更改，请新建渠道');
+    if (existing && existing.provider !== input.provider) throw new AppError('bad_request', '订阅平台不可更改');
     if (input.id && !existing) throw new AppError('not_found', '订阅账号不存在');
     if (
       existing &&
       credentials?.verifyIdentity &&
       (existing.accountId !== credentials.accountId || existing.userId !== credentials.userId)
     )
-      throw new AppError('bad_request', '新凭据属于其他账号，请新建订阅渠道');
+      throw new AppError('bad_request', '凭据与当前账号不匹配');
     if (credentials) {
       if (existing && driver.mergeCredentials) {
         const raw = JSON.parse(this.vault.decrypt(existing.credentialEncrypted));
@@ -107,8 +106,7 @@ export class SubscriptionService {
             isNull(subscriptionAccounts.deletedAt),
           ),
         );
-      if (duplicate && duplicate.id !== input.id)
-        throw new AppError('conflict', '该订阅账号已存在，请编辑对应订阅渠道');
+      if (duplicate && duplicate.id !== input.id) throw new AppError('conflict', '该订阅账号已存在');
     }
     const values = {
       name: input.name,
@@ -139,7 +137,7 @@ export class SubscriptionService {
         .values({ ...values, ...secret })
         .onConflictDoNothing()
         .returning({ id: subscriptionAccounts.id });
-      if (!created) throw new AppError('conflict', '该订阅账号已存在，请编辑对应订阅渠道');
+      if (!created) throw new AppError('conflict', '该订阅账号已存在');
       row = created;
     }
     this.invalidateAccount(row.id, input.provider);
@@ -197,7 +195,7 @@ export class SubscriptionService {
       .where(and(eq(subscriptionAccounts.id, id), isNull(subscriptionAccounts.deletedAt)))
       .for('update');
     if (!row) throw new AppError('not_found', '订阅账号不存在');
-    if (this.runtime.concurrency.active(id)) throw new AppError('conflict', '请等待该渠道请求结束后再删除');
+    if (this.runtime.concurrency.active(id)) throw new AppError('conflict', '渠道有进行中的请求，暂不能删除');
     await tx
       .update(subscriptionAccounts)
       .set({ deletedAt: new Date(), enabled: false })
@@ -214,12 +212,12 @@ export class SubscriptionService {
     const id = await this.accountForChannel(principal, channelId);
     const provider = await this.runtime.provider(id);
     const refreshToken = this.runtime.driver(provider).refreshToken;
-    if (!refreshToken) throw new AppError('bad_request', '请在渠道接入设置中更换凭据');
+    if (!refreshToken) throw new AppError('bad_request', '当前凭据不支持刷新');
     try {
       await refreshToken(id, true);
       this.invalidateAccount(id, provider);
     } catch {
-      throw new AppError('bad_request', '刷新失败，请检查账号状态或重新授权');
+      throw new AppError('bad_request', '凭据刷新失败');
     }
     return { success: true };
   }
@@ -355,17 +353,17 @@ export class SubscriptionService {
     const provider = id ? await this.runtime.provider(id) : input.provider;
     if (provider !== input.provider) throw new AppError('bad_request', '订阅平台与已保存渠道不匹配');
     const driver = this.runtime.driver(provider);
-    if (!driver.fetchModels) throw new AppError('bad_request', '当前订阅平台不支持拉取模型，请手动添加');
+    if (!driver.fetchModels) throw new AppError('bad_request', '当前订阅平台不支持拉取模型');
     const proxyUrl = await channelProxy(this.auth, this.vault, principal, input.channelId, input.proxyUrl);
     const prepared = await driver.prepareCredentials(principal.user.id, input, proxyUrl);
-    if (!prepared && !id) throw new AppError('bad_request', '请先导入凭据或完成 OAuth 授权，再拉取模型');
+    if (!prepared && !id) throw new AppError('bad_request', '缺少订阅凭据');
     if (prepared?.expiresAt && prepared.expiresAt.getTime() <= Date.now())
-      throw new AppError('bad_request', '凭据已过期，请重新授权或导入新凭据');
+      throw new AppError('bad_request', '凭据已过期');
     try {
       return await driver.fetchModels({ accountId: id, prepared, proxyUrl });
     } catch (error) {
       if (error instanceof AppError) throw error;
-      throw new AppError('bad_request', '获取订阅模型失败，请检查账号和出站代理，或手动添加模型');
+      throw new AppError('bad_request', '获取订阅模型失败');
     }
   }
 

@@ -67,7 +67,7 @@ export function createOpenAIDriver(ctx: SubscriptionDriverContext): Subscription
           provider: 'openai',
           unavailableMessage: 'The subscription account is unavailable',
           rateLimitedMessage: 'The subscription account is cooling down',
-          cancelledMessage: 'Request was cancelled before forwarding',
+          cancelledMessage: 'Request cancelled before forwarding',
           signal,
           reservation,
         },
@@ -100,14 +100,14 @@ export function createOpenAIDriver(ctx: SubscriptionDriverContext): Subscription
           return toPrepared(await oauth.complete(actorId, input.callbackUrl, ctx.outbound.forProxy(proxyUrl)));
         } catch (error) {
           if (error instanceof AppError) throw error;
-          throw new AppError('bad_request', '授权失败，请重新授权并粘贴完整回调地址');
+          throw new AppError('bad_request', '授权失败');
         }
       }
       if (!input.credentials) return undefined;
       try {
         return toPrepared(parseCredentials(JSON.parse(input.credentials)));
       } catch {
-        throw new AppError('bad_request', '凭据格式无效，需要 access_token、账号 ID 和有效期；支持 Codex auth.json');
+        throw new AppError('bad_request', '凭据格式无效');
       }
     },
     mergeCredentials(existingRaw, next) {

@@ -31,7 +31,7 @@ export class ModelCatalog {
       if (input.id && !existing) throw new AppError('not_found', '模型不存在');
       const outputKind = input.outputKind ?? existing?.outputKind ?? 'text';
       if (existing && outputKind !== existing.outputKind && (await this.pricing.hasRules(tx, existing.id)))
-        throw new AppError('conflict', '请先清除原类型的价格规则，再修改模型类型');
+        throw new AppError('conflict', '模型已有定价规则，无法修改类型');
       const values = {
         name: input.name,
         enabled: input.enabled,
@@ -105,8 +105,7 @@ export class ModelCatalog {
           },
         })
         .returning({ id: models.id, name: models.name });
-      if (imported.length !== prepared.length)
-        throw new AppError('conflict', '已定价模型的类型与导入来源不一致，请先核对原定价');
+      if (imported.length !== prepared.length) throw new AppError('conflict', '模型类型与已配置定价冲突');
       for (const model of imported) {
         const entry = prepared.find((item) => item.model.name === model.name) as (typeof prepared)[number];
         if (entry.rules.length) await this.pricing.replaceRules(tx, model.id, entry.rules);

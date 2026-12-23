@@ -18,9 +18,7 @@ const t = initTRPC.context<RpcContext>().create({
     return {
       ...shape,
       message:
-        error.code === 'INTERNAL_SERVER_ERROR'
-          ? '操作失败，请稍后重试'
-          : (validation?.issues[0]?.message ?? shape.message),
+        error.code === 'INTERNAL_SERVER_ERROR' ? '服务内部错误' : (validation?.issues[0]?.message ?? shape.message),
       data: {
         ...shape.data,
         stack: undefined,
@@ -54,7 +52,7 @@ export const publicProcedure = t.procedure.use(async ({ next }) => {
 });
 
 export const protectedProcedure = publicProcedure.use(({ ctx, next }) => {
-  if (!ctx.principal) throw new TRPCError({ code: 'UNAUTHORIZED', message: '请先登录' });
+  if (!ctx.principal) throw new TRPCError({ code: 'UNAUTHORIZED', message: '未登录' });
   return next({ ctx: { ...ctx, principal: ctx.principal } });
 });
 

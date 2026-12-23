@@ -20,15 +20,12 @@ export async function initializeDatabase(db: Database, options: BootstrapOptions
     if (existing) return { created: false, adminId: existing.bootstrapAdminId };
 
     if (!options.username || !/^[a-z0-9][a-z0-9_.-]{2,63}$/.test(options.username)) {
-      throw new Error(
-        'BOOTSTRAP_ADMIN_USERNAME must be 3–64 lowercase letters, digits, dots, underscores or hyphens, starting with a letter or digit',
-      );
+      throw new Error('BOOTSTRAP_ADMIN_USERNAME 需为 3–64 位小写字母、数字或 . _ -，且以字母或数字开头');
     }
-    if (!options.password) throw new Error('BOOTSTRAP_ADMIN_PASSWORD is required for the first initialization');
+    if (!options.password) throw new Error('首次初始化需设置 BOOTSTRAP_ADMIN_PASSWORD');
     validatePassword(options.password);
     const [existingAdmin] = await tx.select({ id: users.id }).from(users).where(eq(users.role, 'admin')).limit(1);
-    if (existingAdmin)
-      throw new Error('An administrator already exists without system settings; recover the database explicitly');
+    if (existingAdmin) throw new Error('已存在管理员但缺少系统设置，请手动修复数据库');
 
     const [admin] = await tx
       .insert(users)

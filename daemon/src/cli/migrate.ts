@@ -8,7 +8,7 @@ async function main() {
   const { pool } = createDatabase(readDatabaseConfig());
   try {
     await migrateDatabase(pool);
-    logger.info('Database migrations completed');
+    logger.info('数据库迁移完成');
   } finally {
     await pool.end();
   }

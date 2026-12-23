@@ -225,9 +225,9 @@ export const HttpPlugin = definePlugin({
           app.post(`/api/playground/:channelId${route}`, async (c) => {
             const principal = await ctx.auth.resolve(getCookie(c, cookieName));
             const id = requestInfo(c.req.raw).requestId;
-            if (!principal) return ctx.gateway.error(endpoint, 401, 'unauthorized', '登录已失效，请重新登录', id);
+            if (!principal) return ctx.gateway.error(endpoint, 401, 'unauthorized', '登录已失效', id);
             const channelId = z.uuid().safeParse(c.req.param('channelId'));
-            if (!channelId.success) return ctx.gateway.error(endpoint, 400, 'invalid_channel', '渠道 ID 无效', id);
+            if (!channelId.success) return ctx.gateway.error(endpoint, 400, 'invalid_channel', '渠道标识无效', id);
             return ctx.gateway.forward(c.req.raw, endpoint, c.req.param(), {
               user: { ...principal.user, maxConcurrent: principal.maxConcurrent },
               channelId: channelId.data,

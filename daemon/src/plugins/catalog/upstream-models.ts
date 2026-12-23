@@ -81,9 +81,7 @@ async function fetchModelList(
       await response.body?.cancel();
       throw new AppError(
         'bad_request',
-        response.status === 404
-          ? '上游不支持模型列表，请手动添加模型'
-          : `获取模型失败，上游返回 HTTP ${response.status}，请检查地址和凭据`,
+        response.status === 404 ? '上游不支持模型列表' : `获取模型失败（HTTP ${response.status}）`,
       );
     }
     trace.stage = 'read_body';
@@ -113,7 +111,7 @@ async function fetchModelList(
       body = undefined;
     }
     const page = modelPage.safeParse(body);
-    if (!page.success) throw new AppError('bad_request', '上游模型列表格式无效，请手动添加模型');
+    if (!page.success) throw new AppError('bad_request', '上游模型列表格式无效');
     for (const model of page.data.data) {
       const parsed = modelName.safeParse(model.id);
       if (parsed.success) names.add(parsed.data);
@@ -129,6 +127,6 @@ async function fetchModelList(
     url.searchParams.set('after_id', cursor);
   }
   trace.stage = 'empty_models';
-  if (!names.size) throw new AppError('bad_request', '上游未返回有效模型，请手动添加模型');
+  if (!names.size) throw new AppError('bad_request', '上游未返回有效模型');
   return { names: [...names].sort(), ignored };
 }
