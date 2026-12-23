@@ -126,27 +126,27 @@ export class ForwardBillingSession {
     };
   }
 
-  /** 请求级 TTFT 从网关收到请求算到首个有效流式事件，流式 TPS 按首末内容块之间的输出量和耗时计算。 */
+  /** 请求级 TTFT 从网关收到请求算到首个有效流式事件，流式 TPS 按总输出 Token 除以（总耗时 - TTFT）计算。 */
   private timing(): { ttftMs?: number; outputTps?: number } {
     const { collector, streaming } = this;
-    const { firstResponseAt, firstOutputAt, lastOutputAt } = collector.estimate;
+    const { firstResponseAt } = collector.estimate;
     const statusOk = this.httpStatus !== undefined && this.httpStatus >= 200 && this.httpStatus < 300;
-    const ttftMs =
+    const ttftRawMs =
       streaming && statusOk && firstResponseAt !== undefined
-        ? Math.max(0, Math.round(firstResponseAt - this.receivedMonotonic))
+        ? Math.max(0, firstResponseAt - this.receivedMonotonic)
         : undefined;
+    const ttftMs = ttftRawMs !== undefined ? Math.round(ttftRawMs) : undefined;
     const usage = collector.usage;
     if (!usage || !this.dispatched) return { ttftMs };
+    const totalMs = performance.now() - this.receivedMonotonic;
     let windowMs: number;
-    let tokens: number;
     if (streaming) {
-      if (firstOutputAt === undefined || lastOutputAt === undefined) return { ttftMs };
-      windowMs = lastOutputAt - firstOutputAt;
-      tokens = collector.tokensAfterFirst(usage);
+      if (ttftRawMs === undefined) return { ttftMs };
+      windowMs = totalMs - ttftRawMs;
     } else {
-      windowMs = performance.now() - this.receivedMonotonic;
-      tokens = Number(usage.outputTokens);
+      windowMs = totalMs;
     }
+    const tokens = Number(usage.outputTokens);
     // 内容被缓冲后一次性到达时窗口过短，速度没有意义。
     if (windowMs < 100 || !Number.isFinite(tokens)) return { ttftMs };
     return { ttftMs, outputTps: (tokens / windowMs) * 1000 };
