@@ -419,6 +419,8 @@ export const geminiProtocol: ApiProtocol = {
       for (const item of parts) {
         const part = object(item);
         if (!part) continue;
+        if (part.thought === true || (typeof part.thoughtSignature === 'string' && part.thoughtSignature.length > 0))
+          sink.startReasoning?.();
         sink.append(part.text, part.thought === true);
         const call = object(part.functionCall);
         if (call) {

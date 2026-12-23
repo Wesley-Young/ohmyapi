@@ -214,7 +214,11 @@ export const messagesProtocol: ApiProtocol = {
     if (data.type === 'content_block_start' && block) {
       sink.start();
       if (block.type === 'text') sink.append(block.text);
-      if (block.type === 'thinking') sink.append(block.thinking, true);
+      if (block.type === 'thinking') {
+        sink.startReasoning?.();
+        sink.append(block.thinking, true);
+      }
+      if (block.type === 'redacted_thinking') sink.startReasoning?.();
       if (block.type === 'tool_use' || block.type === 'server_tool_use') {
         sink.append(block.name);
         const input = object(block.input);
@@ -226,6 +230,7 @@ export const messagesProtocol: ApiProtocol = {
       sink.start();
       if (delta.type === 'text_delta') sink.append(delta.text);
       if (delta.type === 'thinking_delta') sink.append(delta.thinking, true);
+      if (delta.type === 'signature_delta') sink.startReasoning?.();
       if (delta.type === 'input_json_delta') sink.append(delta.partial_json);
     }
   },

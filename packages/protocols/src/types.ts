@@ -175,6 +175,8 @@ export interface OutputSink {
   readonly hasOutput: boolean;
   /** 上游已开始生成响应。 */
   start(): void;
+  /** 模型已进入推理阶段（无可见推理文本时也计入首字时间，不视为已产生可见内容）。 */
+  startReasoning?(): void;
   append(value: unknown, reasoning?: boolean): void;
 }
 

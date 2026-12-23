@@ -95,6 +95,7 @@ export const chatProtocol: ApiProtocol = {
       sink.append(delta.content);
       sink.append(delta.refusal);
       sink.append(delta.reasoning_content ?? delta.reasoning, true);
+      if (Array.isArray(delta.reasoning_details) && delta.reasoning_details.length > 0) sink.startReasoning?.();
       const legacy = object(delta.function_call);
       sink.append(legacy?.name);
       sink.append(legacy?.arguments);

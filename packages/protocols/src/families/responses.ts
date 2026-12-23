@@ -309,7 +309,17 @@ function responsesProtocol(compact: boolean): ApiProtocol {
       const item = object(data.item);
       if (type === 'response.output_item.added' && item) {
         sink.start();
+        if (item.type === 'reasoning') sink.startReasoning?.();
         if (item.type === 'function_call' || item.type === 'custom_tool_call') sink.append(item.name);
+      }
+      if (type === 'response.reasoning_summary_part.added') {
+        sink.start();
+        sink.startReasoning?.();
+      }
+      const part = object(data.part);
+      if (type === 'response.content_part.added' && part?.type === 'reasoning_text') {
+        sink.start();
+        sink.startReasoning?.();
       }
       const response = object(data.response);
       // 只有终止事件携带完整输出时，用它补足此前没有观察到的生成内容。
