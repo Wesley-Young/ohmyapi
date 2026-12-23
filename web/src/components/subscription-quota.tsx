@@ -1,4 +1,4 @@
-import { Box, Button, HStack, Progress, Stack, Text } from '@chakra-ui/react';
+import { Box, Button, Flex, HStack, Progress, Stack, Text } from '@chakra-ui/react';
 import type { RouterOutputs } from '@ohmyapi/daemon/trpc';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { RefreshCw } from 'lucide-react';
@@ -67,9 +67,9 @@ function QuotaWindow({
     ? `${label} 已用 ${percent}，${window.resetsAt ? `${localDateTime(window.resetsAt)} 重置` : '重置时间未知'}`
     : `${label}：${unavailable}`;
   return (
-    <Stack gap="1.5" minW="0">
-      <HStack justify="space-between" gap="1.5" minH="5" whiteSpace="nowrap">
-        <HStack gap="1.5" minW="0">
+    <Stack gap="1.5" minW="0" gridColumn={{ base: '1 / -1', md: 'auto' }}>
+      <Flex align="center" justify="space-between" columnGap="1.5" rowGap="0.5" flexWrap="wrap" minH="5">
+        <HStack gap="1.5" rowGap="0.5" flexWrap="wrap" minW="0" whiteSpace="nowrap">
           <Text as="span" display={{ base: 'inline', lg: 'none' }} fontSize="xs" color="fg.muted">
             {label}
           </Text>
@@ -90,7 +90,7 @@ function QuotaWindow({
           {children}
         </HStack>
         {(resetCountdown || extra) && (
-          <HStack gap="1" flexShrink="0">
+          <HStack gap="1" flexShrink="0" ms="auto" whiteSpace="nowrap">
             {resetCountdown && (
               <Text as="span" fontSize="xs" color="fg.subtle" fontVariantNumeric="tabular-nums">
                 {resetCountdown}
@@ -99,7 +99,7 @@ function QuotaWindow({
             {extra}
           </HStack>
         )}
-      </HStack>
+      </Flex>
       <QuotaMeter value={used ?? null} color={color} label={`${label} 已用额度`} />
     </Stack>
   );

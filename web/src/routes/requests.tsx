@@ -250,6 +250,8 @@ function RequestList({
               items={data.data.items}
               currency={data.data.currency}
               platform={platform}
+              scopeKey={String(page)}
+              animate={page === 0 && !detailId && !action && selectedIds.length === 0}
               onDetail={setDetailId}
               selectPage={
                 reviewing && (
