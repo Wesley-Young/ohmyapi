@@ -1,21 +1,12 @@
 import { serviceToken } from '@fraqjs/kernel';
 import { familyEndpoints } from '@ohmyapi/protocols';
-import { and, asc, desc, eq, gte, inArray, lt, notInArray } from 'drizzle-orm';
+import { and, asc, desc, eq, exists, gte, inArray, isNull, lt, notInArray } from 'drizzle-orm';
 
 import { formatMoney } from '../../core/money.ts';
 import { createdCursor, decodeCursor, toCursorPage, toPage } from '../../core/pagination.ts';
 import { displayUsage } from '../billing/requests.ts';
 import type { Database } from '../database/client.ts';
-import {
-  activeApiKey,
-  activeChannel,
-  activeUser,
-  availableSubscription,
-  containsText,
-  createdBefore,
-  createdPosition,
-  paginate,
-} from '../database/query.ts';
+import { activeApiKey, activeUser, containsText, createdBefore, createdPosition, paginate } from '../database/query.ts';
 import { apiKeys, channels, requestAttempts, requests, requestUsage, users } from '../database/schema/index.ts';
 import { type PricingService, publicPricingSnapshot } from '../pricing/service.ts';
 import type { OwnRequestFilters, PlatformRequestFilters } from './schemas.ts';
@@ -119,7 +110,7 @@ export class RequestHistory {
   }
 
   async platformFilterOptions() {
-    const [userOptions, channelOptions, recentRows] = await Promise.all([
+    const [userOptions, channelOptions, recentRows, recentAttemptRows] = await Promise.all([
       this.db
         .select({ id: users.id, name: users.username })
         .from(users)
@@ -128,29 +119,48 @@ export class RequestHistory {
       this.db
         .select({ id: channels.id, name: channels.name, type: channels.type })
         .from(channels)
-        .where(and(activeChannel(), availableSubscription()))
+        .where(isNull(channels.deletedAt))
         .orderBy(channels.name, channels.id),
       this.db
         .select({ userId: requests.userId, channelId: requests.channelId })
         .from(requests)
         .orderBy(desc(requests.receivedAt), desc(requests.id))
         .limit(500),
+      this.db
+        .select({ channelId: requestAttempts.channelId })
+        .from(requestAttempts)
+        .orderBy(desc(requestAttempts.startedAt), desc(requestAttempts.id))
+        .limit(500),
     ]);
     const userRecent = new Map<string, number>();
     const channelRecent = new Map<string, number>();
+    const executionChannelRecent = new Map<string, number>();
     for (const row of recentRows) {
       userRecent.set(row.userId, (userRecent.get(row.userId) ?? 0) + 1);
       if (row.channelId) channelRecent.set(row.channelId, (channelRecent.get(row.channelId) ?? 0) + 1);
     }
+    for (const row of recentAttemptRows) {
+      executionChannelRecent.set(row.channelId, (executionChannelRecent.get(row.channelId) ?? 0) + 1);
+    }
     return {
       users: userOptions.map((item) => ({ ...item, recentCount: userRecent.get(item.id) ?? 0 })),
       channels: channelOptions.map((item) => ({ ...item, recentCount: channelRecent.get(item.id) ?? 0 })),
+      executionChannels: channelOptions
+        .filter((item) => item.type !== 'aggregate')
+        .map((item) => ({ ...item, recentCount: executionChannelRecent.get(item.id) ?? 0 })),
     };
   }
 
   private async list(ownerId: string | undefined, filters: OwnRequestFilters & Partial<PlatformRequestFilters>) {
-    const { page, group, model, from, until, apiKeyId, channelId, reviewOnly } = filters;
+    const { page, group, model, from, until, apiKeyId, channelId, executionChannelId, reviewOnly } = filters;
     const userId = ownerId ?? filters.userId;
+    const routedToChannel =
+      ownerId === undefined && executionChannelId
+        ? this.db
+            .select({ id: requestAttempts.id })
+            .from(requestAttempts)
+            .where(and(eq(requestAttempts.requestId, requests.id), eq(requestAttempts.channelId, executionChannelId)))
+        : undefined;
     const rows = await paginate(
       this.db
         .select({
@@ -173,6 +183,7 @@ export class RequestHistory {
             userId ? eq(requests.userId, userId) : undefined,
             apiKeyId ? eq(requests.apiKeyId, apiKeyId) : undefined,
             channelId ? eq(requests.channelId, channelId) : undefined,
+            routedToChannel ? exists(routedToChannel) : undefined,
             from ? gte(requests.receivedAt, new Date(from)) : undefined,
             until ? lt(requests.receivedAt, new Date(until)) : undefined,
             containsText(requests.requestedModel, model ?? ''),

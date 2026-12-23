@@ -20,6 +20,7 @@ export const listRequestsInput = requestFilters
   .safeExtend({
     userId: z.uuid().optional(),
     channelId: z.uuid().optional(),
+    executionChannelId: z.uuid().optional(),
     reviewOnly: z.boolean().default(false),
   })
   .default({ page: 0, reviewOnly: false });

@@ -101,7 +101,13 @@ export default function Requests() {
   const filters = readRequestFilters(params, view === 'platform');
   const platform = view === 'platform';
   const switchView = (next: View) => {
-    const search = writeRequestFilters(params, { ...filters, userId: '', channelId: '', apiKeyId: '' });
+    const search = writeRequestFilters(params, {
+      ...filters,
+      userId: '',
+      channelId: '',
+      executionChannelId: '',
+      apiKeyId: '',
+    });
     search.delete('reviewOnly');
     if (next === 'personal') search.set('view', next);
     else search.delete('view');
@@ -187,6 +193,7 @@ function RequestList({
         ...common,
         userId: filters.userId || undefined,
         channelId: filters.channelId || undefined,
+        executionChannelId: filters.executionChannelId || undefined,
         reviewOnly: reviewing,
       },
       {
@@ -308,7 +315,12 @@ function RequestList({
             />
             {!data.data.items.length && (
               <Text fontSize="sm" color="fg.muted">
-                {filters.range !== 'all' || filters.model || filters.userId || filters.channelId || filters.apiKeyId
+                {filters.range !== 'all' ||
+                filters.model ||
+                filters.userId ||
+                filters.channelId ||
+                filters.executionChannelId ||
+                filters.apiKeyId
                   ? '没有符合筛选条件的请求'
                   : '暂无请求'}
               </Text>

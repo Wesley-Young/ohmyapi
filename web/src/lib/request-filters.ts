@@ -18,6 +18,7 @@ export const emptyRequestFilters = {
   model: '',
   userId: '',
   channelId: '',
+  executionChannelId: '',
   apiKeyId: '',
 };
 export type RequestFilters = typeof emptyRequestFilters;
@@ -34,6 +35,7 @@ export function readRequestFilters(params: URLSearchParams, platform: boolean): 
     model: params.get('model') ?? '',
     userId: platform ? (params.get('userId') ?? '') : '',
     channelId: platform ? (params.get('channelId') ?? '') : '',
+    executionChannelId: platform ? (params.get('executionChannelId') ?? '') : '',
     apiKeyId: platform ? '' : (params.get('apiKeyId') ?? ''),
   };
 }

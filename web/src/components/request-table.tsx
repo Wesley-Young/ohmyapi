@@ -287,6 +287,11 @@ function RequestRow({
 }) {
   const values = requestMetrics(r);
   const channel = r.channelName ?? r.channelId ?? '—';
+  const routedChannels =
+    platform && r.executionChannels.some((c) => c.channelId !== r.channelId)
+      ? r.executionChannels.map((c) => c.channelName).join(' → ')
+      : undefined;
+  const channelTitle = routedChannels ? `${channel}（执行：${routedChannels}）` : (r.channelName ?? undefined);
   const owner = requestOwner(r, platform);
   const time = localTime.format(new Date(r.receivedAt));
   const hasIssue =
@@ -373,7 +378,7 @@ function RequestRow({
             )
           )}
         </HStack>
-        <Text as="span" data-column="context" truncate>
+        <Text as="span" data-column="context" truncate title={channelTitle}>
           {channel}
         </Text>
         <Text as="span" data-column="context" truncate>

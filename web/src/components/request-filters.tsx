@@ -54,6 +54,17 @@ export function RequestFilterBar({
       })),
     [all.data?.channels],
   );
+  const executionChannelOptions = useMemo(
+    () =>
+      (all.data?.executionChannels ?? []).map((c) => ({
+        id: c.id,
+        name: c.name,
+        meta: channelTypeLabels[c.type],
+        keywords: [channelTypeLabels[c.type], channelTypeShort[c.type], c.type],
+        recentCount: c.recentCount,
+      })),
+    [all.data?.executionChannels],
+  );
   const apiKeyOptions = useMemo(() => own.data ?? [], [own.data]);
   const set = <K extends keyof RequestFilters>(key: K, value: RequestFilters[K]) =>
     onChange({ ...applied, [key]: value });
@@ -72,7 +83,8 @@ export function RequestFilterBar({
     ...(
       [
         ['userId', '用户', all.data?.users],
-        ['channelId', '渠道', all.data?.channels],
+        ['channelId', '入口渠道', all.data?.channels],
+        ['executionChannelId', '执行渠道', all.data?.executionChannels],
         ['apiKeyId', 'API Key', own.data],
       ] as const
     ).map(([key, label, options]) => ({
@@ -162,14 +174,24 @@ export function RequestFilterBar({
                 onChange={(v) => set('userId', v)}
               />
               <FilterAutocomplete
-                label="渠道"
-                placeholder="搜索渠道…"
-                emptyText="没有匹配的渠道"
+                label="入口渠道"
+                placeholder="搜索入口渠道…"
+                emptyText="没有匹配的入口渠道"
                 storageKey="ohmyapi:filter-recent:channel"
                 value={applied.channelId}
                 options={channelOptions}
                 loading={all.isPending}
                 onChange={(v) => set('channelId', v)}
+              />
+              <FilterAutocomplete
+                label="执行渠道"
+                placeholder="搜索执行渠道…"
+                emptyText="没有匹配的执行渠道"
+                storageKey="ohmyapi:filter-recent:execution-channel"
+                value={applied.executionChannelId}
+                options={executionChannelOptions}
+                loading={all.isPending}
+                onChange={(v) => set('executionChannelId', v)}
               />
             </>
           ) : (
