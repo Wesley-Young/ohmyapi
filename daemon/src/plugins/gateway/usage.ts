@@ -167,7 +167,9 @@ export class UsageCollector implements ResponseObserver {
     const firstContent = this.estimate.observe(this.protocol, data);
     if (this.output) this.protocol.observeOutput(data, this.output);
     const envelope = reader.envelope(data);
-    if (data.error || data.type === 'error' || reader.failed?.(data, envelope)) this.failed = true;
+    const failed = Boolean(data.error || data.type === 'error' || reader.failed?.(data, envelope));
+    if (failed) this.failed = true;
+    else if (data.type !== 'ping' && data.type !== 'keepalive') this.estimate.markFirstResponse();
     const upstreamError = data.error ?? envelope.error;
     const errorObject = object(upstreamError);
     const errorCode =

@@ -126,13 +126,14 @@ export class ForwardBillingSession {
     };
   }
 
-  /** 请求级 TTFT 从网关收到请求算到推理开始或首块内容，流式 TPS 按首末内容块之间的输出量和耗时计算。 */
+  /** 请求级 TTFT 从网关收到请求算到首个有效流式事件，流式 TPS 按首末内容块之间的输出量和耗时计算。 */
   private timing(): { ttftMs?: number; outputTps?: number } {
     const { collector, streaming } = this;
-    const { firstTokenAt, firstOutputAt, lastOutputAt } = collector.estimate;
+    const { firstResponseAt, firstOutputAt, lastOutputAt } = collector.estimate;
+    const statusOk = this.httpStatus !== undefined && this.httpStatus >= 200 && this.httpStatus < 300;
     const ttftMs =
-      streaming && firstTokenAt !== undefined
-        ? Math.max(0, Math.round(firstTokenAt - this.receivedMonotonic))
+      streaming && statusOk && firstResponseAt !== undefined
+        ? Math.max(0, Math.round(firstResponseAt - this.receivedMonotonic))
         : undefined;
     const usage = collector.usage;
     if (!usage || !this.dispatched) return { ttftMs };
@@ -151,11 +152,13 @@ export class ForwardBillingSession {
     return { ttftMs, outputTps: (tokens / windowMs) * 1000 };
   }
 
-  /** 尝试级 TTFT 从本次尝试发往上游算到推理开始或首块内容，排除网关前置耗时与前序 failover 重试。 */
+  /** 尝试级 TTFT 从本次尝试发往上游算到首个有效流式事件，排除网关前置耗时与前序 failover 重试。 */
   private attemptTtftMs(): number | undefined {
-    const { firstTokenAt } = this.collector.estimate;
-    if (!this.streaming || firstTokenAt === undefined || this.attemptDispatchedAt === undefined) return undefined;
-    return Math.max(0, Math.round(firstTokenAt - this.attemptDispatchedAt));
+    const { firstResponseAt } = this.collector.estimate;
+    const statusOk = this.httpStatus !== undefined && this.httpStatus >= 200 && this.httpStatus < 300;
+    if (!this.streaming || !statusOk || firstResponseAt === undefined || this.attemptDispatchedAt === undefined)
+      return undefined;
+    return Math.max(0, Math.round(firstResponseAt - this.attemptDispatchedAt));
   }
 
   // 最终用量与阻止结算分别保存，后续异常仍能覆盖已有的最终用量状态。

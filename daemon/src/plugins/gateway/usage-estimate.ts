@@ -6,8 +6,8 @@ import { OutputTokenEstimate } from '../billing/estimation.ts';
 export class StreamUsageEstimate implements OutputSink {
   started = false;
   readonly output = new OutputTokenEstimate();
-  /** 首字时间的单调时钟到达时刻（ms），推理开始事件以及首个非空内容事件（正文、推理、工具调用）均计入。 */
-  firstTokenAt?: number;
+  /** 首个有效流式响应事件的单调时钟到达时刻（ms），用于 TTFT 计量。 */
+  firstResponseAt?: number;
   /** 首末非空内容事件的单调时钟到达时刻（ms），用于流式 TPS 计量；正文、推理和工具调用都计入。 */
   firstOutputAt?: number;
   lastOutputAt?: number;
@@ -20,15 +20,14 @@ export class StreamUsageEstimate implements OutputSink {
     this.started = true;
   }
 
-  startReasoning() {
-    this.started = true;
-    this.firstTokenAt ??= this.eventAt;
+  /** 记录首个有效流式响应事件的到达时刻，后续事件不覆盖。 */
+  markFirstResponse() {
+    this.firstResponseAt ??= this.eventAt;
   }
 
   append(value: unknown, reasoning = false) {
     if (typeof value === 'string' && value.length) {
       this.hasOutput = true;
-      this.firstTokenAt ??= this.eventAt;
       this.firstOutputAt ??= this.eventAt;
       this.lastOutputAt = this.eventAt;
       if (reasoning) this.reasoningStreamed = true;
