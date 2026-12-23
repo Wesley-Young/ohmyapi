@@ -17,7 +17,7 @@ import { trpc } from '../lib/trpc';
 
 type Filter = 'alerts' | 'all';
 const filters = [
-  { value: 'alerts', label: '待确认预警' },
+  { value: 'alerts', label: '待确认' },
   { value: 'all', label: '全部' },
 ] as const;
 
@@ -59,7 +59,7 @@ export default function Moderation() {
         action={
           <Button size="sm" variant="outline" disabled={!settings.data} onClick={() => setEditing(true)}>
             <Settings2 size={16} aria-hidden="true" />
-            审核设置
+            设置
           </Button>
         }
       >
@@ -85,7 +85,7 @@ export default function Moderation() {
             onClick={() => acknowledge.mutate({ ids: alertIds })}
           >
             <CheckCheck size={16} aria-hidden="true" />
-            确认本页预警
+            确认本页
           </Button>
         )}
       </HStack>
@@ -218,7 +218,7 @@ export default function Moderation() {
                         <IconButton
                           size="sm"
                           variant="ghost"
-                          aria-label="查看详情"
+                          aria-label="详情"
                           aria-haspopup="dialog"
                           onClick={() => setSelected(item.id)}
                         >
@@ -228,7 +228,7 @@ export default function Moderation() {
                           <IconButton
                             size="sm"
                             variant="ghost"
-                            aria-label="确认预警"
+                            aria-label="确认"
                             disabled={acknowledge.isPending}
                             onClick={() => acknowledge.mutate({ ids: [item.id] })}
                           >
@@ -246,7 +246,7 @@ export default function Moderation() {
         </Stack>
       ) : (
         <Text py="8" color="fg.muted" fontSize="sm">
-          {filter === 'alerts' ? '暂无待确认的预警' : '暂无审计记录'}
+          {filter === 'alerts' ? '暂无待确认预警' : '暂无记录'}
         </Text>
       )}
     </Stack>

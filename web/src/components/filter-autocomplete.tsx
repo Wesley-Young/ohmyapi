@@ -207,8 +207,8 @@ export function FilterAutocomplete({
                 color="fg.muted"
               >
                 {effectiveQuery.trim()
-                  ? `已显示前 ${flatItems.length} 项（共匹配 ${suggestions.totalMatched} 项），继续输入以精确筛选`
-                  : `共 ${options.length} 项，输入关键词可搜索全部`}
+                  ? `显示 ${flatItems.length} / ${suggestions.totalMatched} 项，继续输入筛选`
+                  : `共 ${options.length} 项，输入搜索`}
               </Box>
             )}
           </Combobox.Content>

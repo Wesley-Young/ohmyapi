@@ -52,7 +52,7 @@ export function KeyExportDialog({
           </Button>
         </Stack>
       ) : !selectedKey ? (
-        <ErrorText>此 Key 已失效，或渠道没有已授权且已定价的可用模型。</ErrorText>
+        <ErrorText>此 Key 已失效，或暂无可用模型</ErrorText>
       ) : reason ? (
         <ErrorText>{reason}</ErrorText>
       ) : (

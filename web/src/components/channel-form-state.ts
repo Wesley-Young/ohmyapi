@@ -394,9 +394,9 @@ export function formatUpstreamFetchNotice(result: FetchedModels) {
 
 export function formatAuditSummary(samplePercent: string, dailyFloor: string) {
   return (
-    [Number(samplePercent) > 0 && `抽样 ${samplePercent}%`, Number(dailyFloor) > 0 && `每天保底 ${dailyFloor} 个会话`]
+    [Number(samplePercent) > 0 && `抽样 ${samplePercent}%`, Number(dailyFloor) > 0 && `每日保底 ${dailyFloor} 会话`]
       .filter(Boolean)
-      .join('，') || '未启用抽样'
+      .join('，') || '未启用'
   );
 }
 
@@ -410,7 +410,7 @@ export function channelFormDialogTitle({
   templateChoices: readonly ChannelTemplateChoice[];
 }) {
   if (!fromTemplate) return undefined;
-  if (!sourceAggregate) return '复制配置新建';
+  if (!sourceAggregate) return '复制新建';
   const allTemplateSubscriptions =
     templateChoices.length > 0 && templateChoices.every(({ channel }) => Boolean(channel.subscription));
   return allTemplateSubscriptions

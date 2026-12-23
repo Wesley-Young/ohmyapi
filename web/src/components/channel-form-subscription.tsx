@@ -111,8 +111,8 @@ export function SubscriptionChannelSection({
       ) : null}
       {!editing && !fromTemplate && reusableTemplates.length > 0 && (
         <SelectCombobox
-          label="复用已有配置（可选）"
-          placeholder="不复用（使用默认配置）"
+          label="复用已有配置"
+          placeholder="不复用"
           clearable
           disabled={busy}
           value={pickedTemplateId}
@@ -121,11 +121,7 @@ export function SubscriptionChannelSection({
             name: channel.name,
             description: channel.subscription?.email ?? undefined,
           }))}
-          helper={
-            pickedTemplate
-              ? `已预填「${pickedTemplate.name}」的 ${availableCount} 个模型、端点、代理及运行配置`
-              : undefined
-          }
+          helper={pickedTemplate ? `已预填 ${availableCount} 个模型及运行配置` : undefined}
           onChange={onPickTemplate}
         />
       )}

@@ -73,7 +73,7 @@ export function ChannelMultiplierField({
   const amount = Number(value);
   const error =
     value && (!/^-?(0|[1-9]\d*)(\.\d{1,6})?$/.test(value) || amount < 0 || amount > 1000)
-      ? '请输入 0–1000 之间的倍率，最多六位小数'
+      ? '需为 0–1000，最多 6 位小数'
       : undefined;
   return (
     <FormInput
@@ -83,8 +83,8 @@ export function ChannelMultiplierField({
       inputMode="decimal"
       required={overall}
       maxLength={30}
-      placeholder={overall ? undefined : '继承整体倍率'}
-      helper={overall ? '0–1000，最多六位小数。模型专属倍率优先。' : undefined}
+      placeholder={overall ? undefined : '继承整体'}
+      helper={overall ? '模型专属倍率优先' : undefined}
       error={error}
       data-channel-error={error}
     />
@@ -112,8 +112,8 @@ export function ChannelVisibility({
       <RadioCard.Label>访问权限</RadioCard.Label>
       <Grid templateColumns={{ base: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))' }} gap="2">
         {[
-          { value: 'public', label: '公开渠道', hint: '所有用户均可使用', Icon: Globe },
-          { value: 'private', label: '非公开渠道', hint: '仅管理员授权的用户可用', Icon: Lock },
+          { value: 'public', label: '公开', hint: '所有用户可用', Icon: Globe },
+          { value: 'private', label: '非公开', hint: '仅授权用户可用', Icon: Lock },
         ].map(({ value, label, hint, Icon }) => (
           <RadioCard.Item key={value} value={value} borderRadius="lg">
             <RadioCard.ItemHiddenInput />
@@ -475,7 +475,7 @@ export function ChannelDialog({
                         if (form instanceof HTMLFormElement) form.requestSubmit();
                       }}
                     >
-                      保存并继续添加
+                      保存并继续
                     </Button>
                   )}
                   <PrimaryButton
@@ -486,7 +486,7 @@ export function ChannelDialog({
                     loading={saving && savingMode === 'save'}
                     disabled={busy}
                   >
-                    {hasNext ? '下一步' : '保存渠道'}
+                    {hasNext ? '下一步' : '保存'}
                   </PrimaryButton>
                 </Dialog.Footer>
               </>

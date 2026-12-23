@@ -46,7 +46,7 @@ export function SubscriptionAccount({
   return (
     <Stack gap="3">
       <Text fontSize="sm" color="fg.muted">
-        访问令牌有效期至 {localDateTime(subscription.expiresAt)}，到期前将自动刷新
+        令牌有效期至 {localDateTime(subscription.expiresAt)}，到期前自动刷新
       </Text>
       <Button
         type="button"
@@ -58,7 +58,7 @@ export function SubscriptionAccount({
         onClick={onRefresh}
       >
         <RefreshCw size={16} aria-hidden="true" />
-        手动刷新令牌
+        刷新令牌
       </Button>
       <ErrorText>{formError(refreshError)?.message}</ErrorText>
       {capabilities.supportsResetCredits && (
@@ -106,7 +106,8 @@ export function SubscriptionAccess({
   if (capabilities.authKind === 'api_key')
     return (
       <FormInput
-        label={editing ? '替换 API Key（留空保留现有 Key）' : (subscriptionApiKeyLabels[provider] ?? 'API Key')}
+        label={subscriptionApiKeyLabels[provider] ?? 'API Key'}
+        placeholder={editing ? '留空保持不变' : undefined}
         type="password"
         autoComplete="new-password"
         spellCheck={false}
@@ -126,9 +127,10 @@ export function SubscriptionAccess({
       </Field.Root>
       {mode === 'import' ? (
         <Field.Root>
-          <Field.Label>{editing ? '替换凭据（留空保留现有凭据）' : '账号凭据'}</Field.Label>
+          <Field.Label>账号凭据</Field.Label>
           <Textarea
             aria-label="账号凭据"
+            placeholder={editing ? '留空保持不变' : undefined}
             value={credentials}
             onChange={(e) => onCredentialsChange(e.target.value)}
             rows={7}
@@ -151,13 +153,13 @@ export function SubscriptionAccess({
                 打开 {subscriptionProviderLabels[provider]} 授权页面
               </Link>
               <Text fontSize="sm" color="fg.muted">
-                授权后将跳转到 {hints?.callback ?? '回调地址'}
-                ，即使页面提示无法访问，也请复制地址栏的完整 URL 并粘贴到下方。
+                授权后将跳转到 {hints?.callback ?? '回调地址'}，即使无法访问，也请复制完整 URL 粘贴到下方。
               </Text>
             </>
           )}
           <FormInput
-            label={editing ? '授权回调地址（留空保留现有凭据）' : '授权回调地址'}
+            label="授权回调地址"
+            placeholder={editing ? '留空保持不变' : undefined}
             value={callback}
             onChange={(e) => onCallbackChange(e.target.value)}
             type="url"

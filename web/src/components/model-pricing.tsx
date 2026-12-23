@@ -75,9 +75,11 @@ export function ModelPricing({
           <Heading as="h3" fontSize="md">
             定价规则
           </Heading>
-          <Text fontSize="xs" color="fg.muted">
-            {hasImages ? '按实际出图张数计费' : 'Token 单价按每百万计'}
-          </Text>
+          {!hasImages && (
+            <Text fontSize="xs" color="fg.muted">
+              每百万 Token
+            </Text>
+          )}
         </HStack>
         <HStack gap="2" flexWrap="wrap">
           {copyLunaPrice && (
@@ -130,7 +132,7 @@ export function ModelPricing({
       </HStack>
       {copyLunaPrice && !lunaModelId && (
         <Text fontSize="sm" color="fg.muted">
-          请先为 gpt-5.6-luna 定价。
+          需先为 gpt-5.6-luna 定价
         </Text>
       )}
       <ErrorText>{copyLunaPrice ? formError(lunaPricing.error)?.message : undefined}</ErrorText>
@@ -170,9 +172,11 @@ export function ModelPricing({
                       >
                         {r.label}
                       </NameAction>
-                      <Text fontSize="xs" color="fg.muted">
-                        {conditionText(r)}
-                      </Text>
+                      {r.kind !== 'default' && (
+                        <Text fontSize="xs" color="fg.muted">
+                          {conditionText(r)}
+                        </Text>
+                      )}
                     </Table.Cell>
                     {!hasImages && (
                       <>
@@ -196,7 +200,7 @@ export function ModelPricing({
                     <Table.Cell {...pinnedColumn}>
                       <HStack gap="1">
                         <IconButton
-                          aria-label="编辑价格规则"
+                          aria-label="编辑规则"
                           variant="ghost"
                           size="sm"
                           disabled={save.isPending}
@@ -208,7 +212,7 @@ export function ModelPricing({
                           <Pencil size={16} aria-hidden="true" />
                         </IconButton>
                         <IconButton
-                          aria-label="删除价格规则"
+                          aria-label="删除规则"
                           variant="ghost"
                           size="sm"
                           color="red.500"
@@ -226,7 +230,7 @@ export function ModelPricing({
           </Box>
           {!currentRules.length && (
             <Text color="fg.muted" fontSize="sm">
-              请添加默认价格及所需条件规则。
+              暂无定价规则
             </Text>
           )}
           {editingRule && (

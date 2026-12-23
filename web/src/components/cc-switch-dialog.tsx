@@ -19,9 +19,7 @@ export function CCSwitchDialog({ keyId, onClose }: { keyId: string; onClose: () 
     <KeyExportDialog
       keyId={keyId}
       title="导出到 CC Switch"
-      unsupported={(key) =>
-        supportsCCSwitch(key.endpoints) ? undefined : '此 Key 的渠道未提供 CC Switch 配置所需的 Responses 端点。'
-      }
+      unsupported={(key) => (supportsCCSwitch(key.endpoints) ? undefined : '当前渠道不支持 Responses 端点')}
       onClose={onClose}
     >
       {(props) => <ExportForm key={props.apiKey.id} {...props} />}
@@ -56,7 +54,7 @@ function ExportForm({
   const modelError = (field: (typeof fields)[number]) => {
     const value = models[field.key];
     if (!value) return field.required ? '请选择主模型' : undefined;
-    if (!apiKey.models.some((model) => model.name === value)) return '此模型已不可用，请重新选择';
+    if (!apiKey.models.some((model) => model.name === value)) return '模型不可用，请重选';
   };
 
   return (
@@ -68,7 +66,7 @@ function ExportForm({
         setLaunchError(undefined);
         if (refreshing || !name.trim() || fields.some((field) => modelError(field))) return;
         if (keyExpired(apiKey)) {
-          setLaunchError('此 Key 已过期，请选择其他 Key');
+          setLaunchError('此 Key 已过期');
           return;
         }
         try {
@@ -83,7 +81,7 @@ function ExportForm({
             }),
           );
         } catch {
-          setLaunchError('无法打开 CC Switch，请确认已安装并允许浏览器打开');
+          setLaunchError('无法打开 CC Switch，请确认已安装');
         }
       }}
     >
@@ -118,8 +116,7 @@ function ExportForm({
               label={field.label}
               required={field.required}
               clearable={!field.required}
-              placeholder={field.required ? '选择模型' : '不指定'}
-              emptyText="没有匹配的模型"
+              placeholder={field.required ? undefined : '不指定'}
               value={models[field.key] ?? ''}
               options={modelOptions}
               error={submitted ? error : undefined}
@@ -130,7 +127,7 @@ function ExportForm({
         <ErrorText>{launchError}</ErrorText>
         <HStack gap="3" flexWrap="wrap">
           <PrimaryButton type="submit" disabled={refreshing}>
-            导入 CC Switch
+            导入
           </PrimaryButton>
         </HStack>
       </Stack>

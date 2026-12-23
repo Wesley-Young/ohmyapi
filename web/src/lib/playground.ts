@@ -161,8 +161,7 @@ function playgroundTransport(selection: PlaygroundSelection): ChatTransport<Play
   return {
     async sendMessages({ messages, abortSignal }) {
       const { channel, model: selectedModel, endpoint } = selection;
-      if (!channel || !selectedModel || !endpoint || endpoint === '/v1/images')
-        throw new Error('请选择可用的渠道和模型');
+      if (!channel || !selectedModel || !endpoint || endpoint === '/v1/images') throw new Error('请选择渠道和模型');
       const base = `${window.location.origin}/api/playground/${channel.id}`;
       // SDK 要求填写凭据；走控制台入口时只发送登录 Cookie 和同源校验头。
       const settings = { baseURL: `${base}/v1`, apiKey: 'playground', fetch: playgroundFetch };
@@ -212,7 +211,7 @@ function playgroundTransport(selection: PlaygroundSelection): ChatTransport<Play
         },
         sendReasoning: false,
         sendSources: false,
-        onError: (error) => (error instanceof Error ? error.message : '请求失败，请重试'),
+        onError: (error) => (error instanceof Error ? error.message : '请求失败'),
       });
     },
     async reconnectToStream() {
@@ -318,9 +317,9 @@ function fileToDataUrl(file: File): Promise<string> {
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === 'string') resolve(reader.result);
-      else reject(new Error('无法读取图片文件'));
+      else reject(new Error('读取图片失败'));
     };
-    reader.onerror = () => reject(new Error('无法读取图片文件'));
+    reader.onerror = () => reject(new Error('读取图片失败'));
     reader.readAsDataURL(file);
   });
 }
@@ -537,7 +536,7 @@ async function callImageApi(params: {
       }
     }
   }
-  if (!images.length) throw new Error('上游未返回图片数据');
+  if (!images.length) throw new Error('未返回图片');
   const usage: ImageUsage = {
     generatedImages: images.length,
     inputTokens: typeof payload.usage?.input_tokens === 'number' ? payload.usage.input_tokens : undefined,
@@ -585,17 +584,17 @@ export class PlaygroundImageSession {
   addFiles(files: readonly File[]): string | undefined {
     const valid: File[] = [];
     for (const file of files) {
-      if (!isSupportedImageFile(file)) return '请上传 PNG、JPEG、WebP 或 GIF 图片';
+      if (!isSupportedImageFile(file)) return '仅支持 PNG、JPEG、WebP、GIF';
       valid.push(file);
     }
     if (!valid.length) return undefined;
     if (this.draftSources.length + valid.length > MAX_IMAGE_SOURCES) {
-      return `最多同时添加 ${MAX_IMAGE_SOURCES} 张参考图`;
+      return `最多 ${MAX_IMAGE_SOURCES} 张图片`;
     }
     const currentBytes = this.draftSources.reduce((sum, item) => sum + (item.file?.size ?? 0), 0);
     const addedBytes = valid.reduce((sum, file) => sum + file.size, 0);
     if (currentBytes + addedBytes > MAX_IMAGE_TOTAL_BYTES) {
-      return '图片总大小不能超过 24 MB';
+      return '图片总大小不超过 24 MB';
     }
     this.draftSources = [...this.draftSources, ...valid.map(createImageSourceFromFile)];
     this.emit();
@@ -707,7 +706,7 @@ export class PlaygroundImageSession {
     } catch (error) {
       if (controller.signal.aborted || this.abortController !== controller) return;
       this.abortController = undefined;
-      const message = error instanceof Error ? error.message : '请求失败，请重试';
+      const message = error instanceof Error ? error.message : '请求失败';
       this.turns = this.turns.map((item) => (item.id === turnId ? { ...item, status: 'error', error: message } : item));
       this.emit();
     } finally {

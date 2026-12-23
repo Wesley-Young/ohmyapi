@@ -35,7 +35,7 @@ export function AdminTokens() {
           管理令牌
         </Heading>
         <PrimaryButton size="sm" onClick={() => setCreating(true)}>
-          创建令牌
+          创建
         </PrimaryButton>
       </HStack>
       <ErrorText>{formError(tokens.error)?.message}</ErrorText>
@@ -148,7 +148,7 @@ export function AdminTokens() {
                           最近使用
                         </Text>
                         <Text fontSize="sm" color="fg.muted" fontVariantNumeric="tabular-nums" truncate>
-                          {token.lastUsedAt ? localDate(token.lastUsedAt) : '从未使用'}
+                          {token.lastUsedAt ? localDate(token.lastUsedAt) : '未使用'}
                         </Text>
                       </HStack>
                     </Grid>
@@ -158,7 +158,7 @@ export function AdminTokens() {
                         label="吊销"
                         icon={<Trash2 size={16} aria-hidden="true" />}
                         danger
-                        description={`吊销「${token.name}」后，使用它的程序将立即无法调用 API，且无法恢复。`}
+                        description={`吊销「${token.name}」后立即失效，无法恢复。`}
                         action={() => trpcClient.admin.tokens.revoke.mutate({ tokenId: token.id })}
                         onSuccess={() => queryClient.invalidateQueries(trpc.admin.tokens.list.queryFilter())}
                       />

@@ -35,8 +35,8 @@ export const statusLabels = {
 } satisfies Record<ModerationStatus, string>;
 
 export const reasonLabels = {
-  rate: '比例抽样',
-  floor: '保底抽样',
+  rate: '比例',
+  floor: '保底',
   flagged: '上游拦截',
 } satisfies Record<ModerationReason, string>;
 

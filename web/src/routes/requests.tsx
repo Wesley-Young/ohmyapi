@@ -224,13 +224,18 @@ function RequestList({
           />
           {selectedIds.length > 0 && (
             <Button size="sm" variant="ghost" onClick={() => setSelectedIds([])}>
-              清空选择
+              清空
             </Button>
           )}
           {resolved && (
             <Text fontSize="sm" color="fg.muted" role="status">
-              已按用量结算 {resolved.usage} 个，按 0 结算 {resolved.zero} 个
-              {resolved.manual > 0 && `，${resolved.manual} 个需逐条核对`}
+              {[
+                resolved.usage > 0 && `按用量 ${resolved.usage}`,
+                resolved.zero > 0 && `按 0 ${resolved.zero}`,
+                resolved.manual > 0 && `${resolved.manual} 项待核对`,
+              ]
+                .filter(Boolean)
+                .join('，')}
             </Text>
           )}
         </HStack>
@@ -247,7 +252,7 @@ function RequestList({
       {action && <BillingAction requestId={action.requestId} kind={action.kind} close={() => setAction(undefined)} />}
       <ErrorText>{formError(data.error)?.message}</ErrorText>
       {!bounds ? (
-        <ErrorText>请选择有效的起止日期</ErrorText>
+        <ErrorText>起止日期无效</ErrorText>
       ) : data.isPending ? (
         <Loading />
       ) : (
@@ -283,7 +288,7 @@ function RequestList({
                       );
                     }}
                   >
-                    <Checkbox.HiddenInput aria-label="选择当前页的待核对请求" />
+                    <Checkbox.HiddenInput aria-label="全选当前页" />
                     <Checkbox.Control />
                   </Checkbox.Root>
                 )
@@ -321,7 +326,7 @@ function RequestList({
                 filters.channelId ||
                 filters.executionChannelId ||
                 filters.apiKeyId
-                  ? '没有符合筛选条件的请求'
+                  ? '无匹配请求'
                   : '暂无请求'}
               </Text>
             )}

@@ -24,10 +24,10 @@ export function AdminTokenForm({ onClose }: { onClose: () => void }) {
   const token = task.data?.token;
 
   return (
-    <FormDialog open title={token ? '令牌已创建' : '创建管理令牌'} busy={task.isPending} onClose={onClose}>
+    <FormDialog open title={token ? '令牌已创建' : '创建令牌'} busy={task.isPending} onClose={onClose}>
       {token ? (
         <Stack gap="5">
-          <Text color="fg.muted">令牌只显示这一次，请复制后妥善保存。</Text>
+          <Text color="fg.muted">令牌仅显示一次，请妥善保存。</Text>
           <HStack gap="2" align="start" borderWidth="1px" borderColor="border" borderRadius="lg" px="3" py="2">
             <Box as="code" flex="1" minW="0" fontFamily="mono" fontSize="sm" overflowWrap="anywhere" py="1">
               {token}
@@ -43,7 +43,7 @@ export function AdminTokenForm({ onClose }: { onClose: () => void }) {
                   await navigator.clipboard.writeText(token);
                   setCopied(true);
                 } catch {
-                  setLocalError('复制失败，请检查浏览器剪贴板权限，或手动选中复制');
+                  setLocalError('复制失败，请手动复制');
                 }
               }}
             >
@@ -63,7 +63,7 @@ export function AdminTokenForm({ onClose }: { onClose: () => void }) {
             if (task.isPending) return;
             if (!scopes.length) return setLocalError('至少选择一项权限');
             const expiration = expiresAt ? new Date(expiresAt) : undefined;
-            if (expiration && !Number.isFinite(expiration.getTime())) return setLocalError('请输入有效的日期和时间');
+            if (expiration && !Number.isFinite(expiration.getTime())) return setLocalError('有效期无效');
             if (expiration && expiration.getTime() <= Date.now()) return setLocalError('有效期必须晚于当前时间');
             task.mutate({
               name,
@@ -105,7 +105,7 @@ export function AdminTokenForm({ onClose }: { onClose: () => void }) {
               step="any"
               value={expiresAt}
               onChange={(e) => setExpiresAt(e.target.value)}
-              helper="留空表示长期有效"
+              helper="留空为长期"
             />
             <ErrorText>{localError ?? formError(task.error)?.message}</ErrorText>
             <HStack>

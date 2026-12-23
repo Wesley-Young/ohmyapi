@@ -437,7 +437,7 @@ function AliasAggregateHealthRow({
             </Text>
             {!upstream.enabled && (
               <Text as="span" color="fg.subtle" flexShrink="0" whiteSpace="nowrap">
-                （已停用）
+                已停用
               </Text>
             )}
           </HStack>
@@ -498,7 +498,7 @@ function PoolAggregateHealthRow({
                 <IconButton
                   aria-label={expanded ? `收起「${aggregate.name}」的子渠道` : `展开「${aggregate.name}」的子渠道`}
                   aria-expanded={expanded}
-                  title={expanded ? '收起子渠道' : '展开子渠道'}
+                  title={expanded ? '收起' : '展开'}
                   variant="ghost"
                   size="2xs"
                   minW="5"
@@ -770,7 +770,7 @@ export default function ChannelHealth() {
             size="sm"
             type="search"
             aria-label="搜索渠道"
-            placeholder="搜索渠道、上游、邮箱或地址…"
+            placeholder="搜索渠道…"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             maxW={{ base: 'full', sm: '260px' }}
@@ -803,15 +803,14 @@ export default function ChannelHealth() {
               <HStack justify="space-between" gap="3" flexWrap="wrap">
                 {summary.data ? (
                   <Text fontSize="xs" color="fg.muted" fontVariantNumeric="tabular-nums">
-                    最近评估：{localDateTime(summary.data.evaluatedAt)}，统计窗口：近 {summary.data.windowMinutes}{' '}
-                    分钟（仅用于展示与预警）
+                    近 {summary.data.windowMinutes} 分钟 · 更新于 {localDateTime(summary.data.evaluatedAt)}
                   </Text>
                 ) : (
                   <Box />
                 )}
                 {pools.length > 0 && !query && (
                   <Button type="button" variant="ghost" size="xs" color="fg.muted" onClick={toggleAllPools}>
-                    {allPoolsExpanded ? '收起全部子渠道' : '展开全部子渠道'}
+                    {allPoolsExpanded ? '收起全部' : '展开全部'}
                   </Button>
                 )}
               </HStack>
@@ -819,7 +818,7 @@ export default function ChannelHealth() {
 
             {!hasVisibleOverview ? (
               <Text py="6" fontSize="sm" color="fg.muted">
-                没有匹配的渠道
+                无匹配渠道
               </Text>
             ) : (
               <Stack gap="6">
@@ -907,10 +906,10 @@ export default function ChannelHealth() {
               color="fg.muted"
               aria-hidden="true"
             >
-              <Text>渠道与时间</Text>
+              <Text>渠道</Text>
               <Grid templateColumns={eventMetricColumns} columnGap={{ base: '3', xl: '5' }} minW="0">
-                <Text>状态跃迁</Text>
-                <Text>原因与来源</Text>
+                <Text>状态变更</Text>
+                <Text>原因</Text>
                 <Text textAlign="end">可用率</Text>
               </Grid>
               <Box />
@@ -1041,7 +1040,7 @@ export default function ChannelHealth() {
         </Stack>
       ) : (
         <Text py="8" color="fg.muted" fontSize="sm">
-          {tab === 'alerts' ? '暂无待确认的健康异常' : '暂无状态变更记录'}
+          {tab === 'alerts' ? '暂无异常' : '暂无事件'}
         </Text>
       )}
     </Stack>

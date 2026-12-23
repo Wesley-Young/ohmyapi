@@ -16,7 +16,7 @@ export type SourceModel = {
   | { outputKind: 'image'; inputTokenLimit: null; outputTokenLimit: null }
   | { outputKind: 'text'; inputTokenLimit: number; outputTokenLimit: number }
 );
-export const importPresets = { none: '无预设', gpt: 'GPT 预设', deepseek: 'DeepSeek 预设' };
+export const importPresets = { none: '无', gpt: 'GPT', deepseek: 'DeepSeek' };
 const maxMicros = 9_223_372_036_854_775_807n;
 
 export function suggestedPreset(model: SourceModel): ImportPreset {
@@ -44,7 +44,7 @@ function scalePrice(price: string | null, numerator: bigint, denominator = 1n): 
 }
 export function convertPrices(prices: ImportPrices, rate: string): ImportPrices {
   const multiplier = parsePrice(rate);
-  if (multiplier === 0n) throw new Error('请输入大于 0 的 USD 换算系数');
+  if (multiplier === 0n) throw new Error('汇率需大于 0');
   return {
     imagePrice: scalePrice(prices.imagePrice ?? null, multiplier, 1_000_000n),
     inputPrice: scalePrice(prices.inputPrice, multiplier, 1_000_000n),
@@ -85,7 +85,7 @@ export function buildImportRules(
       {
         ...base,
         ...doubled,
-        label: '长上下文（超过 272k）',
+        label: '长上下文',
         kind: 'context',
         contextMin: '272001',
         outputPrice: scalePrice(prices.outputPrice, 3n, 2n),
@@ -169,7 +169,7 @@ export async function fetchModelsDev(signal: AbortSignal): Promise<SourceModel[]
   const response = await fetch('https://models.dev/experimental/v2.0/api.json', {
     signal: AbortSignal.any([signal, AbortSignal.timeout(20_000)]),
   });
-  if (!response.ok) throw new Error('无法读取 models.dev，请稍后重试');
+  if (!response.ok) throw new Error('读取 models.dev 失败');
   const providers = record(await response.json());
   const isOfficial = officialMatcher(providers);
   const models = new Map<string, SourceModel>();

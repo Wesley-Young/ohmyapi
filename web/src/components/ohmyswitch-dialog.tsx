@@ -6,7 +6,6 @@ import {
   Group,
   HStack,
   IconButton,
-  Link,
   Menu,
   Portal,
   Select,
@@ -31,7 +30,6 @@ import {
   ohmyswitchVendors,
   omsShells,
 } from '../lib/ohmyswitch';
-import { brandColor } from '../lib/theme';
 import { AccessEndpointField } from './access-endpoint-field';
 import { SelectCombobox } from './combobox';
 import { type ExportKey, KeyExportDialog, keyExpired } from './key-export-dialog';
@@ -51,8 +49,8 @@ const vendorCollection = createListCollection({
 });
 
 const commandErrors = {
-  'unpassable-name': '供应商名称含有双引号或以反斜杠结尾，无法用于 PowerShell 命令，请修改名称',
-  'too-long': '模型过多，命令超出了 Windows 命令行的长度上限，请改用导入链接',
+  'unpassable-name': 'PowerShell 不支持含双引号或以 \\ 结尾的名称',
+  'too-long': '模型过多，超出命令行长度限制，请改用链接导入',
 } satisfies Record<Extract<OmsCommand, { error: string }>['error'], string>;
 
 export function OhmyswitchDialog({ keyId, onClose }: { keyId: string; onClose: () => void }) {
@@ -60,9 +58,7 @@ export function OhmyswitchDialog({ keyId, onClose }: { keyId: string; onClose: (
     <KeyExportDialog
       keyId={keyId}
       title="导出到 ohmyswitch"
-      unsupported={(key) =>
-        ohmyswitchEndpointsOf(key.endpoints).length ? undefined : '此 Key 的渠道未提供 ohmyswitch 支持的端点。'
-      }
+      unsupported={(key) => (ohmyswitchEndpointsOf(key.endpoints).length ? undefined : '当前渠道无可用端点')}
       onClose={onClose}
     >
       {(props) => <ExportForm key={props.apiKey.id} {...props} />}
@@ -102,7 +98,7 @@ function ExportForm({
     setCopied(false);
     if (refreshing || !name.trim()) return;
     if (keyExpired(apiKey)) {
-      setActionError('此 Key 已过期，请选择其他 Key');
+      setActionError('此 Key 已过期');
       return;
     }
     return {
@@ -128,7 +124,7 @@ function ExportForm({
       await navigator.clipboard.writeText(result.command);
       setCopied(true);
     } catch {
-      setActionError('复制失败，请检查浏览器剪贴板权限后重试');
+      setActionError('复制失败，请检查剪贴板权限');
     }
   };
   const edited = () => {
@@ -145,13 +141,13 @@ function ExportForm({
         if (!provider) return;
         const url = buildOhmyswitchUrl(provider);
         if (!url) {
-          setActionError('模型过多，超出了 ohmyswitch 导入链接的长度上限，请改用 oms 命令导入');
+          setActionError('模型过多，超出链接长度限制，请改用 oms 命令');
           return;
         }
         try {
           window.location.assign(url);
         } catch {
-          setActionError('无法打开 ohmyswitch，请确认已安装并允许浏览器打开');
+          setActionError('无法打开 ohmyswitch，请确认已安装');
         }
       }}
     >
@@ -238,7 +234,7 @@ function ExportForm({
               </Select.Content>
             </Select.Positioner>
           </Select.Root>
-          <Field.HelperText color="fg.muted">选定后，同一站点上厂商相同且端点有交集的供应商会被更新</Field.HelperText>
+          <Field.HelperText color="fg.muted">用于匹配并更新同站已有供应商</Field.HelperText>
         </Field.Root>
         <Stack gap="1.5" fontSize="sm">
           <Text fontWeight="500">
@@ -260,7 +256,7 @@ function ExportForm({
         <ErrorText>{actionError}</ErrorText>
         <HStack gap="3" flexWrap="wrap">
           <PrimaryButton type="submit" disabled={refreshing}>
-            导入到 ohmyswitch
+            导入
           </PrimaryButton>
           <Group attached>
             <Button
@@ -268,8 +264,8 @@ function ExportForm({
               variant="ghost"
               pe="2"
               disabled={refreshing}
-              title={`复制 ${shellLabel} 的 oms 命令`}
-              aria-label={copied ? `已复制 ${shellLabel} 的 oms 命令` : `复制 ${shellLabel} 的 oms 命令`}
+              title={`复制 ${shellLabel} 命令`}
+              aria-label={copied ? `已复制 ${shellLabel} 命令` : `复制 ${shellLabel} 命令`}
               onClick={() => copyCommand(shell)}
             >
               {copied ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
@@ -292,7 +288,7 @@ function ExportForm({
                   color="fg.muted"
                   disabled={refreshing}
                   title="选择终端"
-                  aria-label={`选择终端，当前为 ${shellLabel}`}
+                  aria-label={`选择终端（${shellLabel}）`}
                 >
                   <ChevronDown size={16} aria-hidden="true" />
                 </IconButton>
@@ -302,7 +298,7 @@ function ExportForm({
                   <Menu.Content minW="180px" borderRadius="xl">
                     <Menu.ItemGroup>
                       <Menu.ItemGroupLabel fontSize="xs" color="fg.muted">
-                        复制命令用于
+                        终端
                       </Menu.ItemGroupLabel>
                       {omsShells.map((item) => (
                         <Menu.Item key={item.id} value={item.id} borderRadius="lg">
@@ -318,9 +314,6 @@ function ExportForm({
               </Portal>
             </Menu.Root>
           </Group>
-          <Link href="https://github.com/Wesley-Young/ohmyswitch" target="_blank" rel="noreferrer" color={brandColor}>
-            了解 ohmyswitch
-          </Link>
         </HStack>
       </Stack>
     </form>

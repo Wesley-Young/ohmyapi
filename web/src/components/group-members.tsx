@@ -74,7 +74,7 @@ export function GroupMembersPanel({
   const changes = Object.entries(draft).map(([userId, member]) => ({ userId, member }));
   const adding = changes.some((change) => change.member);
   const scopeItems = [
-    { value: 'members' as const, label: `当前成员 (${memberCount})` },
+    { value: 'members' as const, label: `成员 (${memberCount})` },
     { value: 'all' as const, label: '全部用户' },
   ];
 
@@ -104,7 +104,7 @@ export function GroupMembersPanel({
               size="sm"
               type="search"
               aria-label="搜索用户名"
-              placeholder="搜索用户名…"
+              placeholder="搜索用户名"
               value={draftSearch}
               maxLength={64}
               w={{ base: '160px', sm: '200px' }}
@@ -149,7 +149,7 @@ export function GroupMembersPanel({
                 aria-hidden="true"
               >
                 <Text>用户</Text>
-                <Text>详情</Text>
+                <Box />
               </HStack>
               <Box>
                 {data.data.items.map((user) => {
@@ -212,7 +212,7 @@ export function GroupMembersPanel({
                             </Text>
                             {!active && (
                               <Text as="span" fontSize="xs" color="fg.subtle">
-                                已禁用
+                                已停用
                               </Text>
                             )}
                             {pending === true && (
@@ -228,12 +228,12 @@ export function GroupMembersPanel({
                           </HStack>
                         </Checkbox.Label>
                       </Checkbox.Root>
-                      <Tooltip content="查看用户详情">
+                      <Tooltip content="管理">
                         <IconButton
                           size="xs"
                           variant="ghost"
                           color="fg.muted"
-                          aria-label={`查看用户「${user.username}」`}
+                          aria-label={`管理「${user.username}」`}
                           onClick={() => onViewUser(user.id)}
                         >
                           <Settings2 size={14} aria-hidden="true" />
@@ -277,7 +277,7 @@ export function GroupMembersPanel({
           </HStack>
         ) : (
           <Text py="6" color="fg.muted" fontSize="sm">
-            没有匹配的用户
+            无匹配用户
           </Text>
         ))
       )}
@@ -301,7 +301,7 @@ export function GroupMembersPanel({
                 )}
                 {!shared.data.length && (
                   <Text fontSize="xs" color="fg.muted">
-                    现有成员没有共有的渠道授权或屏蔽
+                    暂无共有渠道
                   </Text>
                 )}
               </HStack>
@@ -318,7 +318,7 @@ export function GroupMembersPanel({
             disabled={!changes.length || !data.data || data.isError}
             onClick={() => task.mutate({ groupId, changes, sync: adding && sync })}
           >
-            保存成员
+            保存
           </PrimaryButton>
           {changes.length > 0 && (
             <>
@@ -334,13 +334,13 @@ export function GroupMembersPanel({
                 还原
               </Button>
               <Text fontSize="xs" color="fg.muted" role="status" fontVariantNumeric="tabular-nums">
-                已修改 {changes.length} 个用户
+                {changes.length} 项变更
               </Text>
             </>
           )}
           {task.isSuccess && !changes.length && (
             <Text role="status" fontSize="sm" color="fg.muted">
-              {task.data.syncedChannels ? `已保存，同步了 ${task.data.syncedChannels} 个渠道` : '成员已保存'}
+              {task.data.syncedChannels ? `已保存，已同步 ${task.data.syncedChannels} 个渠道` : '已保存'}
             </Text>
           )}
         </HStack>
@@ -390,28 +390,27 @@ export function UserGroups({ userId }: { userId: string }) {
         groups.data &&
         current.data && (
           <>
-            <Flex justify="space-between" align="center" gap="3" flexWrap="wrap">
-              <Text fontSize="sm" color="fg.muted">
-                勾选该用户所属的用户组。
-              </Text>
-              {groups.data.length > 0 && (
+            {groups.data.length > 0 && (
+              <Flex justify="space-between" align="center" gap="3" flexWrap="wrap">
+                {groups.data.length > 6 ? (
+                  <Input
+                    size="sm"
+                    type="search"
+                    aria-label="筛选用户组"
+                    placeholder="筛选用户组"
+                    value={search}
+                    maxW="240px"
+                    borderRadius="lg"
+                    focusRingColor={brandColor}
+                    onChange={(event) => setSearch(event.target.value)}
+                  />
+                ) : (
+                  <Box />
+                )}
                 <Text fontSize="xs" color="fg.muted" fontVariantNumeric="tabular-nums">
                   已加入 {selected.length} / {groups.data.length}
                 </Text>
-              )}
-            </Flex>
-            {groups.data.length > 6 && (
-              <Input
-                size="sm"
-                type="search"
-                aria-label="筛选用户组"
-                placeholder="筛选用户组…"
-                value={search}
-                maxW="240px"
-                borderRadius="lg"
-                focusRingColor={brandColor}
-                onChange={(event) => setSearch(event.target.value)}
-              />
+              </Flex>
             )}
             {groups.data.length === 0 ? (
               <Text color="fg.muted" fontSize="sm">
@@ -419,7 +418,7 @@ export function UserGroups({ userId }: { userId: string }) {
               </Text>
             ) : visible.length === 0 ? (
               <Text color="fg.muted" fontSize="sm">
-                没有匹配的用户组
+                无匹配用户组
               </Text>
             ) : (
               <Grid templateColumns={{ base: '1fr', sm: 'repeat(2, minmax(0, 1fr))' }} gap="2">
@@ -485,7 +484,7 @@ export function UserGroups({ userId }: { userId: string }) {
               <Box p="3" bg="bg.subtle" borderWidth="1px" borderColor="border" borderRadius="lg">
                 <SyncCheckbox checked={sync} disabled={task.isPending} onChange={setSync}>
                   <Text fontSize="xs" color="fg.muted">
-                    同步新加入的组中现有成员共有的渠道授权和屏蔽
+                    含渠道授权与屏蔽
                   </Text>
                 </SyncCheckbox>
               </Box>
@@ -498,7 +497,7 @@ export function UserGroups({ userId }: { userId: string }) {
                   disabled={!hasChanges}
                   onClick={() => task.mutate({ userId, groupIds: selected, sync: joining && sync })}
                 >
-                  保存用户组
+                  保存
                 </PrimaryButton>
                 {hasChanges && (
                   <Button
@@ -515,7 +514,7 @@ export function UserGroups({ userId }: { userId: string }) {
                 )}
                 {task.isSuccess && !hasChanges && (
                   <Text role="status" fontSize="sm" color="fg.muted">
-                    {task.data.syncedChannels ? `已保存，同步了 ${task.data.syncedChannels} 个渠道` : '用户组已保存'}
+                    {task.data.syncedChannels ? `已保存，已同步 ${task.data.syncedChannels} 个渠道` : '已保存'}
                   </Text>
                 )}
               </HStack>

@@ -110,7 +110,7 @@ export function RequestFilterBar({
         >
           <SelectCombobox
             size="sm"
-            label="时间范围"
+            label="时间"
             options={rangeOptions}
             value={applied.range}
             onChange={(v) => {
@@ -155,7 +155,7 @@ export function RequestFilterBar({
             <Input
               type="search"
               size="sm"
-              placeholder="输入模型名称"
+              placeholder="全部"
               maxLength={256}
               value={model}
               onChange={(e) => setModel(e.target.value)}
@@ -165,8 +165,8 @@ export function RequestFilterBar({
             <>
               <FilterAutocomplete
                 label="用户"
-                placeholder="搜索用户…"
-                emptyText="没有匹配的用户"
+                placeholder="全部"
+                emptyText="无匹配项"
                 storageKey="ohmyapi:filter-recent:user"
                 value={applied.userId}
                 options={userOptions}
@@ -175,8 +175,8 @@ export function RequestFilterBar({
               />
               <FilterAutocomplete
                 label="入口渠道"
-                placeholder="搜索入口渠道…"
-                emptyText="没有匹配的入口渠道"
+                placeholder="全部"
+                emptyText="无匹配项"
                 storageKey="ohmyapi:filter-recent:channel"
                 value={applied.channelId}
                 options={channelOptions}
@@ -185,8 +185,8 @@ export function RequestFilterBar({
               />
               <FilterAutocomplete
                 label="执行渠道"
-                placeholder="搜索执行渠道…"
-                emptyText="没有匹配的执行渠道"
+                placeholder="全部"
+                emptyText="无匹配项"
                 storageKey="ohmyapi:filter-recent:execution-channel"
                 value={applied.executionChannelId}
                 options={executionChannelOptions}
@@ -199,7 +199,6 @@ export function RequestFilterBar({
               size="sm"
               label="API Key"
               placeholder="全部"
-              emptyText="没有匹配的 API Key"
               clearable
               loading={own.isPending}
               options={apiKeyOptions}

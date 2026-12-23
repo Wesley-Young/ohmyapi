@@ -83,7 +83,7 @@ export default function Models() {
               {visible.map((model, index) => {
                 const active = model.id === selected?.id;
                 const brand = modelBrandLabel(model.name);
-                const status = model.enabled ? '启用' : '禁用';
+                const status = model.enabled ? '启用' : '已停用';
                 return (
                   <Fragment key={model.id}>
                     {(index === 0 || modelBrandLabel(visible[index - 1].name) !== brand) && (
@@ -147,7 +147,7 @@ export default function Models() {
               })}
               {!visible.length && (
                 <Text p="3" fontSize="sm" color="fg.muted">
-                  {models.length ? '没有匹配的模型' : '暂无模型'}
+                  {models.length ? '无匹配模型' : '暂无模型'}
                 </Text>
               )}
             </Stack>
@@ -169,7 +169,7 @@ export default function Models() {
                 <Grid templateColumns={{ base: 'repeat(2, minmax(0, 1fr))', md: 'repeat(4, minmax(0, 1fr))' }} gap="4">
                   <Metric label="状态">
                     <StatusDot color={selected.enabled ? 'green.500' : 'fg.subtle'} ring="transparent" />
-                    {selected.enabled ? '启用' : '禁用'}
+                    {selected.enabled ? '启用' : '已停用'}
                   </Metric>
                   {selected.inputTokenLimit !== null && selected.outputTokenLimit !== null && (
                     <>
@@ -209,7 +209,7 @@ export default function Models() {
               </Stack>
             ) : (
               <Text py="8" textAlign="center" color="fg.muted" fontSize="sm">
-                {!models.length ? '添加模型后配置定价规则' : '模型不存在，请在左侧选择模型'}
+                {!models.length ? '暂无模型' : '未找到该模型'}
               </Text>
             )}
           </Box>
@@ -269,7 +269,7 @@ function ModelActions({
             <Menu.Content minW="160px" borderRadius="xl">
               <Menu.Item value="delete" borderRadius="lg" color="fg.error" _highlighted={{ bg: 'bg.error' }}>
                 <Trash2 size={14} aria-hidden="true" />
-                删除模型
+                删除
               </Menu.Item>
             </Menu.Content>
           </Menu.Positioner>
@@ -280,7 +280,7 @@ function ModelActions({
         onClose={() => setDeleting(false)}
         label="删除模型"
         danger
-        description={`删除模型「${model.name}」后，各渠道将无法再调用它。历史请求与账单仍然保留。`}
+        description={`删除「${model.name}」后渠道将无法调用，历史账单保留。`}
         action={() => trpcClient.admin.catalog.deleteModel.mutate({ modelId: model.id })}
         onSuccess={async () => {
           await refreshCatalog();

@@ -41,8 +41,8 @@ function ManualReset({ channelId, value, active }: { channelId: string; value: s
       onSubmit={(e) => {
         e.preventDefault();
         const date = new Date(input);
-        if (!input || !Number.isFinite(date.getTime())) return setLocalError('请输入有效的日期和时间');
-        if (date.getTime() > Date.now()) return setLocalError('重置时刻不能晚于当前时间');
+        if (!input || !Number.isFinite(date.getTime())) return setLocalError('时间无效');
+        if (date.getTime() > Date.now()) return setLocalError('不能晚于当前时间');
         submit(date.toISOString());
       }}
     >
@@ -53,9 +53,7 @@ function ManualReset({ channelId, value, active }: { channelId: string; value: s
           value={input}
           onChange={(e) => setInput(e.target.value)}
           error={localError}
-          helper={
-            value && !active ? '已填写的时刻不在当前上游周期内，未生效' : '续费等导致提前重置时填写，仅在当前周期内生效'
-          }
+          helper={value && !active ? '不在当前周期内，未生效' : '提前重置时填写，仅当前周期生效'}
         />
         <ErrorText>{formError(save.error)?.message}</ErrorText>
         <HStack>
@@ -115,8 +113,8 @@ export function SubscriptionCycleDialog({
             {data.usedPercent !== null && (
               <Text fontSize="sm" color="fg.muted">
                 {data.projectedAmount !== null
-                  ? `按已用 ${Math.round(data.usedPercent)}% 推算，整个周期约 ${formatUsd(data.projectedAmount)}`
-                  : '已用不足 5%，暂不推算整个周期的额度'}
+                  ? `按已用 ${Math.round(data.usedPercent)}% 推算，整周期约 ${formatUsd(data.projectedAmount)}`
+                  : '已用不足 5%，暂不推算'}
               </Text>
             )}
             <HStack gap="3" flexWrap="wrap" fontSize="xs" color="fg.muted">
@@ -131,19 +129,15 @@ export function SubscriptionCycleDialog({
             <Stack gap="1" fontSize="sm" color="fg.muted">
               {data.fallback.requests > 0 && (
                 <Text>
-                  其中 {formatUsd(data.fallback.amount)}（{formatCount(data.fallback.requests)}{' '}
-                  个请求）的价格规则已变更，按默认规则估算
+                  {formatUsd(data.fallback.amount)}（{formatCount(data.fallback.requests)} 次请求）按默认定价估算
                 </Text>
               )}
               {data.unconfirmed.requests > 0 && (
                 <Text>
-                  其中 {formatUsd(data.unconfirmed.amount)}（{formatCount(data.unconfirmed.requests)}{' '}
-                  个请求）的用量尚未最终确认
+                  {formatUsd(data.unconfirmed.amount)}（{formatCount(data.unconfirmed.requests)} 次请求）用量待确认
                 </Text>
               )}
-              {data.unpricedRequests > 0 && (
-                <Text>{formatCount(data.unpricedRequests)} 个请求的部分用量缺少单价，未计入</Text>
-              )}
+              {data.unpricedRequests > 0 && <Text>{formatCount(data.unpricedRequests)} 次请求缺少单价，未计入</Text>}
             </Stack>
           )}
           {data.models.length ? (

@@ -110,13 +110,10 @@ export function ModerationDetail({ item, onClose }: { item: Item; onClose: () =>
           title="送审内容"
           hint={
             item.contentAvailable
-              ? [
-                  item.truncated && '内容较长，只保留了最近的部分',
-                  item.imageCount > 0 && `另有 ${item.imageCount} 张图片未送审`,
-                ]
+              ? [item.truncated && '已截断，仅保留近期内容', item.imageCount > 0 && `${item.imageCount} 张图片未送审`]
                   .filter(Boolean)
                   .join('；') || undefined
-              : '内容已超过保留期并清除。'
+              : '已过期清除'
           }
           action={
             item.contentAvailable &&
@@ -158,7 +155,7 @@ export function ModerationDetail({ item, onClose }: { item: Item; onClose: () =>
               disabled={busy}
               onClick={() => acknowledge.mutate({ ids: [item.id] })}
             >
-              确认预警
+              确认
             </PrimaryButton>
           </HStack>
         )}

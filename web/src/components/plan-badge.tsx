@@ -96,12 +96,11 @@ export function PlanBadge({
   tokenPlan?: boolean;
 }) {
   const { label, tier } = planInfo(provider, plan, tokenPlan);
-  return (
-    <Tooltip content={`上游套餐标识：${plan}`}>
-      <Badge flexShrink="0" {...tierStyles[tier]}>
-        {tier === 'flagship' && <Crown size={12} strokeWidth={2} aria-hidden="true" focusable="false" />}
-        {label}
-      </Badge>
-    </Tooltip>
+  const badge = (
+    <Badge flexShrink="0" {...tierStyles[tier]}>
+      {tier === 'flagship' && <Crown size={12} strokeWidth={2} aria-hidden="true" focusable="false" />}
+      {label}
+    </Badge>
   );
+  return plan !== label ? <Tooltip content={plan}>{badge}</Tooltip> : badge;
 }

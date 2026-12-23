@@ -42,7 +42,7 @@ function LedgerDialog({ onClose }: { onClose: () => void }) {
         ) : (
           ledger.data && (
             <>
-              <Ledger items={ledger.data.items} empty={filter === 'manual' ? '暂无充值或人工流水' : undefined} />
+              <Ledger items={ledger.data.items} />
               <PageControls page={page} hasMore={ledger.data.hasMore} pending={ledger.isFetching} onPage={setPage} />
             </>
           )
@@ -151,10 +151,10 @@ export default function Overview() {
             stats.data && (
               <Grid templateColumns={{ base: '1fr', sm: 'repeat(2, 1fr)', xl: 'repeat(3, 1fr)' }} gap="4">
                 {[
-                  { label: '近 24 小时请求数', value: formatCount(stats.data.requestCount), unit: '次' },
-                  { label: '近 24 小时 Token 量', value: formatCount(stats.data.tokens) },
+                  { label: '近 24 小时请求', value: formatCount(stats.data.requestCount), unit: '次' },
+                  { label: '近 24 小时 Token', value: formatCount(stats.data.tokens) },
                   {
-                    label: '钱包总余额',
+                    label: '余额',
                     note: wallet.data.allowOverdraft ? (
                       <HStack gap="1" fontSize="xs" color="fg.muted">
                         <CreditCard size={12} aria-hidden="true" />
@@ -176,7 +176,7 @@ export default function Overview() {
                         _focusVisible={{ outline: `2px solid ${brandColor}`, outlineOffset: '2px' }}
                         onClick={() => setViewingLedger(true)}
                       >
-                        查看流水
+                        流水
                       </Button>
                     ),
                   },
@@ -219,10 +219,10 @@ export default function Overview() {
                   ] as const
                 ).flatMap(([period, stats]) =>
                   [
-                    { label: `${period}平台请求数`, value: formatCount(stats.requestCount), unit: '次' },
-                    { label: `${period}平台 Token 量`, value: formatCount(stats.tokens) },
+                    { label: `${period}请求`, value: formatCount(stats.requestCount), unit: '次' },
+                    { label: `${period} Token`, value: formatCount(stats.tokens) },
                     {
-                      label: `${period}平台消费`,
+                      label: `${period}消费`,
                       value: displayMoney(stats.chargedAmount),
                       unit: platform.data.currency,
                     },

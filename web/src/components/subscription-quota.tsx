@@ -136,23 +136,23 @@ export function SubscriptionQuota({
   const cycle = useQuery(subscriptionCycleQuery(channelId, !!data?.sevenDay && !refresh.isPending));
   const authorizationHint = capabilities.authKind === 'api_key' ? '请更换 API Key' : '需要重新授权';
   const unavailable = !enabled
-    ? '渠道已禁用'
+    ? '渠道已停用'
     : reauthorizationRequired
       ? authorizationHint
       : query.isError
-        ? '额度获取失败，将自动重试'
+        ? '获取失败，将自动重试'
         : query.isPending
-          ? '正在获取额度'
-          : '上游未提供此窗口额度';
+          ? '获取中…'
+          : '上游未提供';
   const failed = canFetch && (query.isError || refreshFailed);
   const refreshTitle = !enabled
-    ? '渠道已禁用'
+    ? '渠道已停用'
     : reauthorizationRequired
       ? authorizationHint
       : refreshFailed
-        ? '刷新失败，点击重试'
+        ? '刷新失败，重试'
         : query.isError
-          ? '额度获取失败，点击重试'
+          ? '获取失败，重试'
           : '刷新额度';
   return (
     <>
@@ -192,8 +192,8 @@ export function SubscriptionQuota({
             aria-label={`本周期等效 API 费用约 ${formatUsd(cycle.data.amount)}，查看明细`}
             title={
               cycle.data.projectedAmount !== null
-                ? `本周期等效 API 费用（估算），整个周期约 ${formatUsd(cycle.data.projectedAmount)}`
-                : '本周期等效 API 费用（估算）'
+                ? `等效 API 费用，整周期约 ${formatUsd(cycle.data.projectedAmount)}`
+                : '等效 API 费用明细'
             }
             onClick={() => setShowingCycle(true)}
           >

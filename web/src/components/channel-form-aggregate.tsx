@@ -35,7 +35,7 @@ export function AggregateEndpointsList({ endpoints }: { endpoints: readonly Endp
       ))}
       {!endpoints.length && (
         <Text fontSize="sm" color="fg.muted">
-          请先选择提供端点的子渠道。
+          暂无端点
         </Text>
       )}
     </HStack>
@@ -67,7 +67,7 @@ export function AggregatePricingSection({
           { value: 'passthrough', label: '透传倍率' },
         ]}
       />
-      <Field.HelperText>{passthrough ? '使用实际承接请求的子渠道倍率。' : '使用聚合渠道设置的倍率。'}</Field.HelperText>
+      {passthrough && <Field.HelperText>按实际承接的子渠道计费</Field.HelperText>}
     </Field.Root>
   );
 }

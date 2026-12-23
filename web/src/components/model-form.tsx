@@ -34,7 +34,7 @@ export function ModelForm({
     }),
   );
   return (
-    <FormDialog open title={initial ? '编辑模型元数据' : '添加模型'} onClose={close} busy={task.isPending}>
+    <FormDialog open title={initial ? '编辑模型' : '添加模型'} onClose={close} busy={task.isPending}>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -52,7 +52,7 @@ export function ModelForm({
         }}
       >
         <Stack gap="5">
-          <FormInput label="模型名称" value={name} onChange={(e) => setName(e.target.value)} required maxLength={128} />
+          <FormInput label="名称" value={name} onChange={(e) => setName(e.target.value)} required maxLength={128} />
           <SelectField
             label="输出类型"
             value={outputKind}
@@ -71,7 +71,7 @@ export function ModelForm({
                 required
                 value={inputTokenLimit}
                 onChange={(e) => setInputTokenLimit(e.target.value)}
-                helper="JSON 正文的字节数也不能超过此值"
+                helper="同时限制请求体字节数"
               />
               <FormInput
                 label="输出 Token 上限"
@@ -87,7 +87,7 @@ export function ModelForm({
           <ErrorText>{formError(task.error)?.message}</ErrorText>
           <HStack>
             <PrimaryButton type="submit" loading={task.isPending}>
-              保存模型
+              保存
             </PrimaryButton>
             <Button variant="ghost" disabled={task.isPending} onClick={close}>
               取消

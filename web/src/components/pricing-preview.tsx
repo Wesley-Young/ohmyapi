@@ -51,10 +51,10 @@ export function PricingPreview({
   const fields = byImage
     ? ([['generatedImages', '出图张数']] as const)
     : ([
-        ['inputTokens', '输入 Token'],
-        ['outputTokens', '输出 Token'],
-        ['cacheReadTokens', '缓存读 Token'],
-        ['cacheWriteTokens', '缓存写 Token'],
+        ['inputTokens', '输入'],
+        ['outputTokens', '输出'],
+        ['cacheReadTokens', '缓存读'],
+        ['cacheWriteTokens', '缓存写'],
         ...(showSearch
           ? ([
               ['webSearchCalls', 'Web Search 次数'],
@@ -112,7 +112,7 @@ export function PricingPreview({
             >
               <SelectField
                 label="渠道"
-                placeholder="不使用渠道（自定义倍率）"
+                placeholder="自定义倍率"
                 clearable
                 loading={catalog.isPending}
                 value={channelId}
@@ -143,7 +143,7 @@ export function PricingPreview({
             </Grid>
             <ErrorText>{formError(task.error ?? catalog.error)?.message}</ErrorText>
             <PrimaryButton type="submit" alignSelf="start" loading={task.isPending}>
-              计算费用
+              计算
             </PrimaryButton>
           </Stack>
         </form>
@@ -151,20 +151,20 @@ export function PricingPreview({
           <Stack gap="3" borderTopWidth="1px" borderColor="border" pt="4" role="status">
             <HStack justify="space-between" align="baseline" gap="4" flexWrap="wrap">
               <Text fontSize="sm" color="fg.muted">
-                预计费用（不扣费）
+                预计费用
               </Text>
               <Text fontSize="xl" fontWeight="600" fontVariantNumeric="tabular-nums">
                 {displayRange(result.total, result.maximum.total)} {result.currency}
               </Text>
             </HStack>
             <Text fontSize="sm" color="fg.muted" overflowWrap="anywhere">
-              命中「{result.ruleLabel}」（{kinds[result.ruleKind]}），倍率{' '}
+              命中「{result.ruleLabel}」{result.ruleKind !== 'default' && `（${kinds[result.ruleKind]}）`}，倍率{' '}
               {displayMultiplier(result.multiplier, result.maximum.multiplier)}
               {!byImage && `，上下文 ${formatCount(result.contextTokens)} Token`}
             </Text>
             {result.pricingMode === 'passthrough' && (
               <Text fontSize="xs" color="fg.muted">
-                透传倍率按全部成员配置计算费用区间，实际扣费取决于路由成员。
+                按渠道成员倍率范围估算
               </Text>
             )}
             <Box overflowX="auto">
@@ -192,9 +192,6 @@ export function PricingPreview({
                 </Table.Body>
               </Table.Root>
             </Box>
-            <Text color="fg.muted" fontSize="xs">
-              各项精确相加并应用倍率后，整次请求向上舍入到六位小数。
-            </Text>
           </Stack>
         )}
       </Stack>

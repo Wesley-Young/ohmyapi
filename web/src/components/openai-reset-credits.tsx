@@ -34,7 +34,7 @@ export function OpenAIResetCredits({
       onSuccess: (result) => {
         setSelected(undefined);
         setNotice(
-          `重置卡已使用，已重置 ${result.windowsReset} 个额度窗口${result.cooldownCleared ? '' : '；本地冷却状态更新失败，请刷新渠道状态'}`,
+          `已重置 ${result.windowsReset} 个额度窗口${result.cooldownCleared ? '' : '（冷却状态未更新，请刷新）'}`,
         );
       },
       onSettled: async () => {
@@ -109,17 +109,13 @@ export function OpenAIResetCredits({
       </HStack>
       {!enabled ? (
         <Text fontSize="sm" color="fg.muted">
-          启用渠道并完成授权后可查询重置卡
+          启用渠道且授权有效后可用
         </Text>
       ) : query.isPending ? (
         <Text fontSize="sm" color="fg.muted">
-          正在查询重置卡…
+          查询中…
         </Text>
-      ) : data && !data.credits.length ? (
-        <Text fontSize="sm" color="fg.muted">
-          暂无可用重置卡
-        </Text>
-      ) : (
+      ) : data && !data.credits.length ? null : (
         data?.credits.map((credit, index) => (
           <HStack key={credit.id} gap="3" flexWrap="wrap">
             <Text fontSize="sm">#{index + 1}</Text>
@@ -145,13 +141,12 @@ export function OpenAIResetCredits({
       {selected && (
         <FormDialog open title="使用重置卡" busy={consume.isPending} onClose={() => setSelected(undefined)}>
           <Stack gap="4">
-            <Text fontSize="sm">将为渠道「{channelName}」消耗最近到期的 1 张可用重置卡。重置卡使用后无法撤销。</Text>
-            <Text fontSize="sm" color="fg.muted">
-              所选卡有效期至 {localDateTime(selected.expiresAt)}
+            <Text fontSize="sm">
+              消耗「{channelName}」1 张重置卡（有效期至 {localDateTime(selected.expiresAt)}），此操作不可撤销。
             </Text>
             <ErrorText>{formError(consume.error)?.message}</ErrorText>
             {!consume.isPending && !query.isFetching && nextCredit?.id !== selected.id && (
-              <ErrorText>可用重置卡已变化，请关闭后重新确认。</ErrorText>
+              <ErrorText>重置卡已变化，请关闭后重试</ErrorText>
             )}
             <HStack justify="end">
               <Button type="button" variant="ghost" disabled={consume.isPending} onClick={() => setSelected(undefined)}>

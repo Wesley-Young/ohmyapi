@@ -22,8 +22,8 @@ const categories = [
   ['imagePrice', '图像 / 张'],
   ['inputPrice', '输入'],
   ['outputPrice', '输出'],
-  ['cacheReadPrice', '缓存读取'],
-  ['cacheWritePrice', '缓存写入'],
+  ['cacheReadPrice', '缓存读'],
+  ['cacheWritePrice', '缓存写'],
   ['webSearchPrice', '搜索 / 千次'],
   ['webSearchPreviewPrice', '预览搜索 / 千次'],
 ] as const;
@@ -65,7 +65,7 @@ function PricePair({
       flexWrap="wrap"
       rowGap="0"
       overflowWrap="anywhere"
-      aria-label={kind === 'tokens' ? '输入 / 输出价格' : '缓存读取 / 缓存写入价格'}
+      aria-label={kind === 'tokens' ? '输入 / 输出价格' : '缓存读 / 写价格'}
     >
       <Price value={rule?.[first]} maximum={maximum?.[first]} symbol={symbol} />
       <Text as="span" color="fg.subtle" aria-hidden="true">
@@ -115,8 +115,8 @@ export function PlazaPriceTables<T>({
                 color="fg.muted"
               >
                 <Text>模型</Text>
-                <Text>{kind === 'text' ? '输入 / 输出' : '每张单价'}</Text>
-                {kind === 'text' && <Text>缓存读取 / 缓存写入</Text>}
+                <Text>{kind === 'text' ? '输入 / 输出' : '单价'}</Text>
+                {kind === 'text' && <Text>缓存读 / 写</Text>}
               </Grid>
               {rows.map(children)}
             </Accordion.Root>
@@ -217,7 +217,7 @@ export function PlazaPriceRow({
           (['tokens', 'cache'] as const).map((kind) => (
             <HStack key={kind} as="span" minW="0" alignItems="center" gridColumn={{ base: '1 / -1', md: 'auto' }}>
               <Text as="span" hideFrom="md" fontSize="xs" color="fg.muted">
-                {kind === 'tokens' ? '输入 / 输出' : '缓存读取 / 缓存写入'}
+                {kind === 'tokens' ? '输入 / 输出' : '缓存读 / 写'}
               </Text>
               <PricePair kind={kind} rule={rule} maximum={maximum} symbol={symbol} />
               {dynamic && kind === 'tokens' && (
@@ -329,7 +329,7 @@ export function PlazaModelMeta({
             <Text fontSize="xs" color="fg.muted">
               输入上限
             </Text>
-            <Tooltip content={`输入上限 ${formatCount(inputTokenLimit)} Token`}>
+            <Tooltip content={`${formatCount(inputTokenLimit)} Token`}>
               <Text
                 tabIndex={0}
                 display="inline-flex"
@@ -354,7 +354,7 @@ export function PlazaModelMeta({
             <Text fontSize="xs" color="fg.muted">
               输出上限
             </Text>
-            <Tooltip content={`输出上限 ${formatCount(outputTokenLimit)} Token`}>
+            <Tooltip content={`${formatCount(outputTokenLimit)} Token`}>
               <Text
                 tabIndex={0}
                 display="inline-flex"
@@ -431,7 +431,7 @@ export function PlazaRules({
   if (!rules.length) {
     return (
       <Text fontSize="sm" color="fg.muted" px={embedded ? '4' : undefined} py={embedded ? '3' : undefined}>
-        尚未配置价格
+        未定价
       </Text>
     );
   }

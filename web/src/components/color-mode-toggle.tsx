@@ -48,9 +48,6 @@ export function ColorModeToggle() {
                 if (value === 'system' || value === 'light' || value === 'dark') setPreference(value);
               }}
             >
-              <Menu.ItemGroupLabel fontSize="xs" color="fg.muted">
-                外观
-              </Menu.ItemGroupLabel>
               {options.map(({ value, icon: Icon }) => (
                 <Menu.RadioItem key={value} value={value} borderRadius="lg">
                   <Icon size={15} strokeWidth={1.7} aria-hidden="true" />

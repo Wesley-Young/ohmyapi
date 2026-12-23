@@ -40,7 +40,7 @@ export function ChannelAttributes({
   return (
     <>
       {c.description && (
-        <Attribute label={`渠道描述：${c.description}`}>
+        <Attribute label={c.description}>
           <FileText size={13} aria-hidden="true" />
         </Attribute>
       )}
@@ -55,7 +55,7 @@ export function ChannelAttributes({
         </Attribute>
       )}
       {!c.isPublic && (
-        <Attribute label="非公开，仅授权用户可用">
+        <Attribute label="非公开">
           <Lock size={13} aria-hidden="true" />
         </Attribute>
       )}
@@ -284,7 +284,7 @@ function PriorityBadge({
           }
         : { bg: 'bg.panel', color: 'fg.muted', borderWidth: '1px', borderColor: 'border', fontWeight: '500' };
   return (
-    <Tooltip content={`优先级 ${value}（数值越大越优先）`}>
+    <Tooltip content={`优先级 ${value}`}>
       <Box
         as="span"
         tabIndex={0}
@@ -317,7 +317,7 @@ export function RoutingCell({ routing, enabled }: { routing: MemberRouting; enab
     <HStack gap="2" minW="0" ps={{ base: '6', lg: '0' }} align="center">
       {priority && <PriorityBadge value={priority.value} tier={priority.tier} dimmed={!enabled} />}
       {weight && (
-        <Tooltip content={`同优先级权重 ${weight.value} / ${weight.total}（约 ${roundedShare}%）`}>
+        <Tooltip content={`同级权重 ${weight.value} / ${weight.total}`}>
           <HStack gap="1.5" minW="0" tabIndex={0} borderRadius="sm">
             <ShareDonut percent={weight.sharePercent} dimmed={!enabled} />
             <Stack

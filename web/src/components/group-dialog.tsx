@@ -32,20 +32,20 @@ type ChannelFilter = 'all' | 'active' | 'inactive';
 
 const channelSections = {
   grant: {
-    hint: '授予和撤销只作用于当前成员。新成员加入时，可选择同步现有成员共有的渠道。',
+    hint: '仅作用于当前成员',
     column: '已授权',
     activeLabel: '已授权',
     inactiveLabel: '未授权',
     empty: '暂无非公开渠道',
-    emptyMembers: '当前用户组暂无成员，请先在「成员」中添加成员后再批量授权。',
+    emptyMembers: '暂无成员，请先在「成员」中添加',
   },
   block: {
-    hint: '屏蔽和解除只作用于当前成员。被屏蔽的成员看不到也无法调用该渠道。',
+    hint: '仅作用于当前成员',
     column: '已屏蔽',
     activeLabel: '已屏蔽',
     inactiveLabel: '未屏蔽',
     empty: '暂无公开渠道',
-    emptyMembers: '当前用户组暂无成员，请先在「成员」中添加成员后再批量屏蔽。',
+    emptyMembers: '暂无成员，请先在「成员」中添加',
   },
 } as const;
 
@@ -209,7 +209,7 @@ function GroupChannelsTab({
                   size="sm"
                   type="search"
                   aria-label="筛选渠道"
-                  placeholder="筛选渠道…"
+                  placeholder="筛选渠道"
                   value={search}
                   maxW={{ base: 'full', sm: '200px' }}
                   borderRadius="lg"
@@ -221,7 +221,7 @@ function GroupChannelsTab({
 
             {filtered.length === 0 ? (
               <Text py="6" color="fg.muted" fontSize="sm">
-                没有匹配的渠道
+                无匹配渠道
               </Text>
             ) : (
               <Stack gap="4">
@@ -365,14 +365,9 @@ export function GroupDialog({ groupId, onClose }: { groupId: string; onClose: ()
               <HStack gap="2.5" flex="1" minW="0" flexWrap="wrap" align="center">
                 <Dialog.Title overflowWrap="anywhere">{group.data?.name ?? '用户组'}</Dialog.Title>
                 {group.data && (
-                  <HStack gap="3" flexShrink="0">
-                    <Text fontSize="xs" color="fg.muted" fontVariantNumeric="tabular-nums">
-                      {group.data.memberCount} 人
-                    </Text>
-                    <Text fontSize="xs" color="fg.muted" fontVariantNumeric="tabular-nums">
-                      创建于 {localDate(group.data.createdAt)}
-                    </Text>
-                  </HStack>
+                  <Text fontSize="xs" color="fg.muted" fontVariantNumeric="tabular-nums" flexShrink="0">
+                    创建于 {localDate(group.data.createdAt)}
+                  </Text>
                 )}
               </HStack>
               <Dialog.CloseTrigger asChild position="static">

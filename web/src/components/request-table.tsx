@@ -369,7 +369,7 @@ function RequestRow({
             </Box>
           )}
           {r.status === 'forwarding' ? (
-            <Spinner flexShrink="0" size="xs" role="status" aria-label="请求正在转发" />
+            <Spinner flexShrink="0" size="xs" role="status" aria-label="转发中" />
           ) : (
             r.usageEstimate && (
               <Badge size="sm" colorPalette="orange">

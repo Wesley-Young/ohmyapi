@@ -136,9 +136,9 @@ export function UpstreamImport({
       toolbar={
         <Stack gap="3">
           <Text fontSize="xs" color="fg.muted">
-            上游返回 {result.names.length} 个模型，{fresh.length} 个未添加
+            上游返回 {result.names.length} 个模型
             {result.ignored ? `，忽略 ${result.ignored} 个无效条目` : ''}
-            {result.unavailable ? `，跳过 ${result.unavailable} 个不可选模型` : ''}。<b>对外名称决定计费使用的模型。</b>
+            {result.unavailable ? `，跳过 ${result.unavailable} 个不可选模型` : ''}，<b>对外名称用于计费</b>
           </Text>
           <HStack gap="2" flexWrap="wrap">
             <Input
@@ -180,7 +180,7 @@ export function UpstreamImport({
         <>
           {(overLimit || submitError) && (
             <Box flexBasis="100%">
-              <ErrorText>{overLimit ? '合并后超过 1000 个模型，请减少选择或先移除部分模型' : submitError}</ErrorText>
+              <ErrorText>{overLimit ? '超出 1000 个模型上限' : submitError}</ErrorText>
             </Box>
           )}
           <Button type="button" variant="ghost" size="sm" disabled={disabled} onClick={onCancel}>
@@ -216,7 +216,7 @@ export function UpstreamImport({
         >
           <Box w="4" />
           <Text>上游模型</Text>
-          <Text>导入为（对外名称）</Text>
+          <Text>对外名称</Text>
         </Grid>
         <Box pt={{ base: '2', sm: '0' }} pb="3">
           {visible.map((upstream) => {

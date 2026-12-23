@@ -8,7 +8,7 @@ export function formError(error: unknown) {
     return { message: rpc.message, fields: rpc.data?.fieldErrors ?? {} };
   }
   return {
-    message: error instanceof Error ? error.message : '操作失败，请稍后重试',
+    message: error instanceof Error ? error.message : '操作失败',
     fields: {} as Record<string, string[]>,
   };
 }

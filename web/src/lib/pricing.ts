@@ -2,7 +2,7 @@ import type { RouterOutputs } from '@ohmyapi/daemon/trpc';
 
 /** 定价规则的编辑模型、类型名称与时段换算。 */
 export type OutputKind = RouterOutputs['admin']['catalog']['list']['models'][number]['outputKind'];
-export const outputKindLabels = { text: '文本生成', image: '图像生成' } satisfies Record<OutputKind, string>;
+export const outputKindLabels = { text: '文本', image: '图像' } satisfies Record<OutputKind, string>;
 export type Rule = Omit<RouterOutputs['admin']['pricing']['list']['rules'][number], 'id'>;
 export type SearchDefaults = RouterOutputs['admin']['pricing']['list']['searchDefaults'];
 export const kinds = { default: '默认', context: '上下文', time: '时段', combined: '上下文与时段' };

@@ -65,7 +65,7 @@ export function ChannelPublish({
     mode !== 'create'
       ? undefined
       : trimmedAggName && trimmedAggName === trimmedUpstreamName
-        ? '聚合渠道名称不能与上游渠道名称相同'
+        ? '不能与上游渠道重名'
         : trimmedAggName && existingChannelNames.has(trimmedAggName)
           ? '聚合渠道名称已存在'
           : undefined;
@@ -116,10 +116,10 @@ export function ChannelPublish({
                 templateColumns={attachmentColumns}
                 alignItems="end"
               >
-                <Box minW="0" data-channel-error={missingTarget ? '请选择目标聚合渠道' : undefined}>
+                <Box minW="0" data-channel-error={missingTarget ? '请选择聚合渠道' : undefined}>
                   <SelectCombobox
                     size="sm"
-                    label="目标聚合渠道"
+                    label="聚合渠道"
                     labelFontSize="xs"
                     labelColor="fg.muted"
                     disabled={disabled}
@@ -186,11 +186,11 @@ export function ChannelPublish({
               }
             >
               <Plus size={14} aria-hidden="true" />
-              添加目标聚合
+              添加聚合
             </Button>
           )}
           <Text fontSize="xs" color="fg.muted">
-            保存后自动挂载为所选聚合渠道的子渠道，上游渠道默认设为非公开。
+            上游渠道将自动设为非公开
           </Text>
         </Stack>
       )}
@@ -201,18 +201,17 @@ export function ChannelPublish({
             label="聚合渠道名称"
             value={createAggregate.name}
             onChange={(event) => onCreateAggregateChange({ ...createAggregate, name: event.target.value })}
-            placeholder="例如：Gemini 订阅"
             required
             maxLength={128}
             error={aggNameError}
             data-channel-error={aggNameError}
           />
           <FormInput
-            label="聚合渠道描述（可选）"
+            label="描述"
             value={createAggregate.description}
             onChange={(event) => onCreateAggregateChange({ ...createAggregate, description: event.target.value })}
             maxLength={500}
-            placeholder="对外展示的渠道说明，留空不展示"
+            placeholder="面向用户展示"
           />
           <HStack gap="4" flexWrap="wrap" align="center" justify="space-between">
             <Field.Root w="auto">
@@ -251,7 +250,7 @@ export function ChannelPublish({
             />
           )}
           <Text fontSize="xs" color="fg.muted">
-            保存时将同步创建一个仅包含当前上游的 1:1 聚合渠道，上游渠道保持非公开。
+            上游渠道将保持非公开
           </Text>
         </Stack>
       )}

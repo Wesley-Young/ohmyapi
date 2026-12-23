@@ -14,7 +14,7 @@ import { ErrorText, FormDialog, FormInput, PrimaryButton } from './ui';
 type ApiKey = RouterOutputs['keys']['list']['items'][number];
 
 const modelPermissionOptions = [
-  { id: 'all', name: '渠道内全部模型' },
+  { id: 'all', name: '全部模型' },
   { id: 'selected', name: '指定模型' },
 ] as const;
 
@@ -85,7 +85,7 @@ export function KeyForm({
           )
             return setLocalError('至少选择一个模型');
           const expiration = expiresAt ? new Date(expiresAt) : null;
-          if (expiration && !Number.isFinite(expiration.getTime())) return setLocalError('请输入有效的日期和时间');
+          if (expiration && !Number.isFinite(expiration.getTime())) return setLocalError('有效期无效');
           const expirationValue =
             editing && expiresAt === dateTimeInput(editing.expiresAt)
               ? editing.expiresAt
@@ -114,7 +114,7 @@ export function KeyForm({
           <FormInput label="名称" value={name} required maxLength={64} onChange={(e) => setName(e.target.value)} />
           <Stack gap="2">
             <ChannelSelect
-              label="绑定渠道"
+              label="渠道"
               value={channelId}
               onChange={(id) => {
                 setChannelId(id);
@@ -137,17 +137,17 @@ export function KeyForm({
                     {selectedChannel.description}
                   </Text>
                   <Text fontSize="xs" color="fg.subtle">
-                    支持端点：{selectedChannel.endpoints.join(', ') || '—'}
+                    端点：{selectedChannel.endpoints.join(', ') || '—'}
                   </Text>
                 </Stack>
               ) : (
                 <Text fontSize="sm" color="fg.muted">
-                  支持端点：{selectedChannel?.endpoints.join(', ') ?? '—'}
+                  端点：{selectedChannel?.endpoints.join(', ') ?? '—'}
                 </Text>
               ))}
             {!channels.isPending && !channels.data?.length && (
               <Text fontSize="sm" color="fg.muted">
-                暂无可用渠道，请联系管理员配置渠道和授权。
+                暂无可用渠道，请联系管理员
               </Text>
             )}
           </Stack>
@@ -157,7 +157,7 @@ export function KeyForm({
             step="any"
             value={expiresAt}
             onChange={(e) => setExpiresAt(e.target.value)}
-            helper="留空表示长期有效"
+            helper="留空为长期"
           />
           <SelectCombobox
             label="模型权限"
@@ -184,7 +184,7 @@ export function KeyForm({
               ))}
               {!models.length && (
                 <Text fontSize="sm" color="fg.muted">
-                  请选择包含模型的渠道
+                  暂无可选模型
                 </Text>
               )}
             </Stack>

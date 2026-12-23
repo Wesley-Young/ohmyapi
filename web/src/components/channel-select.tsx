@@ -117,7 +117,7 @@ export function ChannelSelect({
           ))}
           {!options.length && (
             <Text px="2" py="1.5" fontSize="sm" color="fg.muted">
-              暂无可用渠道
+              暂无渠道
             </Text>
           )}
         </Select.Content>
@@ -213,7 +213,7 @@ export function ChannelCombobox({
           color={displayName ? (dimmed ? 'fg.muted' : textColor) : 'fg.muted'}
           disabled={disabled || saving}
           aria-label={ariaLabel}
-          title={displayName ?? '点击选择渠道'}
+          title={displayName ?? '选择渠道'}
           _hover={{ bg: 'bg.muted' }}
           _open={{ bg: 'bg.muted' }}
           _focusVisible={{ outline: `2px solid ${brandColor}`, outlineOffset: '2px' }}
@@ -326,7 +326,7 @@ export function ChannelCombobox({
                   </Combobox.Item>
                 ))}
                 <Combobox.Empty fontSize="sm" color="fg.muted" px="2" py="3" textAlign="center">
-                  {loading ? '加载中…' : options.length ? '没有匹配的渠道' : '暂无可用渠道'}
+                  {loading ? '加载中…' : options.length ? '无匹配渠道' : '暂无渠道'}
                 </Combobox.Empty>
               </Combobox.Content>
             </Combobox.Root>

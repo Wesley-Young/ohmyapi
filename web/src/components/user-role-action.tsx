@@ -20,7 +20,7 @@ export function UserRoleAction({
   const { data: actor } = useAuth();
   const [open, setOpen] = useState(false);
   const role = user.role === 'admin' ? 'user' : 'admin';
-  const label = role === 'admin' ? '提升为管理员' : '降级为普通用户';
+  const label = role === 'admin' ? '设为管理员' : '降为普通用户';
   const disabled = !actor || actor.id === user.id || (role === 'admin' && user.status !== 'active');
   const task = useMutation(
     trpc.admin.users.setRole.mutationOptions({
@@ -39,11 +39,7 @@ export function UserRoleAction({
     setOpen(true);
   };
   const title =
-    actor?.id === user.id
-      ? '请由其他管理员将你降级为普通用户'
-      : role === 'admin' && user.status !== 'active'
-        ? '请先启用该用户，再提升为管理员'
-        : label;
+    actor?.id === user.id ? '不能降级自己' : role === 'admin' && user.status !== 'active' ? '需先启用用户' : label;
   return (
     <>
       {compact ? (
@@ -70,8 +66,8 @@ export function UserRoleAction({
         <Stack gap="5">
           <Text color="fg.muted">
             {role === 'admin'
-              ? `将「${user.username}」提升为管理员后，该用户可以管理用户、渠道、定价和余额，并会移出所有用户组。现有会话将失效，需要重新登录。`
-              : `将「${user.username}」降级为普通用户后，该用户将失去管理员权限。现有会话将失效，需要重新登录。`}
+              ? `「${user.username}」将拥有管理权限、移出所有用户组，并需重新登录。`
+              : `「${user.username}」将失去管理权限，并需重新登录。`}
           </Text>
           <ErrorText>{formError(task.error)?.message}</ErrorText>
           <HStack justify="end">
@@ -79,7 +75,7 @@ export function UserRoleAction({
               取消
             </Button>
             <PrimaryButton loading={task.isPending} onClick={() => task.mutate({ userId: user.id, role })}>
-              确认{label}
+              确认
             </PrimaryButton>
           </HStack>
         </Stack>

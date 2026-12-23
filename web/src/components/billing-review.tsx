@@ -52,7 +52,7 @@ function BulkBillingDialog({
   close: () => void;
   onSuccess: (result: BatchResult) => void;
 }) {
-  const [reason, setReason] = useState('管理员批量核对');
+  const [reason, setReason] = useState('批量核对');
   const plan = useQuery(trpc.admin.billing.batchPlan.queryOptions({ requestIds: ids }, { staleTime: 0 }));
   const task = useMutation(
     trpc.admin.billing.resolveBatch.mutationOptions({
@@ -82,22 +82,22 @@ function BulkBillingDialog({
             <Facts
               items={[
                 {
-                  label: '按记录用量结算',
+                  label: '按用量结算',
                   value: `${p.usage.count} 个，共 ${displayAmount(p.usage.amount, p.currency)}`,
                 },
-                { label: '无用量，按 0 结算', value: `${p.zero} 个` },
+                { label: '按 0 结算', value: `${p.zero} 个` },
                 { label: '需逐条核对', value: `${p.manual} 个` },
               ]}
             />
           )}
           {!!p?.manual && (
             <Text fontSize="sm" color="fg.muted">
-              缓存用量未知或无法计价的请求保持待核对。
+              无法自动计价的请求保持待核对。
             </Text>
           )}
-          {!!p?.stale && <ErrorText>{p.stale} 个请求已发生状态变化，请关闭后重新选择</ErrorText>}
+          {!!p?.stale && <ErrorText>{p.stale} 个请求状态已变更，请重新选择</ErrorText>}
           <FormInput
-            label="核对依据"
+            label="依据"
             value={reason}
             required
             maxLength={500}
@@ -107,10 +107,10 @@ function BulkBillingDialog({
           <ErrorText>{formError(task.error)?.message}</ErrorText>
           <HStack>
             <PrimaryButton type="submit" loading={task.isPending} disabled={!count || !!p?.stale}>
-              确认结算 ({count})
+              结算 ({count})
             </PrimaryButton>
             <Button variant="ghost" disabled={task.isPending} onClick={close}>
-              关闭
+              取消
             </Button>
           </HStack>
         </Stack>
@@ -142,7 +142,7 @@ function ResolutionForm({ r, close }: { r: Detail; close: () => void }) {
   );
   const locked = task.isPending;
   return (
-    <FormDialog open title="核对请求费用" busy={task.isPending} onClose={close}>
+    <FormDialog open title="核对费用" busy={task.isPending} onClose={close}>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -164,29 +164,29 @@ function ResolutionForm({ r, close }: { r: Detail; close: () => void }) {
       >
         <Stack gap="5">
           <SelectField
-            label="核对方式"
+            label="方式"
             value={action}
             disabled={locked}
             onChange={(v) => {
               if (!locked && v) setAction(v as Resolution['action']);
             }}
             options={[
-              { id: 'settle_usage', name: '按确认后的用量结算' },
-              { id: 'settle_amount', name: '按确认后的费用结算' },
-              { id: 'release', name: '确认未消费，不扣费' },
+              { id: 'settle_usage', name: '按用量结算' },
+              { id: 'settle_amount', name: '按金额结算' },
+              { id: 'release', name: '不扣费' },
             ]}
           />
           {action === 'settle_usage' && (
             <Grid templateColumns={{ base: '1fr', sm: '1fr 1fr' }} gap="4">
               {(isImageEndpoint(r.endpoint)
-                ? ([['generatedImages', '实际出图张数']] as const)
+                ? ([['generatedImages', '出图张数']] as const)
                 : ([
-                    ['inputTokens', '普通输入 Token'],
+                    ['inputTokens', '输入 Token'],
                     ['outputTokens', '输出 Token'],
-                    ['cacheReadTokens', '缓存读取 Token'],
-                    ['cacheWriteTokens', '缓存写入 Token'],
-                    ['webSearchCalls', 'Web Search 调用次数'],
-                    ['webSearchPreviewCalls', 'Web Search Preview 调用次数'],
+                    ['cacheReadTokens', '缓存读 Token'],
+                    ['cacheWriteTokens', '缓存写 Token'],
+                    ['webSearchCalls', 'Web Search 次数'],
+                    ['webSearchPreviewCalls', 'Web Search Preview 次数'],
                   ] as const)
               ).map(([key, label]) => (
                 <FormInput
@@ -203,17 +203,16 @@ function ResolutionForm({ r, close }: { r: Detail; close: () => void }) {
           )}
           {action === 'settle_amount' && (
             <FormInput
-              label={`确认费用（${r.currency}）`}
+              label={`金额（${r.currency}）`}
               value={amount}
               required
               inputMode="decimal"
               disabled={locked}
               onChange={(e) => setAmount(e.target.value)}
-              helper="最多六位小数"
             />
           )}
           <FormInput
-            label="核对依据"
+            label="依据"
             value={reason}
             required
             maxLength={500}
@@ -223,10 +222,10 @@ function ResolutionForm({ r, close }: { r: Detail; close: () => void }) {
           <ErrorText>{formError(task.error)?.message}</ErrorText>
           <HStack>
             <PrimaryButton type="submit" loading={task.isPending}>
-              确认核对
+              确认
             </PrimaryButton>
             <Button variant="ghost" disabled={task.isPending} onClick={close}>
-              关闭
+              取消
             </Button>
           </HStack>
         </Stack>
@@ -247,7 +246,7 @@ function CorrectionForm({ r, close }: { r: Detail; close: () => void }) {
   );
   const locked = task.isPending;
   return (
-    <FormDialog open title="追加费用修正" busy={task.isPending} onClose={close}>
+    <FormDialog open title="修正费用" busy={task.isPending} onClose={close}>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -257,10 +256,10 @@ function CorrectionForm({ r, close }: { r: Detail; close: () => void }) {
       >
         <Stack gap="5">
           <Text fontSize="sm" color="fg.muted">
-            当前累计扣费 {r.charged} {r.currency}。减少费用会退款，增加费用会补扣，原流水保留。
+            当前扣费 {r.charged} {r.currency}，按差额多退少补，原流水保留。
           </Text>
           <FormInput
-            label={`修正后的累计费用（${r.currency}）`}
+            label={`修正后费用（${r.currency}）`}
             value={amount}
             inputMode="decimal"
             required
@@ -268,7 +267,7 @@ function CorrectionForm({ r, close }: { r: Detail; close: () => void }) {
             onChange={(e) => setAmount(e.target.value)}
           />
           <FormInput
-            label="修正依据"
+            label="依据"
             value={reason}
             required
             maxLength={500}
@@ -278,10 +277,10 @@ function CorrectionForm({ r, close }: { r: Detail; close: () => void }) {
           <ErrorText>{formError(task.error)?.message}</ErrorText>
           <HStack>
             <PrimaryButton type="submit" loading={task.isPending}>
-              确认修正
+              确认
             </PrimaryButton>
             <Button variant="ghost" disabled={task.isPending} onClick={close}>
-              关闭
+              取消
             </Button>
           </HStack>
         </Stack>
@@ -301,7 +300,7 @@ export function BillingAction({
   const data = useQuery(trpc.requestDetail.queryOptions({ requestId }));
   if (!data.data)
     return (
-      <FormDialog open title="请求账单" onClose={close}>
+      <FormDialog open title={kind === 'resolve' ? '核对费用' : '修正费用'} onClose={close}>
         <ErrorText>{formError(data.error)?.message}</ErrorText>
         {data.isPending && <Loading />}
       </FormDialog>

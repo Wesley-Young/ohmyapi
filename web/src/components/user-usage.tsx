@@ -17,7 +17,7 @@ type Range = (typeof ranges)[number]['value'];
 type Row = RouterOutputs['admin']['userRanking'][number];
 const columns: { key: string; label: string; value: (row: Row) => string }[] = [
   { key: 'charged', label: '消费', value: (row) => displayMoney(row.chargedAmount) },
-  { key: 'tokens', label: 'Token 量', value: (row) => formatCount(row.tokens) },
+  { key: 'tokens', label: 'Token', value: (row) => formatCount(row.tokens) },
   { key: 'requests', label: '请求数', value: (row) => formatCount(row.requestCount) },
 ];
 
@@ -62,7 +62,7 @@ export default function UserUsage({ currency }: { currency?: string }) {
                   {usage.data.map((row) => (
                     <Table.Row key={row.userId ?? 'others'}>
                       <Table.Cell color={row.username ? undefined : 'fg.muted'}>
-                        {row.username ?? `其他 ${row.others} 位用户`}
+                        {row.username ?? `其他 ${row.others} 人`}
                       </Table.Cell>
                       {columns.map((column) => (
                         <Table.Cell key={column.key} textAlign="end" fontVariantNumeric="tabular-nums">

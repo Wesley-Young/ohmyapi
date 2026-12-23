@@ -201,7 +201,7 @@ function TargetGroup({
             )
           }
         >
-          {allSelected ? '取消此组' : '全选此组'}
+          {allSelected ? '取消全选' : '全选'}
         </Button>
       </HStack>
       <Box borderWidth="1px" borderColor="border" borderRadius="xl" overflow="hidden">
@@ -235,7 +235,7 @@ function TargetGroup({
                         </Text>
                         {!channel.enabled && (
                           <Text as="span" fontSize="xs" color="fg.subtle" flexShrink="0">
-                            （已禁用）
+                            已停用
                           </Text>
                         )}
                       </HStack>
@@ -528,7 +528,7 @@ export function ChannelSyncDialog({
                       size="sm"
                       type="search"
                       aria-label="筛选目标渠道"
-                      placeholder="按名称或邮箱筛选目标渠道…"
+                      placeholder="筛选渠道或邮箱…"
                       value={search}
                       onChange={(event) => setSearch(event.target.value)}
                       borderRadius="lg"
@@ -537,11 +537,11 @@ export function ChannelSyncDialog({
 
                   {allTargets.length === 0 ? (
                     <Text fontSize="sm" color="fg.muted">
-                      没有其他同平台的 {providerLabel} 订阅渠道。
+                      没有其他 {providerLabel} 渠道
                     </Text>
                   ) : visiblePrimary.length === 0 && visibleSecondary.length === 0 ? (
                     <Text fontSize="sm" color="fg.muted">
-                      没有匹配的目标渠道。
+                      无匹配渠道
                     </Text>
                   ) : (
                     <Stack gap="3.5">

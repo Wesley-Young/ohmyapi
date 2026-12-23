@@ -92,7 +92,7 @@ export function WalletSummary({
   );
 }
 const kinds = {
-  adjustment: '余额调整',
+  adjustment: '调整',
   reserve: '预占',
   settlement: '消费',
   release: '释放',

@@ -32,7 +32,7 @@ const shareOf: Record<Scope, (row: Row) => bigint> = {
 };
 const columns: { key: string; label: string; value: (row: Row, total: bigint, scope: Scope) => string }[] = [
   { key: 'requests', label: '请求数', value: (row) => formatCount(row.requestCount) },
-  { key: 'tokens', label: 'Token 量', value: (row) => formatCount(row.tokens) },
+  { key: 'tokens', label: 'Token', value: (row) => formatCount(row.tokens) },
   { key: 'charged', label: '消费', value: (row) => displayMoney(row.chargedAmount) },
   { key: 'share', label: '占比', value: (row, total, scope) => share(shareOf[scope](row), total) },
 ];
@@ -92,11 +92,11 @@ export default function ModelUsage({ currency, scope = 'self' }: { currency?: st
                         {row.name ? (
                           <ModelLabel model={row.name} />
                         ) : row.others === null ? (
-                          '未识别模型'
+                          '未识别'
                         ) : row.others ? (
-                          `其他 ${row.others} 个模型`
+                          `其他 ${row.others} 个`
                         ) : (
-                          '其他模型'
+                          '其他'
                         )}
                       </Table.Cell>
                       {columns.map((column) => (

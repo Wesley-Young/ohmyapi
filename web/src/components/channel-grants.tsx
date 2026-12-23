@@ -97,7 +97,7 @@ export function ChannelUsersDialog({
                         </Text>
                         {user.status === 'disabled' && (
                           <Text as="span" fontSize="xs" color="fg.subtle">
-                            已禁用
+                            已停用
                           </Text>
                         )}
                       </HStack>
@@ -106,7 +106,7 @@ export function ChannelUsersDialog({
                 ))}
                 {!data.data.items.length && (
                   <Text color="fg.muted" fontSize="sm">
-                    没有匹配的用户
+                    无匹配用户
                   </Text>
                 )}
               </Stack>
@@ -120,14 +120,14 @@ export function ChannelUsersDialog({
             disabled={!changes.length || !data.data || data.isError}
             onClick={() => task.mutate({ channelId, grants: changes })}
           >
-            保存授权
+            保存
           </PrimaryButton>
           <Button variant="ghost" disabled={task.isPending} onClick={onClose}>
             取消
           </Button>
           {changes.length > 0 && (
             <Text fontSize="sm" color="fg.muted" role="status">
-              已修改 {changes.length} 个用户
+              {changes.length} 项变更
             </Text>
           )}
         </HStack>
@@ -161,7 +161,7 @@ function UserChannelChecklist({
   onEdit,
   onSave,
 }: {
-  hint: string;
+  hint?: string;
   countLabel: string;
   empty: string;
   saveLabel: string;
@@ -191,22 +191,26 @@ function UserChannelChecklist({
       ) : (
         current && (
           <>
-            <Flex justify="space-between" align="center" gap="3" flexWrap="wrap">
-              <Text fontSize="sm" color="fg.muted">
-                {hint}
-              </Text>
-              {channels.length > 0 && (
-                <Text fontSize="xs" color="fg.muted" fontVariantNumeric="tabular-nums">
-                  {countLabel} {selected.length} / {channels.length}
-                </Text>
-              )}
-            </Flex>
+            {(hint || channels.length > 0) && (
+              <Flex justify="space-between" align="center" gap="3" flexWrap="wrap">
+                {hint && (
+                  <Text fontSize="sm" color="fg.muted">
+                    {hint}
+                  </Text>
+                )}
+                {channels.length > 0 && (
+                  <Text fontSize="xs" color="fg.muted" fontVariantNumeric="tabular-nums" ms="auto">
+                    {countLabel} {selected.length} / {channels.length}
+                  </Text>
+                )}
+              </Flex>
+            )}
             {channels.length > 6 && (
               <Input
                 size="sm"
                 type="search"
                 aria-label="筛选渠道"
-                placeholder="筛选渠道…"
+                placeholder="筛选渠道"
                 value={search}
                 maxW="240px"
                 borderRadius="lg"
@@ -220,7 +224,7 @@ function UserChannelChecklist({
               </Text>
             ) : visible.length === 0 ? (
               <Text color="fg.muted" fontSize="sm">
-                没有匹配的渠道
+                无匹配渠道
               </Text>
             ) : (
               <Grid templateColumns={{ base: '1fr', sm: 'repeat(2, minmax(0, 1fr))' }} gap="2">
@@ -268,7 +272,7 @@ function UserChannelChecklist({
                           </Text>
                           {!channel.enabled && (
                             <Text as="span" fontSize="xs" color="fg.subtle" flexShrink="0">
-                              已禁用
+                              已停用
                             </Text>
                           )}
                         </HStack>
@@ -321,11 +325,10 @@ export function ChannelGrants({ userId }: { userId: string }) {
   const task = useMutation(trpc.admin.catalog.setGrants.mutationOptions());
   return (
     <UserChannelChecklist
-      hint="勾选允许该用户访问的非公开渠道。"
       countLabel="已授权"
       empty="暂无非公开渠道"
-      saveLabel="保存授权"
-      savedText="授权已保存"
+      saveLabel="保存"
+      savedText="已保存"
       channels={catalog.data?.channels.filter((channel) => !channel.isPublic) ?? []}
       current={catalog.data && grants.data?.map((grant) => grant.channelId)}
       loading={catalog.isPending || grants.isPending}
@@ -354,11 +357,11 @@ export function ChannelBlocks({ userId }: { userId: string }) {
   const task = useMutation(trpc.admin.catalog.setBlocks.mutationOptions());
   return (
     <UserChannelChecklist
-      hint="勾选后该用户将看不到也无法调用对应的公开渠道。"
+      hint="屏蔽后该用户不可见且无法调用"
       countLabel="已屏蔽"
       empty="暂无公开渠道"
-      saveLabel="保存屏蔽"
-      savedText="屏蔽已保存"
+      saveLabel="保存"
+      savedText="已保存"
       tone="danger"
       channels={catalog.data?.channels.filter((channel) => channel.isPublic) ?? []}
       current={catalog.data && blocks.data?.map((block) => block.channelId)}

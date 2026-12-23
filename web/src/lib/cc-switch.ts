@@ -15,9 +15,9 @@ export const supportsCCSwitch = (endpoints: readonly Endpoint[]) => endpoints.in
 
 const primaryModel = { key: 'model', label: '主模型', required: true } as const;
 const claudeModels = [
-  { key: 'haikuModel', label: 'Haiku 模型', required: false },
-  { key: 'sonnetModel', label: 'Sonnet 模型', required: false },
-  { key: 'opusModel', label: 'Opus 模型', required: false },
+  { key: 'haikuModel', label: 'Haiku', required: false },
+  { key: 'sonnetModel', label: 'Sonnet', required: false },
+  { key: 'opusModel', label: 'Opus', required: false },
 ] as const;
 
 export function ccSwitchModelFields(app: CCSwitchApp) {

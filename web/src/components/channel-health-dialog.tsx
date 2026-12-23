@@ -181,7 +181,7 @@ export function ChannelHealthDialog({
   const cacheQuality = readCacheQuality(data?.channel.extensions);
 
   return (
-    <FormDialog open title={`健康度审计 · ${channelName}`} busy={acknowledge.isPending} onClose={onClose} size="xl">
+    <FormDialog open title={`健康详情 · ${channelName}`} busy={acknowledge.isPending} onClose={onClose} size="xl">
       <Stack gap="6">
         <ErrorText>{formError(query.error ?? acknowledge.error)?.message}</ErrorText>
         {query.isPending ? (
@@ -247,7 +247,7 @@ export function ChannelHealthDialog({
                     ),
                   },
                   {
-                    label: '流式 TTFT 样本',
+                    label: 'TTFT 样本',
                     value: (
                       <Text as="span" fontVariantNumeric="tabular-nums">
                         {data.channel.metrics.ttftCount.toLocaleString()}
@@ -322,8 +322,8 @@ export function ChannelHealthDialog({
                 title="可用性趋势"
                 hint={
                   data.rangeMetrics.cacheHitRate !== null
-                    ? `${healthRangeLabels[range]}可用率 ${formatAvailabilityRate(data.rangeMetrics.availabilityRate)}，缓存率 ${formatCacheHitRate(data.rangeMetrics.cacheHitRate)}`
-                    : `${healthRangeLabels[range]}可用率 ${formatAvailabilityRate(data.rangeMetrics.availabilityRate)}，仅统计计入渠道可用性的尝试`
+                    ? `可用率 ${formatAvailabilityRate(data.rangeMetrics.availabilityRate)} · 缓存率 ${formatCacheHitRate(data.rangeMetrics.cacheHitRate)}`
+                    : `可用率 ${formatAvailabilityRate(data.rangeMetrics.availabilityRate)}`
                 }
                 action={<ViewSwitch label="选择时间范围" items={rangeItems} value={range} onChange={setRange} />}
               >
@@ -332,7 +332,7 @@ export function ChannelHealthDialog({
               </Section>
 
               {data.members.length > 0 && (
-                <Section title="子渠道健康状态">
+                <Section title="子渠道">
                   <Box borderWidth="1px" borderColor="border" borderRadius="xl" bg="bg.panel" overflow="hidden">
                     <Grid
                       display={{ base: 'none', sm: 'grid' }}
@@ -431,7 +431,7 @@ export function ChannelHealthDialog({
               )}
 
               {data.models.length > 0 && (
-                <Section title="模型维度可用性" hint={`${healthRangeLabels[range]}按模型统计，故障较多的模型排在前面`}>
+                <Section title="模型可用性">
                   <Box borderWidth="1px" borderColor="border" borderRadius="xl" bg="bg.panel" overflow="hidden">
                     <Grid
                       display={{ base: 'none', sm: 'grid' }}
@@ -545,7 +545,7 @@ export function ChannelHealthDialog({
               )}
 
               {data.recentErrors.length > 0 && (
-                <Section title="近期故障样本" hint={`最近 ${data.recentErrors.length} 条渠道侧失败尝试`}>
+                <Section title={`近期故障 (${data.recentErrors.length})`}>
                   <Stack gap="2">
                     {data.recentErrors.map((err) => (
                       <Stack
@@ -595,7 +595,7 @@ export function ChannelHealthDialog({
               )}
 
               {data.recentEvents.length > 0 && (
-                <Section title="状态变更审计记录">
+                <Section title="状态变更">
                   <Stack gap="2">
                     {data.recentEvents.map((event) => {
                       const unacked =
@@ -634,7 +634,6 @@ export function ChannelHealthDialog({
                             )}
                             <Text fontSize="xs" color="fg.subtle" fontVariantNumeric="tabular-nums">
                               {localDateTime(event.createdAt)}
-                              {event.acknowledgedAt ? ` · 已于 ${localDateTime(event.acknowledgedAt)} 确认` : ''}
                             </Text>
                           </Stack>
                           {unacked ? (
@@ -650,7 +649,14 @@ export function ChannelHealthDialog({
                             </Button>
                           ) : (
                             event.acknowledgedAt && (
-                              <HStack as="span" gap="1" fontSize="xs" color="fg.subtle" flexShrink="0">
+                              <HStack
+                                as="span"
+                                gap="1"
+                                fontSize="xs"
+                                color="fg.subtle"
+                                flexShrink="0"
+                                title={`确认于 ${localDateTime(event.acknowledgedAt)}`}
+                              >
                                 <Check size={12} aria-hidden="true" />
                                 <Text as="span">已确认</Text>
                               </HStack>

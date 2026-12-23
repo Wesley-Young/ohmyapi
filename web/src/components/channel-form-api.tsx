@@ -41,8 +41,8 @@ export function ApiChannelSection({
     <>
       {!editing && !fromTemplate && reusableTemplates.length > 0 && (
         <SelectCombobox
-          label="复用已有配置（可选）"
-          placeholder="不复用（使用默认配置）"
+          label="复用已有配置"
+          placeholder="不复用"
           clearable
           disabled={busy}
           value={pickedTemplateId}
@@ -51,11 +51,7 @@ export function ApiChannelSection({
             name: channel.name,
             description: channel.baseUrl ?? undefined,
           }))}
-          helper={
-            pickedTemplate
-              ? `已预填「${pickedTemplate.name}」的 Base URL、${availableCount} 个模型、端点及运行配置`
-              : undefined
-          }
+          helper={pickedTemplate ? `已预填 ${availableCount} 个模型及运行配置` : undefined}
           onChange={onPickTemplate}
         />
       )}
@@ -65,7 +61,7 @@ export function ApiChannelSection({
         onChange={(e) => onBaseUrlChange(e.target.value)}
         type="url"
         required
-        helper="支持服务根地址或以 /v1、/v1beta 结尾的 SDK 地址"
+        helper="支持根地址或 /v1、/v1beta 地址"
       />
 
       {editing && (
@@ -74,7 +70,7 @@ export function ApiChannelSection({
           <HStack w="full" borderWidth="1px" px="3" py="1" borderRadius="lg">
             <KeyRound size={15} aria-hidden="true" />
             <Text flex="1" fontSize="sm">
-              已配置凭据
+              已配置
             </Text>
             <Button
               type="button"
@@ -83,7 +79,7 @@ export function ApiChannelSection({
               aria-expanded={replacingCredential}
               onClick={onToggleReplaceCredential}
             >
-              {replacingCredential ? '取消更换' : '更换凭据'}
+              {replacingCredential ? '取消' : '更换'}
             </Button>
           </HStack>
         </Field.Root>

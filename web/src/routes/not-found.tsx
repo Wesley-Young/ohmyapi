@@ -11,7 +11,7 @@ export default function NotFound() {
           404
         </Text>
         <Heading as="h1" size="2xl">
-          这个页面还不存在。
+          页面不存在
         </Heading>
         <Link asChild color={brandColor} fontWeight="600">
           <RouterLink to="/">返回首页 →</RouterLink>

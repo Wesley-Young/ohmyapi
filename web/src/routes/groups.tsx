@@ -163,7 +163,7 @@ export default function Groups() {
                         label="删除"
                         icon={<Trash2 size={16} aria-hidden="true" />}
                         danger
-                        description={`删除用户组「${group.name}」后，成员已有的渠道授权和屏蔽保持不变。`}
+                        description={`删除「${group.name}」不影响成员现有的渠道授权与屏蔽。`}
                         action={() => trpcClient.admin.groups.delete.mutate({ groupId: group.id })}
                         onSuccess={refreshGrants}
                       />

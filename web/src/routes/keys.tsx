@@ -62,7 +62,7 @@ function ExportMenu({
       <Menu.Trigger asChild>
         <IconButton
           aria-label={`导出「${apiKey.name}」`}
-          title="导出 Key"
+          title="导出"
           variant="ghost"
           size="sm"
           disabled={disabled || !available.length}
@@ -150,7 +150,7 @@ export default function Keys() {
                 setCreating(true);
               }}
             >
-              创建 Key
+              创建
             </PrimaryButton>
           </HStack>
         }
@@ -284,7 +284,7 @@ export default function Keys() {
                                 aria-label={
                                   copiedId === key.id ? `已复制「${key.name}」的 Key` : `复制「${key.name}」的 Key`
                                 }
-                                title={copiedId === key.id ? '已复制' : '复制 Key'}
+                                title={copiedId === key.id ? '已复制' : '复制'}
                                 onClick={async () => {
                                   setCopyError(undefined);
                                   setCopiedId(undefined);
@@ -292,7 +292,7 @@ export default function Keys() {
                                     await navigator.clipboard.writeText(key.token);
                                     setCopiedId(key.id);
                                   } catch {
-                                    setCopyError('复制失败，请检查浏览器剪贴板权限后重试');
+                                    setCopyError('复制失败，请检查剪贴板权限');
                                   }
                                 }}
                               >
@@ -331,7 +331,7 @@ export default function Keys() {
                                 </>
                               ) : (
                                 <ChannelCombobox
-                                  ariaLabel={`切换「${key.name}」的渠道，当前为 ${key.channelName ?? '未绑定'}`}
+                                  ariaLabel={`切换「${key.name}」的渠道（${key.channelName ?? '未绑定'}）`}
                                   value={key.channelId ?? ''}
                                   displayName={key.channelName ?? undefined}
                                   displayVendor={key.channelId ? vendors?.get(key.channelId) : undefined}
@@ -421,8 +421,8 @@ export default function Keys() {
                               onSelect={(target) => setExporting({ keyId: key.id, target })}
                             />
                             <IconButton
-                              aria-label={`编辑 Key「${key.name}」`}
-                              title="编辑 Key"
+                              aria-label={`编辑「${key.name}」`}
+                              title="编辑"
                               variant="ghost"
                               size="sm"
                               disabled={Boolean(key.revokedAt) || deletion.isPending}
@@ -437,7 +437,8 @@ export default function Keys() {
                               variant="ghost"
                               size="sm"
                               color="fg.error"
-                              aria-label={`删除 Key「${key.name}」`}
+                              aria-label={`删除「${key.name}」`}
+                              title="删除"
                               disabled={deletion.isPending}
                               loading={deletion.isPending && deletion.variables?.keyId === key.id}
                               onClick={() => deletion.mutate({ keyId: key.id })}

@@ -118,7 +118,7 @@ export default function UsageTrend({ currency, scope = 'self' }: { currency?: st
       <Stack gap="5">
         <HStack justify="space-between" gap="4" flexWrap="wrap">
           <Heading as="h2" id={titleId} fontSize="lg" fontWeight="600">
-            使用量趋势
+            用量趋势
           </Heading>
           <ViewSwitch
             label="统计范围"
@@ -428,10 +428,10 @@ export default function UsageTrend({ currency, scope = 'self' }: { currency?: st
                           value: formatAmount(activeDay.chargedAmount, currency),
                           primary: true,
                         },
-                        { key: 'tokens', label: 'Token 量', value: formatCount(activeDay.tokens), primary: false },
+                        { key: 'tokens', label: 'Token', value: formatCount(activeDay.tokens), primary: false },
                         {
                           key: 'requests',
-                          label: '请求数',
+                          label: '请求',
                           value: `${formatCount(activeDay.requestCount)} 次`,
                           primary: false,
                         },

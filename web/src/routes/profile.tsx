@@ -38,9 +38,9 @@ export default function Profile() {
             </Stack>
             <Stack gap="2" align="start">
               <Text fontSize="sm" color="fg.muted">
-                账号角色
+                角色
               </Text>
-              <Text fontWeight="500">{user.role === 'admin' ? '管理员' : '普通用户'}</Text>
+              <Text fontWeight="500">{user.role === 'admin' ? '管理员' : '用户'}</Text>
             </Stack>
             <Stack gap="2" align="start">
               <Text fontSize="sm" color="fg.muted">

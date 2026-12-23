@@ -61,8 +61,8 @@ export function PlaygroundSelector({
           minW="0"
           maxW={{ base: '160px', sm: '300px' }}
           disabled={disabled}
-          aria-label={selectionLabel ? `选择渠道和模型，当前为 ${selectionLabel}` : '选择渠道和模型'}
-          title={selectionLabel ?? '选择渠道和模型'}
+          aria-label={selectionLabel ? `模型：${selectionLabel}` : '选择模型'}
+          title={selectionLabel ?? '选择模型'}
         >
           {selectedModel && <ModelIcon model={selectedModel.name} />}
           <Text truncate>{selectionLabel ?? '选择模型'}</Text>
@@ -92,21 +92,21 @@ export function PlaygroundSelector({
               borderColor="border.muted"
             >
               <Popover.Title fontSize="sm" fontWeight="600">
-                选择渠道和模型
+                选择模型
               </Popover.Title>
               <HStack gap="1">
                 <IconButton
                   type="button"
                   variant="ghost"
                   size="xs"
-                  aria-label="刷新渠道和模型"
+                  aria-label="刷新"
                   loading={refreshing}
                   onClick={onRefresh}
                 >
                   <RefreshCw size={14} aria-hidden="true" />
                 </IconButton>
                 <Popover.CloseTrigger asChild>
-                  <IconButton type="button" variant="ghost" size="xs" aria-label="关闭模型选择">
+                  <IconButton type="button" variant="ghost" size="xs" aria-label="关闭">
                     <X size={16} aria-hidden="true" />
                   </IconButton>
                 </Popover.CloseTrigger>
@@ -165,7 +165,7 @@ export function PlaygroundSelector({
                   ))}
                   {!channels.length && (
                     <Text fontSize="xs" color="fg.muted" px="2">
-                      暂无可用渠道
+                      暂无渠道
                     </Text>
                   )}
                 </Stack>
@@ -219,7 +219,7 @@ export function PlaygroundSelector({
                   ))}
                   {!models?.length && (
                     <Text fontSize="sm" color="fg.muted" p="3">
-                      {draftChannel ? '没有匹配的模型' : '请选择渠道'}
+                      {draftChannel ? '无匹配模型' : '请选择渠道'}
                     </Text>
                   )}
                 </Stack>

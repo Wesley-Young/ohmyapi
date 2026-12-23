@@ -64,7 +64,7 @@ export function LeafChannelRow({
   const subtitle = subscription
     ? subscriptionCaps?.authKind === 'api_key'
       ? quota?.email
-      : (subscription.email ?? '（未获取邮箱）')
+      : (subscription.email ?? '未获取邮箱')
     : c.baseUrl;
   const rowSpending = spending?.byChannel.get(c.id);
   const ring = indented ? (c.enabled ? 'bg.nested' : 'bg.muted') : c.enabled ? 'bg.panel' : 'bg.subtle';

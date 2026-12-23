@@ -176,7 +176,7 @@ function ChannelActions({
               )}
               <Menu.Item value="health" borderRadius="lg">
                 <Activity size={14} aria-hidden="true" />
-                健康度审计
+                健康详情
               </Menu.Item>
               {onQuickAdd && (
                 <Menu.Item value="quick-add" borderRadius="lg">
@@ -187,13 +187,13 @@ function ChannelActions({
               {onClone && (
                 <Menu.Item value="clone" borderRadius="lg">
                   <CopyPlus size={14} aria-hidden="true" />
-                  复制配置新建
+                  复制新建
                 </Menu.Item>
               )}
               {onSync && (
                 <Menu.Item value="sync" borderRadius="lg">
                   <CopyCheck size={14} aria-hidden="true" />
-                  {c.type === 'aggregate' ? '同步子渠道配置' : '同步配置到其他渠道'}
+                  同步配置
                 </Menu.Item>
               )}
               {!c.isPublic && (
@@ -215,7 +215,7 @@ function ChannelActions({
         onClose={() => setDeleting(false)}
         label="删除"
         danger
-        description={`删除渠道「${c.name}」后，绑定它的 Key 将无法发起新请求。历史请求与账单仍然保留。`}
+        description={`删除「${c.name}」后，已绑定的 Key 将无法请求，历史记录与账单保留。`}
         action={() => trpcClient.admin.catalog.deleteChannel.mutate({ channelId: c.id })}
         onSuccess={refreshCatalog}
       />

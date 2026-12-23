@@ -46,7 +46,7 @@ export function ChangePasswordForm({
         onSubmit={(event) => {
           event.preventDefault();
           setConfirmationError(undefined);
-          if (newPassword !== confirmation) return setConfirmationError('两次输入的密码不一致');
+          if (newPassword !== confirmation) return setConfirmationError('两次密码不一致');
           if (!task.isPending) task.mutate({ currentPassword, newPassword });
         }}
       >
@@ -85,7 +85,7 @@ export function ChangePasswordForm({
           />
           <ErrorText>{error?.message}</ErrorText>
           <PrimaryButton type="submit" w="full" loading={task.isPending}>
-            保存密码
+            保存
           </PrimaryButton>
           <Button variant="ghost" disabled={task.isPending} onClick={onCancel}>
             {cancelLabel}

@@ -7,7 +7,7 @@ export const requestSections = { regular: '常规请求', decisions: '决策请�
   string
 >;
 
-export const requestRanges = { all: '全部时间', today: '今天', week: '近 7 天', custom: '自定义' } as const;
+export const requestRanges = { all: '全部', today: '今天', week: '近 7 天', custom: '自定义' } as const;
 export type RequestRange = keyof typeof requestRanges;
 
 export const emptyRequestFilters = {

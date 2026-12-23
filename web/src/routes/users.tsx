@@ -155,11 +155,11 @@ export default function Users() {
                     await navigator.clipboard.writeText(credentials.password);
                     setCopied(true);
                   } catch {
-                    setCopyError('复制失败，请手动选择并复制密码');
+                    setCopyError('复制失败，请手动复制');
                   }
                 }}
               >
-                {copied ? '已复制' : '复制密码'}
+                {copied ? '已复制' : '复制'}
               </Button>
               <Button
                 variant="ghost"
@@ -172,7 +172,7 @@ export default function Users() {
                 关闭
               </Button>
               <Button variant="ghost" size="sm" onClick={() => setManaging(credentials.user.id)}>
-                管理用户
+                管理
               </Button>
             </HStack>
             <ErrorText>{copyError ?? error?.message}</ErrorText>
@@ -221,7 +221,7 @@ export default function Users() {
                   error={error?.fields.username?.[0]}
                 />
                 <FormInput
-                  label="密码（可选）"
+                  label="密码"
                   type="password"
                   autoComplete="new-password"
                   value={password}
@@ -229,7 +229,7 @@ export default function Users() {
                   maxLength={1024}
                   onChange={(event) => setPassword(event.target.value)}
                   error={error?.fields.password?.[0]}
-                  helper="留空自动生成 16 字符密码"
+                  helper="留空自动生成"
                 />
                 <FormInput
                   label={`初始余额${defaults.data ? `（${defaults.data.currency}）` : ''}`}
@@ -292,13 +292,13 @@ export default function Users() {
                   >
                     <Checkbox.HiddenInput />
                     <Checkbox.Control />
-                    <Checkbox.Label>同步各组现有成员共有的渠道</Checkbox.Label>
+                    <Checkbox.Label>同步共有渠道</Checkbox.Label>
                   </Checkbox.Root>
                 )}
                 <ErrorText>{copyError ?? error?.message}</ErrorText>
                 <HStack>
                   <PrimaryButton type="submit" loading={task.isPending}>
-                    创建用户
+                    创建
                   </PrimaryButton>
                   <Button
                     variant="ghost"
@@ -410,7 +410,7 @@ export default function Users() {
                               </Text>
                             </NameAction>
                             {user.allowOverdraft && (
-                              <Attribute label="允许透支：可用余额为零或负数仍可发起请求">
+                              <Attribute label="允许透支">
                                 <CreditCard size={13} aria-hidden="true" />
                               </Attribute>
                             )}
@@ -450,7 +450,7 @@ export default function Users() {
                               </Text>
                               <StatusDot color={disabled ? 'fg.subtle' : 'green.500'} ring="transparent" />
                               <Text fontSize="sm" color={disabled ? 'fg.muted' : textColor}>
-                                {disabled ? '已禁用' : '启用'}
+                                {disabled ? '已停用' : '启用'}
                               </Text>
                             </HStack>
 
@@ -506,7 +506,7 @@ export default function Users() {
                                 label="删除"
                                 icon={<Trash2 size={16} aria-hidden="true" />}
                                 danger
-                                description={`删除用户「${user.username}」后，其会话和所有 API Key 将失效。余额、历史请求与流水保留。`}
+                                description={`删除「${user.username}」将使其会话和 API Key 失效，余额与历史记录保留。`}
                                 action={() => trpcClient.admin.users.delete.mutate({ userId: user.id })}
                                 onSuccess={async () => {
                                   if (credentials?.user.id === user.id) task.reset();
@@ -524,7 +524,7 @@ export default function Users() {
               </Box>
             ) : (
               <Text py="8" color="fg.muted" fontSize="sm">
-                没有匹配的用户
+                {search ? '无匹配用户' : '暂无用户'}
               </Text>
             )}
             <PageControls page={page} hasMore={data.data.hasMore} onPage={setPage} />

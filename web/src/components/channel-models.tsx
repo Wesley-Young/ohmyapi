@@ -95,7 +95,7 @@ export function ModelStatus({ name, models }: { name: string; models: CatalogMod
   return (
     <>
       {!existing.priced && <Badge colorPalette="gray">未定价</Badge>}
-      {!existing.enabled && <Badge colorPalette="gray">已禁用</Badge>}
+      {!existing.enabled && <Badge colorPalette="gray">已停用</Badge>}
     </>
   );
 }
@@ -250,7 +250,7 @@ function ModelRow({
           {missing && <Badge colorPalette="orange">上游未返回</Badge>}
         </HStack>
       }
-      summary={errors ? '需修正' : row.multiplier ? `${row.multiplier}×` : '继承整体倍率'}
+      summary={errors ? '需修正' : row.multiplier ? `${row.multiplier}×` : '继承整体'}
     >
       <Stack gap="3">
         <FormInput
@@ -358,14 +358,14 @@ export function ChannelModels({
         </Text>
         {!value.length ? (
           <Text fontSize="sm" color="fg.muted">
-            请先选择提供模型的子渠道。
+            暂无模型
           </Text>
         ) : editableMultipliers ? (
           value.map((model) => (
             <ChannelDisclosure
               key={model.key}
               title={<ModelLabel model={model.name} />}
-              summary={model.multiplier ? `${model.multiplier}×` : '继承整体倍率'}
+              summary={model.multiplier ? `${model.multiplier}×` : '继承整体'}
             >
               <ChannelMultiplierField
                 value={model.multiplier ?? ''}
@@ -443,10 +443,8 @@ export function ChannelModels({
               rows={2}
               maxLength={130000}
               disabled={disabled}
-              data-channel-error={
-                error ?? (draft.trim() ? '有未加入列表的模型，请先点击「加入列表」或清空' : undefined)
-              }
-              placeholder="输入对外名称，可用换行或逗号批量添加"
+              data-channel-error={error ?? (draft.trim() ? '请先加入列表或清空输入' : undefined)}
+              placeholder="多个名称用换行或逗号分隔"
               onChange={(e) => {
                 setDraft(e.target.value);
                 setError(undefined);
@@ -456,7 +454,7 @@ export function ChannelModels({
           </Field.Root>
           <HStack>
             <Button type="button" variant="outline" size="sm" disabled={disabled || !draft.trim()} onClick={add}>
-              加入列表
+              加入
             </Button>
             <Button type="button" variant="ghost" size="sm" disabled={disabled} onClick={() => setAdding(false)}>
               收起

@@ -8,9 +8,9 @@ import { ppmToPercent } from './moderation';
 export type ChannelType = RouterOutputs['admin']['catalog']['list']['channels'][number]['type'];
 
 export const channelTypeLabels = {
-  api: 'API 渠道',
-  subscription: '订阅渠道',
-  aggregate: '聚合渠道',
+  api: 'API',
+  subscription: '订阅',
+  aggregate: '聚合',
 } satisfies Record<ChannelType, string>;
 
 export type CatalogChannel = RouterOutputs['admin']['catalog']['list']['channels'][number];
@@ -77,7 +77,7 @@ const subscriptionNoticeReasonCodes = new Set([
 
 /** 渠道的健康状态，以类型图标上的状态点表示。 */
 export function channelStatus(c: CatalogChannel, health?: ChannelHealthSummary): ChannelStatus {
-  if (!c.enabled) return { color: 'fg.subtle', label: '已禁用' };
+  if (!c.enabled) return { color: 'fg.subtle', label: '已停用' };
   const sub = c.subscription;
   if (sub?.errorCode)
     return {
@@ -103,7 +103,7 @@ export function channelStatus(c: CatalogChannel, health?: ChannelHealthSummary):
   if (health?.status === 'healthy' && health.metrics.availabilityRate !== null) {
     return {
       color: 'green.500',
-      label: `健康 · 近 ${health.metrics.windowMinutes} 分钟可用率 ${formatAvailabilityRate(health.metrics.availabilityRate)}`,
+      label: `健康 · 可用率 ${formatAvailabilityRate(health.metrics.availabilityRate)}（近 ${health.metrics.windowMinutes}m）`,
     };
   }
   return { color: 'green.500', label: '已启用' };
@@ -115,22 +115,22 @@ export function aggregateStatus(
   members: readonly ResolvedMember[],
   healthByChannel?: ReadonlyMap<string, ChannelHealthSummary>,
 ): ChannelStatus {
-  if (!c.enabled) return { color: 'fg.subtle', label: '已禁用' };
+  if (!c.enabled) return { color: 'fg.subtle', label: '已停用' };
   if (!members.length) return { color: 'fg.subtle', label: '无子渠道' };
   if (members.length === 1) {
     const member = members[0].channel;
-    if (!member.enabled) return { color: 'fg.subtle', label: `上游「${member.name}」已禁用` };
+    if (!member.enabled) return { color: 'fg.subtle', label: `上游「${member.name}」已停用` };
     return channelStatus(member, healthByChannel?.get(member.id));
   }
   const enabledMembers = members.filter(({ channel }) => channel.enabled);
-  if (!enabledMembers.length) return { color: 'fg.subtle', label: '全部子渠道已禁用' };
+  if (!enabledMembers.length) return { color: 'fg.subtle', label: '全部子渠道已停用' };
   const statuses = enabledMembers.map(({ channel }) => channelStatus(channel, healthByChannel?.get(channel.id)));
   const errors = statuses.filter((s) => s.color === 'red.500').length;
   const warnings = statuses.filter((s) => s.color === 'orange.400').length;
-  if (errors === enabledMembers.length) return { color: 'red.500', label: '全部启用子渠道异常' };
+  if (errors === enabledMembers.length) return { color: 'red.500', label: '全部子渠道异常' };
   if (errors > 0) return { color: 'orange.400', label: `${errors} 个子渠道异常` };
-  if (warnings === enabledMembers.length) return { color: 'orange.400', label: '全部启用子渠道亚健康或冷却中' };
-  if (warnings > 0) return { color: 'orange.400', label: `${warnings} 个子渠道亚健康或冷却中` };
+  if (warnings === enabledMembers.length) return { color: 'orange.400', label: '全部子渠道受限' };
+  if (warnings > 0) return { color: 'orange.400', label: `${warnings} 个子渠道受限` };
   return { color: 'green.500', label: `${enabledMembers.length}/${members.length} 个子渠道可用` };
 }
 
@@ -242,7 +242,7 @@ export function channelModerationSummary(moderation: CatalogChannel['moderation'
   if (samplePpm <= 0 && dailyFloor <= 0) return null;
   return [
     samplePpm > 0 && `抽样 ${ppmToPercent(samplePpm)}%`,
-    dailyFloor > 0 && `每用户每天保底 ${dailyFloor} 个 session`,
+    dailyFloor > 0 && `每日保底 ${dailyFloor} 会话`,
     includeOutput && '含模型输出',
   ]
     .filter(Boolean)

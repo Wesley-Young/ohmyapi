@@ -28,8 +28,8 @@ export function PlaygroundProtocol({
           flexShrink="1"
           minW="0"
           disabled={disabled}
-          aria-label={`选择协议，当前为 ${endpointProtocolNames[value]}`}
-          title="选择协议"
+          aria-label={`协议：${endpointProtocolNames[value]}`}
+          title="协议"
         >
           <Text truncate>{endpointProtocolNames[value]}</Text>
           <ChevronDown size={14} aria-hidden="true" style={{ flexShrink: 0 }} />

@@ -163,7 +163,7 @@ function ChannelList({
           size="sm"
           type="search"
           aria-label="搜索渠道"
-          placeholder="搜索渠道、上游、邮箱或地址…"
+          placeholder="搜索渠道…"
           value={search}
           onChange={(event) => setSearch(event.target.value)}
           maxW={{ base: 'full', sm: '280px' }}
@@ -172,7 +172,7 @@ function ChannelList({
         <HStack gap="2" flexWrap="wrap">
           {pools.length > 0 && !query && (
             <Button type="button" variant="ghost" size="xs" color="fg.muted" onClick={toggleAllPools}>
-              {allPoolsExpanded ? '收起全部子渠道' : '展开全部子渠道'}
+              {allPoolsExpanded ? '收起全部' : '展开全部'}
             </Button>
           )}
           <ViewSwitch label="筛选渠道状态" items={filterItems} value={effectiveFilter} onChange={setStatusFilter} />
@@ -181,7 +181,7 @@ function ChannelList({
 
       {!hasVisible ? (
         <Text py="6" fontSize="sm" color="fg.muted">
-          没有匹配的渠道
+          无匹配渠道
         </Text>
       ) : (
         <Stack gap="6">
@@ -320,7 +320,7 @@ export default function Channels() {
           role="status"
         >
           <Text fontSize="sm">
-            已将「{syncNotice.sourceName}」的配置同步到 {syncNotice.syncedCount} 个订阅渠道。
+            已将「{syncNotice.sourceName}」同步到 {syncNotice.syncedCount} 个渠道
           </Text>
           <IconButton
             aria-label="关闭提示"
@@ -335,9 +335,7 @@ export default function Channels() {
       )}
       {saved && saved.unpricedModels.length > 0 && (
         <Stack gap="3" borderWidth="1px" borderColor="border" borderRadius="lg" p="4" role="status">
-          <Text fontSize="sm">
-            渠道已保存，{saved.unpricedModels.length} 个模型尚未定价。请前往模型页面配置规则或从 models.dev 导入定价。
-          </Text>
+          <Text fontSize="sm">渠道已保存，{saved.unpricedModels.length} 个模型尚未定价</Text>
           <HStack columnGap="3.5" rowGap="1.5" flexWrap="wrap">
             {saved.unpricedModels.slice(0, 10).map((model) => (
               <Link
@@ -357,7 +355,7 @@ export default function Channels() {
               </Link>
             ))}
             <Link asChild fontSize="xs" color="fg.muted" _hover={{ color: brandColor }}>
-              <RouterLink to="/console/models">前往模型页面</RouterLink>
+              <RouterLink to="/console/models">全部模型</RouterLink>
             </Link>
           </HStack>
         </Stack>

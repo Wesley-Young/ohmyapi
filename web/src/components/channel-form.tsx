@@ -282,7 +282,7 @@ export function ChannelForm({
       : undefined;
   const createAggregateModelsError =
     !initial && draft.type !== 'aggregate' && draft.publishMode === 'create' && draft.enabled && !draft.available.length
-      ? '同时创建启用的聚合渠道时，请至少添加一个模型'
+      ? '创建启用聚合渠道需至少 1 个模型'
       : undefined;
 
   const submitChannel = (nextMode: 'save' | 'continue') => {
@@ -387,11 +387,11 @@ export function ChannelForm({
               )}
             </Grid>
             <FormInput
-              label="渠道描述（可选）"
+              label="描述"
               value={draft.description}
               onChange={(e) => patchDraft({ description: e.target.value })}
               maxLength={500}
-              placeholder="面向用户的简短说明"
+              placeholder="面向用户展示"
               error={formError(task.error)?.fields.description?.[0]}
             />
             {draft.type === 'aggregate' ? (

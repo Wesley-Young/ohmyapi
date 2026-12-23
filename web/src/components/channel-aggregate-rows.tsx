@@ -94,7 +94,7 @@ export function AliasAggregateRow({
           ],
         })
       }
-      quickAddLabel={subscription ? '快捷添加订阅号' : '快捷添加子渠道'}
+      quickAddLabel={subscription ? '添加订阅号' : '添加子渠道'}
       onSync={
         canSync ? () => onSync({ kind: 'subscription', channelId: member.id, aggregateId: aggregate.id }) : undefined
       }
@@ -139,7 +139,7 @@ export function AliasAggregateRow({
             </HStack>
             {!member.enabled && (
               <Text as="span" color="fg.subtle" flexShrink="0" whiteSpace="nowrap">
-                （已禁用）
+                已停用
               </Text>
             )}
             {memberSubtitle && (
@@ -267,15 +267,15 @@ export function PoolAggregateRow({
       : undefined;
   const spendingDetail24h =
     !hasSubscriptions && spending && memberChannels.length
-      ? `子渠道合计：${memberChannels
+      ? memberChannels
           .map((m) => `${m.name} ${displayAmount(spending.byChannel.get(m.id)?.last24Hours ?? '0', spending.currency)}`)
-          .join('、')}`
+          .join('、')
       : undefined;
   const spendingDetail30d =
     !hasSubscriptions && spending && memberChannels.length
-      ? `子渠道合计：${memberChannels
+      ? memberChannels
           .map((m) => `${m.name} ${displayAmount(spending.byChannel.get(m.id)?.last30Days ?? '0', spending.currency)}`)
-          .join('、')}`
+          .join('、')
       : undefined;
   const previewNames = memberChannels.map((m) => m.name).join('、');
   const status = aggregateStatus(aggregate, members, healthByChannel);
@@ -306,7 +306,7 @@ export function PoolAggregateRow({
                 })
             : undefined
         }
-        quickAddLabel={allSubscriptions ? '快捷添加订阅号' : '快捷添加子渠道'}
+        quickAddLabel={allSubscriptions ? '添加订阅号' : '添加子渠道'}
         onSync={canSyncPool ? () => onSync({ kind: 'aggregate', aggregateId: aggregate.id }) : undefined}
         identity={
           <Stack gap="0.5" minW="0">
@@ -315,7 +315,7 @@ export function PoolAggregateRow({
                 <IconButton
                   aria-label={expanded ? `收起「${aggregate.name}」的子渠道` : `展开「${aggregate.name}」的子渠道`}
                   aria-expanded={expanded}
-                  title={expanded ? '收起子渠道' : '展开子渠道'}
+                  title={expanded ? '收起' : '展开'}
                   variant="ghost"
                   size="2xs"
                   minW="5"

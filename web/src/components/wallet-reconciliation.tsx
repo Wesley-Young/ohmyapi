@@ -22,7 +22,7 @@ export function WalletReconciliation({ userId }: { userId: string }) {
         核对钱包
       </Button>
       {open && (
-        <FormDialog open title="钱包一致性核对" onClose={() => setOpen(false)}>
+        <FormDialog open title="钱包核对" onClose={() => setOpen(false)}>
           <Stack gap="4">
             <ErrorText>{formError(data.error)?.message}</ErrorText>
             {data.isPending ? (
@@ -30,15 +30,13 @@ export function WalletReconciliation({ userId }: { userId: string }) {
             ) : (
               data.data && (
                 <>
-                  <Text fontWeight="600">
-                    {data.data.consistent ? '钱包、流水与请求冻结一致' : '存在账务差异，请核对流水'}
-                  </Text>
+                  <Text fontWeight="600">{data.data.consistent ? '账务一致' : '存在账务差异'}</Text>
                   {[
                     ['钱包余额', data.data.balance],
                     ['流水累计余额', data.data.ledgerBalance],
                     ['钱包冻结', data.data.reserved],
                     ['流水累计冻结', data.data.ledgerReserved],
-                    ['请求冻结合计', data.data.requestHeld],
+                    ['请求冻结', data.data.requestHeld],
                   ].map(([label, value]) => (
                     <HStack key={label} justify="space-between">
                       <Text fontSize="sm">{label}</Text>

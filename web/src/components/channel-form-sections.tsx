@@ -78,7 +78,7 @@ export function ChannelTemplateBanner({
             : channelTypeLabels[activeTemplate.type]}
         </Text>
         <Text fontSize="xs" color="fg.muted" minW="0">
-          已复用「{activeTemplate.name}」的 {availableCount} 个模型、端点及运行配置
+          复用自「{activeTemplate.name}」（{availableCount} 个模型）
         </Text>
       </HStack>
       {templateChoices.length > 1 && (
@@ -125,7 +125,7 @@ export function ChannelCreatedBanner({ createdNames }: { createdNames: readonly 
     >
       <Check size={15} aria-hidden="true" style={{ flexShrink: 0, color: 'var(--chakra-colors-green-600)' }} />
       <Text>
-        已添加 {createdNames.length} 个渠道（最近：{createdNames[createdNames.length - 1]}），可继续添加下一个
+        已添加 {createdNames.length} 个（最近：{createdNames[createdNames.length - 1]}）
       </Text>
     </HStack>
   );
@@ -153,11 +153,7 @@ export function ChannelProxyField({
       placeholder="http://user:password@host:port"
       maxLength={4096}
       error={error}
-      helper={
-        inheritedFromTemplate
-          ? '已沿用模板代理，如需独立代理请修改或留空直连。'
-          : '支持 HTTP(S) 及用户名密码认证，留空直连。'
-      }
+      helper={inheritedFromTemplate ? '已沿用模板，留空直连' : '留空直连'}
     />
   );
 }
@@ -316,7 +312,6 @@ export function ChannelPolicySection({
             min={1}
             max={1000}
             placeholder="不限"
-            helper="留空不限，最多 1000"
           />
         )}
       </Grid>
@@ -328,13 +323,13 @@ export function ChannelPolicySection({
         <Stack gap="4">
           <FormInput
             label="抽样比例（%）"
-            data-channel-error={samplePpm === undefined ? '请输入有效的抽样比例' : undefined}
+            data-channel-error={samplePpm === undefined ? '需为 0–100，最多 4 位小数' : undefined}
             value={samplePercent}
             inputMode="decimal"
             onChange={(e) => onSamplePercentChange(e.target.value)}
             required
-            error={samplePpm === undefined ? '请输入 0–100，最多四位小数' : undefined}
-            helper="按 session 抽样送审，0 表示不按比例抽样"
+            error={samplePpm === undefined ? '需为 0–100，最多 4 位小数' : undefined}
+            helper="按会话抽样，0 为关闭"
           />
           <FormInput
             label="每用户每天保底"
@@ -344,7 +339,7 @@ export function ChannelPolicySection({
             min={0}
             max={100}
             required
-            helper="用户当天审计的 session 少于此数时，抽取其后续会话；0 表示不保底"
+            helper="每用户每日最少审计数，0 为关闭"
           />
           <Checkbox.Root checked={includeOutput} onCheckedChange={(e) => onIncludeOutputChange(e.checked === true)}>
             <Checkbox.HiddenInput />

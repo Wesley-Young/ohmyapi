@@ -40,7 +40,7 @@ export function AggregateMembers({
       </Text>
       <Stack gap="3">
         <Text fontSize="sm" color="fg.muted">
-          模型和端点取全部子渠道的并集；优先级越大越优先调用该渠道，同优先级内按权重分流。
+          优先级越大越优先，同级按权重分流
         </Text>
         {selected.length > 0 && (
           <Box borderWidth="1px" borderColor="border" borderRadius="lg" px="3">
@@ -78,7 +78,7 @@ export function AggregateMembers({
                       {displayMultiplier(channel.multiplier)}
                     </Text>
                     {!channel.isPublic && (
-                      <Attribute label="非公开，仅授权用户可用">
+                      <Attribute label="非公开">
                         <Lock size={14} aria-hidden="true" />
                       </Attribute>
                     )}
@@ -188,7 +188,7 @@ export function AggregateMembers({
         )}
         {selected.some(({ channel }) => !channel.isPublic) && (
           <Text fontSize="sm" color="fg.muted">
-            获准使用此聚合渠道的用户，也可以通过它调用所选非公开子渠道。
+            有此聚合渠道权限的用户可调用所选非公开子渠道
           </Text>
         )}
       </Stack>
