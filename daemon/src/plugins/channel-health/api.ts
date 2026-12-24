@@ -247,7 +247,7 @@ const summaryQuery = z.object({
 });
 
 const detailQuery = z.object({
-  range: z.enum(healthRanges, { error: '时间范围需为 1h、24h 或 7d' }).default('24h').meta({
+  range: z.enum(healthRanges, { error: '时间范围需为 3h、24h 或 7d' }).default('24h').meta({
     description: '趋势与统计的时间范围，默认 `24h`',
   }),
 });

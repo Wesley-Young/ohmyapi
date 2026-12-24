@@ -6,7 +6,7 @@ import type { ChannelHealthMetrics, ChannelType } from '../database/schema/index
 import { type ChannelCacheQualityInput, roundRate } from './evaluator.ts';
 
 export const bucketWidthMinutes = 5;
-export const healthRanges = ['1h', '24h', '7d'] as const;
+export const healthRanges = ['3h', '24h', '7d'] as const;
 export type HealthRange = (typeof healthRanges)[number];
 
 type Executor = Database | Transaction;
@@ -434,9 +434,9 @@ export async function queryCacheQualitySamples(
 }
 
 export function rangeSpec(range: HealthRange) {
-  if (range === '1h') return { minutes: 60, stepMinutes: 5, stepSql: sql`'5 minutes'::interval` };
-  if (range === '7d') return { minutes: 7 * 24 * 60, stepMinutes: 360, stepSql: sql`'6 hours'::interval` };
-  return { minutes: 24 * 60, stepMinutes: 60, stepSql: sql`'1 hour'::interval` };
+  if (range === '3h') return { minutes: 3 * 60, stepMinutes: 5, stepSql: sql`'5 minutes'::interval` };
+  if (range === '7d') return { minutes: 7 * 24 * 60, stepMinutes: 3 * 60, stepSql: sql`'3 hours'::interval` };
+  return { minutes: 24 * 60, stepMinutes: 15, stepSql: sql`'15 minutes'::interval` };
 }
 
 /** 查询指定渠道（或聚合渠道的所有子渠道）在时间范围内的趋势时间线。 */

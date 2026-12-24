@@ -24,13 +24,14 @@ import { compactCount, formError, localDateTime, localTime } from '../lib/format
 import { textColor } from '../lib/theme';
 import { trpc } from '../lib/trpc';
 import { ModelLabel } from './brand-icon';
+import { ChannelCacheChart } from './channel-cache-chart';
 import { StatusDot } from './channel-icon';
 import { Tooltip } from './icon-button';
 import { ErrorText, Facts, FormDialog, Loading, Section } from './ui';
 import { ViewSwitch } from './view-switch';
 
 const rangeItems = [
-  { value: '1h' as const, label: healthRangeLabels['1h'] },
+  { value: '3h' as const, label: healthRangeLabels['3h'] },
   { value: '24h' as const, label: healthRangeLabels['24h'] },
   { value: '7d' as const, label: healthRangeLabels['7d'] },
 ];
@@ -84,10 +85,17 @@ function AvailabilityTimeline({
   }
   const first = points[0];
   const last = points[points.length - 1];
+  const dense = points.length > 48;
   const formatEdge = (iso: string) => (range === '7d' ? localDateTime(iso) : localTime.format(new Date(iso)));
   return (
     <Stack gap="2">
-      <HStack gap="1" h="32px" align="stretch" role="img" aria-label="可用性时间线">
+      <HStack
+        gap={dense ? { base: '1px', sm: '2px' } : { base: '2px', sm: '3px' }}
+        h="32px"
+        align="stretch"
+        role="img"
+        aria-label="可用性时间线"
+      >
         {points.map((point) => {
           const ttftTip =
             point.p50TtftMs !== null || point.p95TtftMs !== null
@@ -102,8 +110,8 @@ function AvailabilityTimeline({
             <Tooltip key={point.bucketStart} content={tip}>
               <Box
                 flex="1"
-                minW="3px"
-                borderRadius="sm"
+                minW="0"
+                borderRadius={dense ? '2px' : 'sm'}
                 bg={timelineColor(point)}
                 opacity={point.effectiveAttempts > 0 ? 0.92 : 0.45}
                 transition="opacity 0.15s ease"
@@ -319,15 +327,29 @@ export function ChannelHealthDialog({
               )}
 
               <Section
-                title="可用性趋势"
-                hint={
-                  data.rangeMetrics.cacheHitRate !== null
-                    ? `可用率 ${formatAvailabilityRate(data.rangeMetrics.availabilityRate)} · 缓存率 ${formatCacheHitRate(data.rangeMetrics.cacheHitRate)}`
-                    : `可用率 ${formatAvailabilityRate(data.rangeMetrics.availabilityRate)}`
-                }
+                title="健康趋势"
                 action={<ViewSwitch label="选择时间范围" items={rangeItems} value={range} onChange={setRange} />}
               >
-                <AvailabilityTimeline points={data.timeline} range={range} />
+                <Stack gap="2">
+                  <HStack gap="2" align="baseline">
+                    <Text fontSize="xs" fontWeight="500" color="fg.muted">
+                      可用率
+                    </Text>
+                    <Text fontSize="xs" fontWeight="600" color={textColor} fontVariantNumeric="tabular-nums">
+                      {formatAvailabilityRate(data.rangeMetrics.availabilityRate)}
+                    </Text>
+                  </HStack>
+                  <AvailabilityTimeline points={data.timeline} range={range} />
+                </Stack>
+                <ChannelCacheChart
+                  key={range}
+                  points={data.timeline}
+                  range={range}
+                  summaryRate={data.rangeMetrics.cacheHitRate}
+                  baseline={
+                    cacheQuality ? { rate: cacheQuality.baselineRate, hours: cacheQuality.baselineHours } : null
+                  }
+                />
                 <ErrorBreakdownBar metrics={data.rangeMetrics} />
               </Section>
 

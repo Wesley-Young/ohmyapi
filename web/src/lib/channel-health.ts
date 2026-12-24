@@ -44,7 +44,7 @@ export const breakerStateLabels = {
 } satisfies Record<ChannelBreakerState['state'], string>;
 
 export const healthRangeLabels = {
-  '1h': '1 小时',
+  '3h': '3 小时',
   '24h': '24 小时',
   '7d': '7 天',
 } satisfies Record<ChannelHealthRange, string>;
